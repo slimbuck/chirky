@@ -3,7 +3,7 @@ set -eu
 
 chirky_user=retro
 chirky_hostname=chirky
-chirky_address=192.168.137.2/24
+chirky_address=dhcp
 chirky_boot_game=launcher
 chirky_check_only=0
 chirky_skip_network=0
@@ -14,7 +14,7 @@ Usage: sudo sh provision/provision-pi.sh [options]
 
   --user NAME          Runtime/login user (default: retro)
   --hostname NAME      Pi hostname (default: chirky)
-  --address CIDR       Static Ethernet address (default: 192.168.137.2/24)
+  --address dhcp|CIDR  Ethernet addressing (default: dhcp; static is opt-in)
   --boot-game ID       Game loaded after boot (default: launcher)
   --skip-network       Do not alter NetworkManager settings
   --check              Validate the current machine without changing it
@@ -75,6 +75,10 @@ validate() {
     fi
     if ! systemctl is-enabled ssh >/dev/null 2>&1; then
         echo "MISSING: enabled SSH service" >&2
+        failures=$((failures + 1))
+    fi
+    if [ "$chirky_check_only" -eq 1 ] && ! systemctl is-active avahi-daemon >/dev/null 2>&1; then
+        echo "MISSING: active avahi-daemon for $chirky_hostname.local" >&2
         failures=$((failures + 1))
     fi
     if [ "$(hostname)" != "$chirky_hostname" ]; then
@@ -147,12 +151,7 @@ sed -i \
 } > "$boot_config"
 rm -f "$temporary"
 
-hostnamectl set-hostname "$chirky_hostname"
-if grep -Eq '^[[:space:]]*127\.0\.1\.1[[:space:]]' /etc/hosts; then
-    sed -i "s/^[[:space:]]*127\\.0\\.1\\.1[[:space:]].*/127.0.1.1\t$chirky_hostname/" /etc/hosts
-else
-    printf '127.0.1.1\t%s\n' "$chirky_hostname" >> /etc/hosts
-fi
+python3 "$project_root/provision/configure-hostname.py" "$chirky_hostname"
 for group in audio video render input; do
     getent group "$group" >/dev/null 2>&1 && usermod -aG "$group" "$chirky_user"
 done
@@ -168,16 +167,7 @@ fi
 chown -R "$chirky_user:$chirky_user" "$project_root/config"
 
 if [ "$chirky_skip_network" -eq 0 ]; then
-    connection=$(nmcli -t -f NAME,TYPE connection show | awk -F: '$2=="802-3-ethernet" {print $1; exit}')
-    if [ -z "$connection" ]; then
-        connection=chirky-ethernet
-        nmcli connection add type ethernet ifname eth0 con-name "$connection" >/dev/null
-    fi
-    nmcli connection modify "$connection" \
-        connection.autoconnect yes \
-        ipv4.method manual ipv4.addresses "$chirky_address" \
-        ipv4.gateway "" ipv4.dns "" ipv6.method link-local
-    echo "Ethernet will use $chirky_address after reboot ($connection)."
+    sh "$project_root/provision/configure-ethernet.sh" "$chirky_address"
 fi
 
 validate

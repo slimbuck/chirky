@@ -13,7 +13,8 @@ the local two-player Circuit Clash prototype). `games/*/game.conf` remains the a
 is not a runtime registration list.
 
 The local Node dashboard edits working-tree game data and controls one
-configured Pi at a time over SSH/SCP, normally at a static LAN address. It
+configured Pi at a time over SSH/SCP, normally at `chirky.local` with DHCP.
+Multiple Pis need unique hostnames; the dashboard is not a device-discovery service. It
 copies source/assets and invokes the Pi build. The installed console runs
 without the dashboard. The public browser build is a separate static site;
 the checked-in publishing target is chirky.org. Do not expose the development

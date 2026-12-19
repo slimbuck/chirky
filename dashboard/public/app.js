@@ -89,7 +89,7 @@ async function refreshStatus() {
   try {
     const data = await api("/api/status");
     $("#statusDot").classList.toggle("online", data.online);
-    $("#connectionText").textContent = data.online ? "Pi online · 192.168.137.2" : "Pi unreachable";
+    $("#connectionText").textContent = `${data.online ? "Pi online" : "Pi unreachable"}${data.host ? ` · ${data.host}` : ""}`;
     $("#modePill").classList.toggle("online", data.online);
     if (!data.online) { $("#modeTitle").textContent="Pi unavailable"; $("#modePill").textContent="offline"; $("#reloadBtn").disabled=true; return; }
     const status = data.status;

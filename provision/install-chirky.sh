@@ -27,18 +27,22 @@ if ! id "$chirky_user" >/dev/null 2>&1; then
     exit 1
 fi
 
-packages="build-essential libdrm2 libgbm1 libegl1 libgles2 alsa-utils network-manager openssh-server"
+packages="build-essential libdrm2 libgbm1 libegl1 libgles2 alsa-utils network-manager openssh-server avahi-daemon libnss-mdns raspi-config python3"
 if [ "$chirky_offline" -eq 0 ]; then
     apt-get update
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $packages
 else
-    for command_name in cc make aplay nmcli ssh; do
+    for command_name in cc make aplay nmcli ssh avahi-daemon raspi-config python3; do
         command -v "$command_name" >/dev/null 2>&1 || {
             echo "Offline install is missing required command: $command_name" >&2
             exit 1
         }
     done
 fi
+
+# Advertise the hostname on the local network independently of DHCP addresses.
+systemctl enable --now avahi-daemon
+systemctl is-active --quiet avahi-daemon
 
 for group in audio video render input; do
     getent group "$group" >/dev/null 2>&1 && usermod -aG "$group" "$chirky_user"

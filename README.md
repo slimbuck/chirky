@@ -111,17 +111,21 @@ dashboard tools or Character balance page. See the
 
 For Pi administration, override `host`, `user`, `remoteRoot` and optional
 `identityFile` in the gitignored `dashboard/config.local.json`; defaults are in
-[`dashboard/config.json`](dashboard/config.json). SSH/SCP and working key-based
+[`dashboard/config.json`](dashboard/config.json), including `host: chirky.local`.
+New installations use DHCP on Ethernet and Wi-Fi. Give multiple Pis unique
+hostnames and point the dashboard at one of them at a time. See
+[Wi-Fi and network recovery](provision/README.md#finding-the-pi-after-a-network-change).
+SSH/SCP and working key-based
 SSH access are required. **Install project on Pi** copies and builds the project,
 then restarts the console. See the [console guide](docs/console-guide.md#dashboard-and-pi-administration)
 for launcher editing, snapshots and other Pi controls.
 
 ## Build and run on a Pi
 
-Start with the [Pi provisioning guide](provision/README.md) for the tested
-Raspberry Pi OS Lite image, packages, hardware permissions, RGBerry display
-timings and automatic startup. Its supplied card/install workflow uses
-PowerShell on Windows.
+Start with the [Pi provisioning guide](provision/README.md) for Raspberry Pi OS
+Lite **64-bit Trixie (Debian 13)**, DHCP/Wi-Fi setup, packages, hardware
+permissions, RGBerry display timings and automatic startup. Its supplied
+card/install workflow uses PowerShell on Windows.
 
 On a configured Pi, from the checkout root:
 

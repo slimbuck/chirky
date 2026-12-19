@@ -164,6 +164,13 @@ to change it. Missing or invalid configuration falls back to the default menu.
 **Install project on Pi** copies and builds the laptop project, then restarts the
 console. **Restart console software** uses the existing Pi build. Put local SSH key paths in
 `dashboard/config.local.json`; that file is intentionally ignored by Git.
+The default target is `chirky.local`, advertised by the Pi through mDNS, with
+DHCP assigning its Ethernet/Wi-Fi addresses. For multiple Pis, give each a
+unique hostname and set `host` to the one this dashboard should control.
+Restart the dashboard after changing its configuration. See the
+[provisioning guide](../provision/README.md#finding-the-pi-after-a-network-change)
+for Wi-Fi setup, old static installations and finding a Pi when `.local` fails.
+The dashboard displays its configured target; it does not scan for devices.
 
 The dashboard and CRT launcher both include a deliberate Pi power-down action.
 The dashboard asks for confirmation; the launcher keeps `POWER DOWN` separate

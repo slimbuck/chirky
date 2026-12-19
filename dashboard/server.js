@@ -216,9 +216,9 @@ const routes = {
     try {
       const result = await ssh(`cd ${config.remoteRoot} && cat run/status.json && printf '\\n---\\n' && vcgencmd measure_temp && vcgencmd get_throttled && uptime -p`);
       const [statusText, diagnostics = ""] = result.stdout.split("\n---\n");
-      json(response, 200, { online: true, status: JSON.parse(statusText), diagnostics });
+      json(response, 200, { online: true, host: config.host, status: JSON.parse(statusText), diagnostics });
     } catch (error) {
-      json(response, 200, { online: false, error: error.message });
+      json(response, 200, { online: false, host: config.host, error: error.message });
     }
   },
 

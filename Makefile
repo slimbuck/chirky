@@ -114,6 +114,7 @@ test: $(GAME_TARGETS)
 	/tmp/director-client-test
 	$(NODE) --test dashboard/editors.test.js dashboard/ppm.test.js dashboard/launcher.test.js dashboard/play.test.js dashboard/robot-preview.test.js tests/robot_asset.test.cjs tests/architecture.test.cjs tests/director_server.test.mjs tests/game_catalog.test.cjs tests/player_audio.cjs tests/player_input.cjs tests/web_package.cjs
 	sh tests/service_install.sh
+	python3 tests/provision.py
 	mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/splash_runtime.c -o /tmp/splash-runtime-test
 	/tmp/splash-runtime-test

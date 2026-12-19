@@ -4,8 +4,11 @@
 from __future__ import annotations
 
 import argparse
+import getpass
+import ipaddress
 import json
 import os
+import re
 from pathlib import Path
 
 
@@ -18,10 +21,32 @@ def arguments() -> argparse.Namespace:
     parser.add_argument("--drive", "-d", default="E:", help="Mounted boot partition (default: E:)")
     parser.add_argument("--hostname", default="chirky")
     parser.add_argument("--user", default="retro")
-    parser.add_argument("--address", default="192.168.137.2/24")
+    parser.add_argument("--address", help="Optional static Ethernet IPv4/CIDR (default: DHCP)")
+    parser.add_argument("--wifi-ssid", help="Wi-Fi network name; prompts privately for its password")
+    parser.add_argument("--wifi-country", help="Two-letter Wi-Fi country code, e.g. GB")
+    parser.add_argument("--keep-imager-config", action="store_true",
+                        help="Preserve Imager user-data and network-config, including Wi-Fi")
     parser.add_argument("--ssh-key", default=os.path.expanduser("~/.ssh/id_ed25519.pub"))
     parser.add_argument("--no-ssh-key", action="store_true")
-    return parser.parse_args()
+    args = parser.parse_args()
+    if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", args.hostname):
+        parser.error("--hostname must be a single DNS label of at most 63 characters")
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]*", args.user):
+        parser.error("--user must be a Linux account name")
+    if args.address:
+        try:
+            args.address = str(ipaddress.IPv4Interface(args.address))
+        except ValueError:
+            parser.error("--address must be an IPv4 address/CIDR")
+    if args.keep_imager_config and (args.address or args.wifi_ssid or args.wifi_country):
+        parser.error("--keep-imager-config cannot be combined with network overrides")
+    if bool(args.wifi_ssid) != bool(args.wifi_country):
+        parser.error("--wifi-ssid and --wifi-country must be supplied together")
+    if args.wifi_country:
+        args.wifi_country = args.wifi_country.upper()
+        if not re.fullmatch(r"[A-Z]{2}", args.wifi_country):
+            parser.error("--wifi-country must be a two-letter country code")
+    return args
 
 
 def configure_boot(boot: Path) -> None:
@@ -52,19 +77,29 @@ def configure_boot(boot: Path) -> None:
     path.write_text(text.rstrip() + "\n\n[all]\n" + RGBERRY_BLOCK.rstrip() + "\n", encoding="utf-8")
 
 
-def configure_network(boot: Path, address: str) -> None:
-    (boot / "network-config").write_text(
+def configure_network(boot: Path, address: str | None, ssid: str | None = None,
+                      country: str | None = None, password: str | None = None) -> None:
+    ethernet = ("      dhcp4: false\n      dhcp6: false\n"
+                f"      addresses: [{json.dumps(address)}]\n" if address else
+                "      dhcp4: true\n      dhcp6: true\n")
+    text = (
         "network:\n"
         "  version: 2\n"
         "  renderer: NetworkManager\n"
         "  ethernets:\n"
         "    eth0:\n"
-        "      dhcp4: false\n"
-        "      dhcp6: false\n"
-        f"      addresses: [{address}]\n"
-        "      optional: true\n",
-        encoding="utf-8",
+        + ethernet + "      optional: true\n"
     )
+    if ssid:
+        text += (
+            "  wifis:\n    wlan0:\n      dhcp4: true\n      dhcp6: true\n"
+            "      optional: true\n"
+            f"      regulatory-domain: {json.dumps(country)}\n"
+            "      access-points:\n"
+            f"        {json.dumps(ssid)}:\n"
+            f"          password: {json.dumps(password)}\n"
+        )
+    (boot / "network-config").write_text(text, encoding="utf-8")
 
 
 def configure_user(boot: Path, hostname: str, user_name: str, key: str | None) -> None:
@@ -104,15 +139,25 @@ def main() -> None:
         if not (boot / required).exists():
             raise SystemExit(f"Not a compatible mounted boot partition: missing {boot / required}")
     key = None
-    if not args.no_ssh_key:
+    if not args.no_ssh_key and not args.keep_imager_config:
         key_path = Path(args.ssh_key).expanduser()
         if not key_path.is_file():
             raise SystemExit(f"SSH public key not found: {key_path}")
         key = key_path.read_text(encoding="utf-8").strip()
+    password = None
+    if args.wifi_ssid:
+        password = getpass.getpass(f"Wi-Fi password for {args.wifi_ssid}: ")
+        if not (8 <= len(password.encode("utf-8")) <= 63 or
+                re.fullmatch(r"[0-9a-fA-F]{64}", password)):
+            raise SystemExit("Use an 8–63-byte Wi-Fi passphrase or a 64-digit hexadecimal PSK.")
     configure_boot(boot)
-    configure_network(boot, args.address)
-    configure_user(boot, args.hostname, args.user, key)
-    print(f"Prepared {boot}: {args.hostname}, {args.user}, {args.address}, RGBerry 320x240p60")
+    if args.keep_imager_config:
+        print("Preserved Imager hostname, user, SSH and network settings.")
+    else:
+        configure_network(boot, args.address, args.wifi_ssid, args.wifi_country, password)
+        configure_user(boot, args.hostname, args.user, key)
+        print(f"Prepared {boot}: {args.hostname}.local, {args.user}, Ethernet {args.address or 'DHCP'}")
+    print("RGBerry 320x240p60 configured. Wi-Fi credentials, if supplied, are stored on the card.")
     print("Eject the card, boot the Pi, then run provision/install.ps1 from the laptop.")
 
 

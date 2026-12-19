@@ -1,5 +1,5 @@
 {
-  "host": "192.168.137.2",
+  "host": "chirky.local",
   "user": "retro",
   "remoteRoot": "/home/retro/chirky",
   "port": 3030
