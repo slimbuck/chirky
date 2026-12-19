@@ -34,12 +34,13 @@ test('actual workbench transport only auditions running playback, never rebuild 
  const event=Array(89).fill(0);event[85]=1;event[86]=70;
  const played=[];let stops=0;
  const context=vm.createContext({sound:{stop(){stops++;},sample(s){if(s[85])played.push(s[85]);}},
-  document:{hidden:false},playing:true,frame:0,ready:true,valid:true,accumulator:0,
+  document:{hidden:false,querySelector:selector=>{assert.equal(selector,'.sequence-panel');return {}; }},
+  resultStudy:false,playing:true,frame:0,ready:true,valid:true,accumulator:0,
   inputFrames:[0,16,0],samples:[[event],[Array(89).fill(0),event,Array(89).fill(0)]],
   draft:{},reference:{},saved:{},engines:[{},{}],setupEngine(){},snapshot:()=>event.slice(),
   sequence:()=>[],validate(){},same:()=>true,renderTimeline(){},render(){},status(){},
   $:id=>elements[id]??={},keyboard:0,pointers:new Map()});
  vm.runInContext(section,context);
  vm.runInContext('advance();advance();seek(1);',context);assert.deepEqual(played,[1]);
- vm.runInContext('rebuild();',context);assert.deepEqual(played,[1]);assert(stops>=2);
+ vm.runInContext('rebuild();',context);assert(context.valid);assert.deepEqual(played,[1]);assert(stops>=2);
 });
