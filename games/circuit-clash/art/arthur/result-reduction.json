@@ -1,0 +1,8 @@
+{
+  "source_size": [2172, 724],
+  "tear_colours": [[88, 184, 220], [164, 225, 246]],
+  "clips": [
+    {"id":"bow", "reference":"art/arthur/idle-approved.png", "native_height":64, "planted_from_row":68},
+    {"id":"cry", "reference":"art/arthur/kneel-authored.png", "native_height":52, "planted_from_row":68}
+  ]
+}

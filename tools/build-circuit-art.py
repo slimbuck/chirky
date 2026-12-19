@@ -15,8 +15,13 @@ GAME = ROOT / 'games/circuit-clash'
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--output', type=Path, default=GAME)
 parser.add_argument('--import-hit-sources', type=Path, help='Offline import of six generated poses; writes review sheets to --output, then exits.')
+parser.add_argument('--import-result-sources', type=Path, help='Offline import of generated bow/cry strips; writes native review sheets to --output, then exits.')
 args = parser.parse_args()
 out = args.output
+if args.import_result_sources:
+    from circuit_result_import import import_results
+    import_results(GAME, args.import_result_sources, out)
+    raise SystemExit(0)
 if args.import_hit_sources:
     from circuit_reaction_import import import_reactions
     import_reactions(GAME, args.import_hit_sources, out)
@@ -58,7 +63,7 @@ manifest = {
     'frames': frames, 'timing': 'assets/characters/arthur.conf',
     'pending_clips': ['air_hit', 'crouch_hit', 'knockdown'],
     'provenance': 'Native idle, body-bobbing walk, punch, airborne tuck, kick and kneeling guard. '
-                  'Two dedicated grounded hit-reaction studies. '
+                  'Two dedicated grounded hit-reaction studies, victory bow and crying defeat. '
                   'Already reduced to the final native grid; this export copies pixels exactly.'
 }
 (out / 'art').mkdir(parents=True, exist_ok=True)
@@ -80,6 +85,8 @@ for kind in ['CHARACTER', 'STAGE']:
     if kind == 'CHARACTER':
         fields.append({'key': 'atlas', 'type': 'asset-path', 'required': True, 'cellSize': [96, 96], 'frameCount': count})
     schema[kind.lower()] = fields
+    if kind == 'CHARACTER':
+        schema['version'] = next(f['minimum'] for f in fields if f['key'] == 'schema_version')
 schema['constraints'] = ['crouching_height_px <= standing_height_px'] + [
     f'{prefix}_bottom_px < {prefix}_top_px' for prefix in ['punch','kick','crouch_punch','crouch_kick','air_punch','air_kick']]
 schema['constraints'] += [f'{prefix}_followthrough_ticks < {prefix}_recovery_ticks'

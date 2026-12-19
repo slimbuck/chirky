@@ -7,6 +7,7 @@ async function main(){
   const base=process.argv[2] || 'http://127.0.0.1:3030/play/';
   const out=path.resolve('build/circuit-clash-browser');fs.mkdirSync(out,{recursive:true});
   const tuning=Object.fromEntries(fs.readFileSync('games/circuit-clash/assets/characters/arthur.conf','utf8').split(/\r?\n/).filter(l=>/^[a-z_0-9]+=\d+$/.test(l)).map(l=>{const [k,v]=l.split('=');return [k,+v];}));
+  const arena=Object.fromEntries(fs.readFileSync('games/circuit-clash/assets/stages/dojo.conf','utf8').split(/\r?\n/).filter(l=>/^[a-z_0-9]+=\d+$/.test(l)).map(l=>{const [k,v]=l.split('=');return [k,+v];}));
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'chirky-fighter-'));
   const chrome=process.env.CHROME || (process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':'chromium');
   const child=spawn(chrome,['--headless','--no-sandbox','--no-first-run','--use-angle=swiftshader',
@@ -38,6 +39,9 @@ async function main(){
           gl.readPixels(0,190,320,1,gl.RGBA,gl.UNSIGNED_BYTE,row);
           let n=0;for(let x=168;x<296;x++)if(row[x*4]===255 && row[x*4+1]===121 && row[x*4+2]===92)n++;
           return n;},
+        scores:()=>{runtime._web_render();const gl=canvas.getContext('webgl'),row=new Uint8Array(320*4);
+          gl.readPixels(0,183,320,1,gl.RGBA,gl.UNSIGNED_BYTE,row);
+          return [24,168].map((x,p)=>{let n=0;for(let k=0;k<5;k++)if(row[(x+k*10)*4]===(p?255:82))n++;return n;});},
         fighters:()=>{runtime._web_render();const gl=canvas.getContext('webgl'),pixels=new Uint8Array(320*240*4);
           gl.readPixels(0,0,320,240,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
           return [[82,220,203],[255,121,92]].map(c=>{let n=0,x=0;for(let y=50;y<53;y++)for(let px=0;px<320;px++){
@@ -123,6 +127,7 @@ async function main(){
     await page.call('Input.dispatchKeyEvent',{type:'keyUp',code:'ArrowLeft',key:'ArrowLeft',windowsVirtualKeyCode:37});await page.eval('fighterProbe.step()');
     const keyboard=await page.eval('fighterProbe.fighters()');assert(keyboard[1].x<rejoined[1].x-10);assert.equal(keyboard[0].x,rejoined[0].x);
     assert.equal(await page.eval('fighterProbe.health()'),128);
+    for(let round=1;round<=arena.knockdowns_to_win;round++) {
     for(let hit=0;hit<Math.ceil(tuning.health/tuning.punch_damage);hit++){
       await page.eval(`testPads[0].buttons[15].pressed=true;
         for(let i=0;i<100;i++){const f=fighterProbe.fighters();if(f[1].x-f[0].x<44)break;fighterProbe.step();}
@@ -131,12 +136,41 @@ async function main(){
         testPads[0].buttons[0].pressed=false;fighterProbe.step(24);`);
       assert.equal(await page.eval('fighterProbe.health()'),Math.floor(128*Math.max(0,tuning.health-(hit+1)*tuning.punch_damage)/tuning.health));
     }
-    await shot('knockout');
+    assert.deepEqual(await page.eval('fighterProbe.scores()'),[round,0]);
+    await shot('knockdown-'+round);
+    if(round<arena.knockdowns_to_win) {
+      await page.eval(`testPads[0].buttons[0].pressed=true;fighterProbe.step(${arena.knockdown_ticks});`);
+      await shot('next-exchange-ready');
+      await page.eval(`fighterProbe.step(${arena.ready_ticks});testPads[0].buttons[0].pressed=false;fighterProbe.step();`);
+      assert.equal(await page.eval('fighterProbe.health()'),128);
+      assert.deepEqual(await page.eval('fighterProbe.scores()'),[round,0]);
+    }
+    }
+    // Capture the actual final result, including bow descent and looping tears.
+    for(let n=0;n<30;n++) {
+      const pixels=Buffer.from(await page.eval('fighterProbe.pixels()')),rgb=Buffer.alloc(320*240*3);
+      for(let y=0;y<240;y++)for(let x=0;x<320;x++)pixels.copy(rgb,(y*320+x)*3,((239-y)*320+x)*4,((239-y)*320+x)*4+3);
+      fs.writeFileSync(path.join(out,`result-${String(n).padStart(2,'0')}.ppm`),Buffer.concat([Buffer.from('P6\n320 240\n255\n'),rgb]));
+      await page.eval('fighterProbe.step(3)');
+    }
+    await page.eval(`fighterProbe.step(${arena.victory_ticks})`);
+    await shot('match-victory');
+    const victory=Buffer.from(await page.eval('fighterProbe.pixels()')),victoryRgb=Buffer.alloc(320*240*3);
+    for(let y=0;y<240;y++)for(let x=0;x<320;x++)victory.copy(victoryRgb,(y*320+x)*3,((239-y)*320+x)*4,((239-y)*320+x)*4+3);
+    fs.writeFileSync(path.join(out,'victory-native.ppm'),Buffer.concat([Buffer.from('P6\n320 240\n255\n'),victoryRgb]));
+    for(const [width,height,density,mobile] of [[1000,800,1.25,false],[390,844,2.625,true]]) {
+      await page.call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:density,mobile});
+      await page.call('Emulation.setTouchEmulationEnabled',{enabled:mobile,maxTouchPoints:mobile?5:1});await delay(150);
+      await page.eval('window.ChirkyShell.resizePlayer()');await shot(mobile?'victory-mobile':'victory-desktop');
+    }
+    await page.call('Emulation.setDeviceMetricsOverride',{width:1000,height:800,deviceScaleFactor:1,mobile:false});
+    await page.call('Emulation.setTouchEmulationEnabled',{enabled:false,maxTouchPoints:1});await delay(150);
     await page.eval('testPads[0].buttons[0].pressed=true;fighterProbe.step();testPads[0].buttons[0].pressed=false;fighterProbe.step()');
     await shot('rematch-one-ready');
     await page.call('Input.dispatchKeyEvent',{type:'keyDown',code:'KeyN',key:'n',windowsVirtualKeyCode:78});await page.eval('fighterProbe.step()');
     await page.call('Input.dispatchKeyEvent',{type:'keyUp',code:'KeyN',key:'n',windowsVirtualKeyCode:78});await page.eval('fighterProbe.step(92)');
-    assert.equal(await page.eval('fighterProbe.health()'),128);await shot('rematch');
+    assert.equal(await page.eval('fighterProbe.health()'),128);
+    assert.deepEqual(await page.eval('fighterProbe.scores()'),[0,0]);await shot('rematch');
     // Review every gait drawing, both facings and traversal directions in WASM.
     // P1 is the pad; P2 is now the first keyboard layout after reconnecting.
     for(const retreat of [false,true]) {

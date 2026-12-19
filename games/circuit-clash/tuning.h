@@ -10,7 +10,17 @@
 /* This field list also generates the future editor's numeric schema. Speeds
    use eighths of a pixel per update; timers count game updates (nominally 60Hz). */
 #define CC_CHARACTER_FIELDS(X) \
- X(schema_version,11,11) \
+ X(schema_version,13,13) \
+ X(result_delay_ticks,0,120) \
+ X(victory_first_frame,0,31) \
+ X(victory_salute_ticks,1,120) \
+ X(victory_bend_ticks,1,120) \
+ X(victory_hold_ticks,1,240) \
+ X(victory_rise_ticks,1,120) \
+ X(defeat_first_frame,0,31) \
+ X(defeat_inhale_ticks,1,120) \
+ X(defeat_sob_ticks,1,120) \
+ X(defeat_wipe_ticks,1,120) \
  X(punch_sound_percent,0,100) \
  X(kick_sound_percent,0,100) \
  X(block_sound_percent,0,100) \
@@ -137,14 +147,84 @@
  X(air_kick_top_px,1,96) \
  X(air_kick_hitstun_ticks,1,180) \
  X(air_kick_blockstun_ticks,1,180) \
- X(air_kick_knockback_px,0,64)
+ X(air_kick_knockback_px,0,64) \
+ X(punch_enabled,0,1) \
+ X(punch_startup_frame,0,33) \
+ X(punch_strike_frame,0,33) \
+ X(punch_recovery_frame,0,33) \
+ X(punch_block_self_damage,0,1000) \
+ X(punch_block_rebound_px,0,64) \
+ X(punch_block_stagger_ticks,0,180) \
+ X(punch_hit_landing_ticks,0,120) \
+ X(punch_block_landing_ticks,0,120) \
+ X(punch_miss_landing_ticks,0,120) \
+ X(punch_miss_extra_recovery_ticks,0,120) \
+ X(kick_enabled,0,1) \
+ X(kick_startup_frame,0,33) \
+ X(kick_strike_frame,0,33) \
+ X(kick_recovery_frame,0,33) \
+ X(kick_block_self_damage,0,1000) \
+ X(kick_block_rebound_px,0,64) \
+ X(kick_block_stagger_ticks,0,180) \
+ X(kick_hit_landing_ticks,0,120) \
+ X(kick_block_landing_ticks,0,120) \
+ X(kick_miss_landing_ticks,0,120) \
+ X(kick_miss_extra_recovery_ticks,0,120) \
+ X(crouch_punch_enabled,0,1) \
+ X(crouch_punch_startup_frame,0,33) \
+ X(crouch_punch_strike_frame,0,33) \
+ X(crouch_punch_recovery_frame,0,33) \
+ X(crouch_punch_block_self_damage,0,1000) \
+ X(crouch_punch_block_rebound_px,0,64) \
+ X(crouch_punch_block_stagger_ticks,0,180) \
+ X(crouch_punch_hit_landing_ticks,0,120) \
+ X(crouch_punch_block_landing_ticks,0,120) \
+ X(crouch_punch_miss_landing_ticks,0,120) \
+ X(crouch_punch_miss_extra_recovery_ticks,0,120) \
+ X(crouch_kick_enabled,0,1) \
+ X(crouch_kick_startup_frame,0,33) \
+ X(crouch_kick_strike_frame,0,33) \
+ X(crouch_kick_recovery_frame,0,33) \
+ X(crouch_kick_block_self_damage,0,1000) \
+ X(crouch_kick_block_rebound_px,0,64) \
+ X(crouch_kick_block_stagger_ticks,0,180) \
+ X(crouch_kick_hit_landing_ticks,0,120) \
+ X(crouch_kick_block_landing_ticks,0,120) \
+ X(crouch_kick_miss_landing_ticks,0,120) \
+ X(crouch_kick_miss_extra_recovery_ticks,0,120) \
+ X(air_punch_enabled,0,1) \
+ X(air_punch_startup_frame,0,33) \
+ X(air_punch_strike_frame,0,33) \
+ X(air_punch_recovery_frame,0,33) \
+ X(air_punch_block_self_damage,0,1000) \
+ X(air_punch_block_rebound_px,0,64) \
+ X(air_punch_block_stagger_ticks,0,180) \
+ X(air_punch_hit_landing_ticks,0,120) \
+ X(air_punch_block_landing_ticks,0,120) \
+ X(air_punch_miss_landing_ticks,0,120) \
+ X(air_punch_miss_extra_recovery_ticks,0,120) \
+ X(air_kick_enabled,0,1) \
+ X(air_kick_startup_frame,0,33) \
+ X(air_kick_strike_frame,0,33) \
+ X(air_kick_recovery_frame,0,33) \
+ X(air_kick_block_self_damage,0,1000) \
+ X(air_kick_block_rebound_px,0,64) \
+ X(air_kick_block_stagger_ticks,0,180) \
+ X(air_kick_hit_landing_ticks,0,120) \
+ X(air_kick_block_landing_ticks,0,120) \
+ X(air_kick_miss_landing_ticks,0,120) \
+ X(air_kick_miss_extra_recovery_ticks,0,120)
 #define CC_STAGE_FIELDS(X) \
- X(schema_version,1,1) \
+ X(schema_version,2,2) \
  X(floor_y_px,32,60) \
  X(wall_margin_px,26,48) \
  X(spawn_left_percent,15,40) \
  X(spawn_right_percent,60,85) \
- X(countdown_ticks,0,600)
+ X(countdown_ticks,0,600) \
+ X(knockdowns_to_win,1,5) \
+ X(knockdown_ticks,45,240) \
+ X(ready_ticks,0,180) \
+ X(victory_ticks,30,240)
 #define CC_DECLARE(n,lo,hi) int n;
 struct character_tuning { CC_CHARACTER_FIELDS(CC_DECLARE) char name[24],atlas[128]; };
 struct stage_tuning { CC_STAGE_FIELDS(CC_DECLARE) char name[24]; };

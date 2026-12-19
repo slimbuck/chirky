@@ -1,0 +1,21 @@
+{
+  "tool": "built-in image_gen",
+  "references": [
+    "output/arthur-idle-v1/source/00-neutral.png",
+    "art/arthur/kneel-authored.png"
+  ],
+  "prompts": [
+    {
+      "name": "bow",
+      "prompt": "Use case: identity-preserve. Asset: THREE-FRAME pixel-art victory bow sprite strip for a 320x240 fighting game. Reference image is Arthur's approved baby kung-fu character. Preserve his exact character design, large rounded baby head, brown short hair, red headband with two tails behind him to image left, white nappy, chubby baby body, warm palette and pixel-art shading. Create a transparent image arranged in THREE EQUAL WIDTH PANELS horizontally, no text, no panel borders, no floor or shadow. Same camera, facing RIGHT in all panels, same scale and the exact same planted feet and baseline across all panels, plenty of transparent margin. PANEL 1: upright friendly kung-fu salute, hands together in front of chest (one small fist in opposite palm), eyes open blue, gently smiling. PANEL 2: transition into a polite victory bow, hips and feet unchanged, torso hinged forward toward image right about 20 degrees, head follows the body downward, eyes softly closing, hands still together. PANEL 3: deepest respectful bow, torso hinged forward right about 40 degrees, head lowered prominently, eyes closed, hands together in front of nappy. Body and head remain the SAME SIZE; the bow reduces overall height naturally. Legs and soles are unchanged from panel1, never floating. Crisp large coherent pixel blocks, simple readable shading consistent with reference, no anti-aliased outlines or added detail. This is one character at three consecutive animation times, not three design variants. Cartoon sportsmanship; no injury. Generate one wide sprite strip with true transparency.",
+      "source": "output/arthur-results-v1/source/bow.png",
+      "sha256": "f5c9554257f42793a7272c3ac67c9ef999834cee81a21b153e8ef8ec9525ccea"
+    },
+    {
+      "name": "cry",
+      "prompt": "Use case: identity-preserve. Asset: THREE-FRAME pixel-art crying defeat animation strip for a small playful fighting game. Image1 is the approved character identity and style; image2 is his native kneeling pose for body height and stance. Same Arthur: a cute blue-eyed baby with short brown hair, red headband with two tails to the LEFT, white nappy, chubby proportions. Facing RIGHT. Show exactly THREE sequential full-body poses side-by-side in three equal panels, on true transparent background, no text, no floor/shadow/panel borders. Same scale, head size, camera, baseline and kneeling legs across panels. Arthur has lost the match and is crying in a comic childish pout, NOT injured: no bruises, wounds or blood. Lower body remains kneeling like image2, one knee down and opposite foot planted, hands near cheeks rubbing his eyes. Panel1: tearful inhale, shoulders lifted slightly, eyebrows raised at inner corners, blue eyes wet and squinting, open small trembling mouth, two visible cyan tears on cheeks. Panel2: sob exhale, shoulders and head dip by a tiny amount, eyes scrunched shut with clear dark eyelids, open crying mouth, hands rubbing near eyes but face still readable; tears fall lower on the cheeks. Panel3: recover inhale halfway back up, one fist wiping cheek, other hand by chest, watery blue eyes reopening, pouty mouth, fresh tears at eyes. Small natural body motion between frames for a looping sob. Preserve headband and nappy shading, clearly visible face, same body volumes. Crisp coherent large pixel blocks and limited warm shading matching image1, no smooth gradients or anti-aliased edges. One child in 3 consecutive animation frames, not design variants. Frame heights smaller than his standing height because he kneels. Keep both knees/feet at exactly the same coordinates relative to each panel.",
+      "source": "output/arthur-results-v1/source/cry.png",
+      "sha256": "7487be1bda5d18898aabaf4931f7e5ad6691d65ce07a27e0d0da9ab837972bdb"
+    }
+  ]
+}

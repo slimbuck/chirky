@@ -42,7 +42,7 @@ static void tick(unsigned a,unsigned b,unsigned c)
 }
 static void clean_simulation(void)
 {
-    reset_round();memset(controls,0,sizeof(controls));
+    reset_match();memset(controls,0,sizeof(controls));
     countdown=0;release_gate=false;waiting=false;started=true;
     fighters[0].x=100*8;fighters[1].x=140*8;
 }
@@ -353,8 +353,9 @@ static void aerial_attacks(const struct chirky_host_api *api)
             fighters[0].action_tick=phase==0?0:phase==1?m.startup:m.startup+m.active;
             simulate();
             assert(!fighters[0].y && !fighters[0].attack && !fighters[0].air_attack);
-            assert(fighters[0].landing==characters[0].air_attack_landing_ticks && fighters[1].health==100);
-            for(int t=1;t<characters[0].air_attack_landing_ticks;t++) {
+            int landing=m.miss_response.landing>characters[0].air_attack_landing_ticks?m.miss_response.landing:characters[0].air_attack_landing_ticks;
+            assert(fighters[0].landing==landing && fighters[1].health==100);
+            for(int t=1;t<landing;t++) {
                 controls[0].button_pressed[button]=true;simulate();assert(!fighters[0].attack);
             }
             simulate();assert(fighters[0].attack==kind && !fighters[0].air_attack);
@@ -552,7 +553,9 @@ static void contact_feedback(const struct chirky_host_api *api)
     controls[0].buttons[CHIRKY_BUTTON_PRIMARY]=true;simulate();
     assert(winner==0 && hitstop && !release_gate);
     while(hitstop)simulate();
-    assert(release_gate);
+    assert(!release_gate && !finish_ticks);
+    int recoil_x=fighters[1].x;
+    simulate();assert(finish_ticks==1 && fighters[1].x>recoil_x && !contact_mask);
     reset_round();assert(!hitstop && !buffered_presses[0] && !fighters[1].recoil_ticks);
     shutdown();
 }
@@ -598,6 +601,100 @@ static void combat_audio(const struct chirky_host_api *api)
     controls[0].buttons[CHIRKY_BUTTON_PRIMARY]=controls[0].buttons[CHIRKY_BUTTON_SECONDARY]=true;
     for(int n=0;n<30;n++){simulate();render();}
     assert(!sound_calls);reset_round();assert(!sound_events[0].cue && !sound_events[1].cue);
+    shutdown();
+}
+
+static void match_flow(const struct chirky_host_api *api)
+{
+    assert(init(api,"games/circuit-clash/game.conf"));
+    tick(0,0,0);tick(16,16,0);tick(0,0,0);
+    for(int n=0;n<stage.countdown_ticks;n++)tick(0,0,0);
+    for(int round=0;round<3;round++) {
+        /* Real collision awards exactly one point, with an airborne victim. */
+        fighters[0].x=100*8;fighters[1].x=136*8;
+        fighters[1].health=1;fighters[1].y=8*8;fighters[1].vy=10;
+        fighters[0].attack=1;fighters[0].action_tick=characters[0].punch_startup_ticks-1;
+        tick(16,0,0);
+        assert(winner==0 && knockdowns[0]==round+1 && !knockdowns[1]);
+        int stop=hitstop,x=fighters[1].x,y=fighters[1].y;
+        for(int n=0;n<stop;n++) {
+            tick(16,0,0);assert(!finish_ticks && fighters[1].x==x && fighters[1].y==y);
+        }
+        for(int n=1;n<stage.knockdown_ticks;n++) {
+            tick(16,0,0);assert(finish_ticks==n && knockdowns[0]==round+1);
+            assert(!contact_mask && !sound_events[0].cue && !fighters[0].ready);
+        }
+        assert(fighters[1].x>x && !fighters[1].y);
+        assert(round<2?fighter_frame(1)==CC_KNEEL_FIRST: fighter_frame(1)>=CC_DEFEAT_FIRST && fighter_frame(1)<CC_DEFEAT_FIRST+3);
+        if(round<2) {
+            tick(16,0,0);assert(winner==-1 && match_winner==-1 && countdown==(unsigned)stage.ready_ticks);
+            assert(fighters[0].health==100 && fighters[1].health==100 && !release_gate);
+            int spawn=fighters[0].x;
+            for(int n=0;n<stage.ready_ticks;n++)tick(16,0,0);
+            tick(16,0,0);assert(!fighters[0].attack && fighters[0].x==spawn);
+            tick(0,0,0);
+        }
+    }
+    assert(match_winner==0 && !fighters[0].ready);
+    /* The victory stays alive, but holding the finishing punch never confirms. */
+    unsigned animation=fighters[0].animation_tick;
+    for(int n=0;n<120;n++)tick(16,0,0);
+    assert(fighters[0].animation_tick>animation && !fighters[0].ready && !fighters[1].health);
+    tick(0,0,0);tick(16,0,0);assert(fighters[0].ready && match_winner==0);
+    tick(0,16,0);assert(match_winner==-1 && !knockdowns[0] && !knockdowns[1]);
+    assert(fighters[0].health==100 && fighters[1].health==100);
+    /* Draws award nobody a point, including at match point. */
+    clean_simulation();knockdowns[0]=knockdowns[1]=2;
+    fighters[0].health=fighters[1].health=1;
+    for(int p=0;p<2;p++){fighters[p].attack=1;fighters[p].action_tick=characters[p].punch_startup_ticks-1;}
+    tick(0,0,0);assert(winner==2 && match_winner==-1 && knockdowns[0]==2 && knockdowns[1]==2);
+    while(hitstop)tick(0,0,0);
+    /* Disconnect pauses the result; reconnect resumes it without erasing score. */
+    int elapsed=finish_ticks;
+    tick(0,256,0);assert(waiting && finish_ticks==elapsed);
+    tick(0,0,0);assert(!waiting && finish_ticks==elapsed+1 && !release_gate);
+    for(int n=finish_ticks;n<stage.knockdown_ticks;n++)tick(0,0,0);
+    assert(winner==-1 && knockdowns[0]==2 && knockdowns[1]==2);
+    /* Both player sides can win; the configured target is used. */
+    clean_simulation();stage.knockdowns_to_win=1;
+    fighters[0].health=1;fighters[1].attack=2;fighters[1].action_tick=characters[1].kick_startup_ticks-1;
+    tick(0,0,0);assert(winner==1 && match_winner==1 && knockdowns[1]==1);
+    shutdown();
+}
+
+static void result_animation(const struct chirky_host_api *api)
+{
+    assert(init(api,"games/circuit-clash/game.conf"));
+    for(int winning_side=0;winning_side<2;winning_side++) {
+        clean_simulation();winner=match_winner=winning_side;
+        int losing_side=1-winning_side;fighters[losing_side].health=0;
+        struct character_tuning *c=&characters[winning_side],*d=&characters[losing_side];
+        c->result_delay_ticks=4;d->result_delay_ticks=6;
+        c->victory_salute_ticks=3;c->victory_bend_ticks=2;c->victory_hold_ticks=4;c->victory_rise_ticks=2;
+        d->defeat_inhale_ticks=2;d->defeat_sob_ticks=3;d->defeat_wipe_ticks=4;
+        for(int t=1;t<=50;t++) {
+            simulate();
+            int v=t-4,cry=t-6;
+            if(v<0)assert(!fighters[winning_side].result_tick);
+            else assert(fighter_frame(winning_side)==c->victory_first_frame+(v<3?0:v<5?1:v<9?2:v<11?1:0));
+            if(cry<0)assert(!fighters[losing_side].result_tick);
+            else assert(fighter_frame(losing_side)==d->defeat_first_frame+(cry%9<2?0:cry%9<5?1:2));
+            int result_tick=fighters[winning_side].result_tick;
+            render();render();assert(fighters[winning_side].result_tick==result_tick);
+        }
+        reset_match();assert(!fighters[0].result_tick && !fighters[1].result_tick);
+    }
+    /* Airborne wins finish their landing before beginning a grounded bow. */
+    clean_simulation();winner=match_winner=0;fighters[1].health=0;
+    characters[0].result_delay_ticks=0;fighters[0].y=100*8;fighters[0].vy=0;
+    while(fighters[0].y){assert(!fighters[0].result_tick);simulate();}
+    assert(fighters[0].result_tick==1 && fighter_frame(0)==characters[0].victory_first_frame);
+    /* Non-final knockdowns and simultaneous KOs never celebrate. */
+    for(int result=0;result<=2;result+=2) {
+        clean_simulation();winner=result;fighters[1].health=0;
+        for(int t=0;t<200;t++)simulate();
+        assert(!fighters[0].result_tick && !fighters[1].result_tick && fighter_frame(1)==CC_KNEEL_FIRST);
+    }
     shutdown();
 }
 
@@ -653,8 +750,9 @@ int main(void)
         tick(16,256,0);for(int i=0;i<30;i++)tick(0,256,0);
     }
     assert(winner==0 && fighters[1].health==0);
-    tick(16,256,0);assert(fighters[0].ready && winner==0);
-    tick(0,256,16);assert(winner==-1 && fighters[0].health==100 && fighters[1].health==100);
+    assert(knockdowns[0]==1 && match_winner==-1);
+    for(int n=0;n<stage.knockdown_ticks+stage.ready_ticks;n++)tick(16,256,16);
+    assert(winner==-1 && fighters[0].health==100 && fighters[1].health==100 && knockdowns[0]==1);
     /* Equal active-frame attacks resolve together, including the final hit. */
     tick(0,256,0);for(int i=0;i<90;i++)tick(0,256,0);
     fighters[0].x=100*8;fighters[1].x=124*8;
@@ -669,5 +767,7 @@ int main(void)
     contact_feedback(&api);
     combat_audio(&api);
     practice_opponent(&api);
+    match_flow(&api);
+    result_animation(&api);
     puts("Circuit Clash: movement, combat, exact hit-stop, eased recoil, trades, guard, walls, buffered input, KO and 1:1 sprites passed.");
 }

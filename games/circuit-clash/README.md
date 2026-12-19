@@ -9,7 +9,9 @@ Native Pi and browser use the same portable game code and tuning definitions.
 Select Circuit Clash in the launcher. Release the launch button, then press
 Primary or Secondary to join. After joining alone, press Start for practice
 against a stationary dummy; Start resets the practice round. Alternatively,
-join a second input source. Both players press Primary to rematch after a KO.
+join a second input source. First to three knockdowns wins the match. After
+the win presentation, release buttons and both press Primary to rematch
+(only P1 needs to confirm in practice).
 
 Default keyboard: P1 arrows + N/M; P2 WASD + F/G. Enter is Start, Escape is Menu.
 Controller and browser touch controls use the same remappable logical actions.
@@ -22,7 +24,7 @@ Controller and browser touch controls use the same remappable logical actions.
 | Punch | Primary | Quick attack; different moves standing, crouching and airborne |
 | Kick | Secondary | Slower, stronger attack in each stance |
 | Block | Hold Primary + Secondary | Stationary frontal guard; add Down for crouching guard |
-| Practice reset | Start | Resets health, positions and countdown |
+| Practice reset | Start | Resets score, health, positions and countdown |
 | Pause | Menu | Shared console pause |
 
 Backwards movement no longer blocks. The two-button chord tolerates slightly
@@ -44,6 +46,44 @@ air guard, throws, dedicated crouch/air hit reactions and knockdown animations r
 Contacts resolve simultaneously, allowing trades and double KOs. Missing input
 devices freeze the round and allow an unassigned device to claim the vacant
 slot, followed by release and a resume countdown.
+
+## Knockdowns and winning
+
+Emptying a health bar awards the attacker one knockdown. The finishing hit
+keeps its normal hit-stop, then recoil, attack recovery and airborne landing
+continue with new attacks disabled. The downed fighter settles into the existing
+kneeling drawing after 18 unfrozen frames (or after landing). This is a placeholder
+for dedicated fall/get-up artwork; sprites remain unchanged at their native size.
+The other fighter continues animating instead of freezing on the last punch.
+
+Small marks beneath each health bar show knockdowns scored. A short result banner
+and shrinking timer precede an automatic reset of **both** fighters' health and
+positions, followed by a ready countdown. Holding a button cannot stall this
+transition or trigger an attack carried over from the finishing hit. A double
+knockdown awards no points and automatically replays the exchange, even at 2–2.
+
+On the third knockdown, the match winner is announced and the result stays on
+screen with animated fighters. After the victory hold, each player must release
+buttons and press Primary to mark themselves ready. A rematch clears the score.
+Disconnects pause the result and resume it on reconnection without losing points.
+Practice uses the same match flow; Start resets the whole match and Down + Start
+also cycles the dummy mode. Workbench recordings finish the KO reaction but keep
+the result for inspection instead of automatically starting another exchange.
+
+Stage schema 2 exposes match rules in `assets/stages/dojo.conf` and the generated
+content schema. All timings count 60 Hz updates; post-hit timings exclude hit-stop:
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `knockdowns_to_win` | 3 | Points required to win; range 1–5 |
+| `knockdown_ticks` | 108 | Reaction/result before automatic reset (1.8 s) |
+| `ready_ticks` | 60 | Countdown between exchanges (1 s) |
+| `victory_ticks` | 90 | Result hold before rematch confirmation (1.5 s) |
+| `countdown_ticks` | 90 | Existing initial/reconnect countdown |
+
+These match settings are edited in the stage file for now; the character balance
+editor still controls fighter properties. Existing stage files must be updated
+to schema 2 with these four additional fields.
 
 ## Character balance
 
@@ -71,7 +111,7 @@ Arthur's Quick and planted balance, in simulation frames at nominal 60 Hz:
 | Crouching punch | 3 / 2 / 6 | 10 | 32 px | -4 |
 | Crouching kick | 6 / 3 / 12 | 18 | 36 px | -8 |
 | Air punch | 3 / 3 / 7 | 12 | 41 px | -4 |
-| Air kick | 5 / 4 / 10 | 20 | 41 px | -6 |
+| Air kick | 5 / 4 / 10 | 32 | 41 px | Special blocked response below |
 
 Kicks commit longer for more damage; punches recover sooner. The on-block
 comparison is `blockstun - active - recovery`, assuming first-active-frame
@@ -296,7 +336,7 @@ One production command, using Python with Pillow:
 python tools/build-circuit-art.py
 ```
 
-It reads `art/clips.json`, copies the approved PNG cells into a 1536x192 RGBA
+It reads `art/clips.json`, copies the approved PNG cells into a 1536x288 RGBA
 PAM atlas, and writes `art/manifest.json`, `animation_layout.h` and the tuning
 schema. `--output <directory>` supports temporary, byte-compared regeneration.
 The 16-column atlas keeps indices 0-15 in their original order: idle, walk,
@@ -382,3 +422,126 @@ The P2 heading identifies the mode. Move into range yourself and try punching,
 kicking, retreating or holding both attack buttons to guard after an attack.
 This is a training opponent, not a general fighting AI. Normal two-player
 matches still receive only their assigned physical input.
+
+
+## Character move definitions and outcome studies
+
+Character schema 12 keeps the existing flat, validated character files and adds
+move definitions for the six shared input slots (primary/secondary while standing,
+crouching or airborne). `moves.h` resolves each slot from that fighter's own
+character data. The common simulation has no Arthur-specific attack branch.
+The current slot set and 34-cell native atlas contract are still fixed; this is
+not yet a combo, projectile, throw or arbitrary animation-graph system.
+
+Each move independently controls:
+
+- Availability (`*_enabled`) and startup/strike/recovery atlas frame indices.
+- Existing timing, damage, hitbox, hit-stop, opponent stun and weighted knockback.
+- On block: attacker self-damage, backwards rebound distance and stagger frames.
+- On hit, block or miss: landing recovery, plus extra recovery on a miss.
+
+These properties let characters share the same controls but have different
+strengths, costs and drawings. Disabling a slot ignores its attack press. Frames
+refer to that character's atlas at native size; character assets still follow the
+existing manifest/layout contract. Adding a new shared effect later should add
+an explicit definition and tests rather than branch on a character name.
+
+Arthur's first risky move is the jump kick:
+
+| Result | Defender | Attacker |
+| --- | --- | --- |
+| Hit | 32 damage, existing recoil and 12-frame hitstun | 4-frame landing recovery |
+| Blocked | No damage, 8-frame blockstun | 8 self-damage, 12 px backwards rebound over 12 frames, 14-frame stagger, 12-frame landing recovery |
+| Miss | Unaffected | 6 extra recovery frames, 14-frame landing recovery |
+
+Stagger and landing timers can overlap; they are not added together. Hit-stop
+freezes timers and recoil. Rebound is an authored distance (not weight-scaled).
+Block self-damage can knock the attacker down and awards the defender a point
+through the ordinary match rules. Both contacts are resolved from a snapshot,
+so trades remain fair; a simultaneous incoming strike owns its hit reaction.
+
+Every attack resolves once: hit, blocked, miss, or interrupted. A miss is decided
+on the last active frame, or on touchdown if it cancels an unresolved aerial
+attack. An interruption is reported separately and makes no miss sound. Aerial
+landing debt survives an expired/interrupted attack until touchdown; another
+air attack cannot erase an earlier penalty. If several moves occur in one jump,
+the largest outstanding landing penalty applies. `air_attack_landing_ticks`
+remains a minimum when touching down during an aerial attack; ordinary jumps
+still use `landing_ticks`. Resetting a round clears all outcome/landing state.
+
+In the animation workbench, use **Jump kick study → Hit / Blocked / Miss**.
+These presets replay normal input: idle 30, step 18, stop 8, jump, attack three
+frames later. Hit/block use gap 78; miss uses gap 120. The opponent is stationary;
+no pose, collision, damage or result is forced by the study. Changing jump delay,
+movement or move timings can therefore change the actual outcome.
+
+With saved Arthur values, in both facings:
+
+| Study | Outcome frame | Touchdown | Ready again |
+| --- | --- | --- | --- |
+| Hit | 65 | 83 | 87 |
+| Blocked | 65 | 82 | 94 |
+| Miss | 68 | 80 | 94 |
+
+The **Selected move** controls expose its drawings and outcome properties.
+The summary reports damage to each fighter, resolution, landing penalty and
+recovery; dedicated outcome and landing tracks support frame scrubbing. A/B
+runs use identical inputs and isolated simulations. Named takes keep the new
+fields, and pre-12 takes inherit missing fields from the current character.
+The character balance editor also exposes these fields under each move.
+Saving remains explicit and local; Pi/public builds require deployment.
+
+Validation includes native hit/block/miss studies in both facings, independent
+character definitions and disabled slots, blocked self-KO, late/early touchdown,
+exact freeze/event semantics, plus real WASM presets, A/B edits, saved takes and
+fractional desktop/mobile preview checks.
+
+
+## Match-ending animations (character schema 13)
+
+The final match winner salutes, bows once, then holds the salute. The loser
+kneels and loops an inhale, sob and eye wipe with visible tears. Both keep their
+feet planted. Ordinary knockdowns retain the brief kneeling recovery, and a
+double KO does not trigger a victory animation. The final hit and any airborne
+landing finish before either fighter enters a result pose. Rendering does not
+advance the animation; pausing/disconnecting freezes its simulation clock.
+
+All holds are per-character frames, nominally 60 Hz:
+
+| Setting | Arthur |
+| --- | --- |
+| Minimum delay after the finishing hit | 24 |
+| Salute / lower / bow hold / rise | 12 / 6 / 24 / 8 |
+| Cry inhale / sob / wipe (loop) | 12 / 8 / 14 |
+
+`victory_first_frame` and `defeat_first_frame` select the first of each three-pose
+strip in that character's atlas. Defaults are 28 and 31. The layout still uses
+96x96 cells drawn 1:1; Arthur is 64 pixels tall standing. The atlas now has 34
+occupied cells in three 16-column rows, with unused cells transparent. All
+previous 28 cells retain their approved pixels. Schema 13 requires the ten new
+result fields; older workbench takes inherit them from the current character.
+
+Use **Match ending - bow & cry** in the workbench, or open
+`/animation-workbench.html?game=circuit-clash&study=match-ending`.
+This is an explicitly staged final-result preview, using the game's own result
+clock and drawings. A/B takes, scrubbing, mirroring and saving work normally.
+The matching controls expose result timings; choosing a combat study returns to
+normal input-driven combat. Nothing is deployed when saving a local character.
+
+The generated bow and crying sources were reduced once offline, into the
+approved palette plus two cyan tear colours, using the established build tool
+(Pillow and NumPy):
+
+```sh
+python tools/build-circuit-art.py --import-result-sources output/arthur-results-v1/source --output output/arthur-results-v1/review
+python tools/build-circuit-art.py
+```
+
+`art/arthur/result-generation-prompts.json` retains the image-generator prompts,
+reference paths and generated-source hashes. `result-reduction.json` specifies
+the native heights and registration. The importer aligns the feet and preserves
+the first generated pose's lower legs across each strip from row 68. Reviewed
+native sheets are `bow-v1.png` and `cry-v1.png`; they are the reproducible build
+inputs, so ordinary builds do not need the locally retained generated originals.
+The atlas tests compare every authored cell byte-for-byte, including the crying
+strip crossing a row boundary, and protect feet, tears and distinct silhouettes.

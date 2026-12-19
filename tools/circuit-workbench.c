@@ -8,7 +8,7 @@
 #define WB_EXPORT
 #endif
 
-enum { WB_FIGHTER_SIZE=40, WB_SAMPLE_SIZE=92 };
+enum { WB_FIGHTER_SIZE=40, WB_SAMPLE_SIZE=100 };
 static int wb_previous,wb_facing=1,wb_mode,wb_gap=78,wb_drawing,wb_counter_delay=2;
 static int wb_sample[WB_SAMPLE_SIZE];
 static void wb_rect(void *ctx,int x,int y,int w,int h,unsigned char r,unsigned char g,unsigned char b)
@@ -28,7 +28,7 @@ static struct chirky_host_api wb_host={.abi_version=CHIRKY_ABI_VERSION,
 
 WB_EXPORT void wb_reset(int facing)
 {
-    wb_facing=facing<0?-1:1;wb_previous=0;reset_round();
+    wb_facing=facing<0?-1:1;wb_previous=0;reset_match();
     memset(controls,0,sizeof(controls));countdown=0;release_gate=false;waiting=false;started=true;
     fighters[0].x=(wb_facing>0?72:host->screen_width-72)*8;fighters[0].facing=wb_facing;
     if(wb_mode) {
@@ -43,6 +43,13 @@ WB_EXPORT void wb_configure(int mode,int gap)
 {wb_mode=mode>=0 && mode<=3?mode:1;wb_gap=gap<40?40:gap>160?160:gap;}
 WB_EXPORT void wb_response(int delay)
 {wb_counter_delay=delay<0?0:delay>30?30:delay;}
+/* Presentation fixture only: inspect the shared match-ending animation without
+   replaying three health bars. Combat studies still use ordinary inputs. */
+WB_EXPORT void wb_result(void)
+{
+    winner=match_winner=0;knockdowns[0]=stage.knockdowns_to_win;
+    fighters[1].health=0;finish_ticks=0;
+}
 WB_EXPORT int wb_load(void)
 {
     struct character_tuning next;struct stage_tuning arena;
@@ -59,8 +66,8 @@ WB_EXPORT void wb_step(int mask)
     wb_previous=mask;memset(&controls[1],0,sizeof(controls[1]));
     dummy_control(wb_mode,wb_counter_delay);
     if(!wb_mode)fighters[1].y=1000000;
-    if(winner==-1 || hitstop)simulate();
-    else {frozen_frame=false;contact_mask=0;recovery_hit_mask=0;memset(sound_events,0,sizeof(sound_events));}
+    /* Keep the KO reaction visible, but do not auto-reset a recorded study. */
+    simulate();
 }
 WB_EXPORT const int *wb_state(void)
 {
@@ -85,5 +92,9 @@ WB_EXPORT const int *wb_state(void)
     for(int p=0;p<2;p++){wb_sample[85+p*2]=sound_events[p].cue;wb_sample[86+p*2]=sound_events[p].volume;}
     wb_sample[89]=(int)dummy.mask;wb_sample[90]=dummy.phase;
     wb_sample[91]=(int)recovery_hit_mask;
+    for(int p=0;p<2;p++) {
+        wb_sample[92+p]=fighters[p].outcome;wb_sample[94+p]=outcome_events[p];
+        wb_sample[96+p]=fighters[p].landing;wb_sample[98+p]=fighters[p].landing_debt;
+    }
     return wb_sample;
 }

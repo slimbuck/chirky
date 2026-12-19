@@ -1,5 +1,5 @@
 {
-  "version": 11,
+  "version": 13,
   "format": "key=value",
   "unknown_fields": "reject",
   "duplicate_fields": "reject",
@@ -11,8 +11,78 @@
     {
       "key": "schema_version",
       "type": "integer",
-      "minimum": 11,
-      "maximum": 11,
+      "minimum": 13,
+      "maximum": 13,
+      "required": true
+    },
+    {
+      "key": "result_delay_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "victory_first_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 31,
+      "required": true
+    },
+    {
+      "key": "victory_salute_ticks",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "victory_bend_ticks",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "victory_hold_ticks",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 240,
+      "required": true
+    },
+    {
+      "key": "victory_rise_ticks",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "defeat_first_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 31,
+      "required": true
+    },
+    {
+      "key": "defeat_inhale_ticks",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "defeat_sob_ticks",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "defeat_wipe_ticks",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120,
       "required": true
     },
     {
@@ -905,6 +975,468 @@
       "required": true
     },
     {
+      "key": "punch_enabled",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1,
+      "required": true
+    },
+    {
+      "key": "punch_startup_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "punch_strike_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "punch_recovery_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "punch_block_self_damage",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "required": true
+    },
+    {
+      "key": "punch_block_rebound_px",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 64,
+      "required": true
+    },
+    {
+      "key": "punch_block_stagger_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 180,
+      "required": true
+    },
+    {
+      "key": "punch_hit_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "punch_block_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "punch_miss_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "punch_miss_extra_recovery_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "kick_enabled",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1,
+      "required": true
+    },
+    {
+      "key": "kick_startup_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "kick_strike_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "kick_recovery_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "kick_block_self_damage",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "required": true
+    },
+    {
+      "key": "kick_block_rebound_px",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 64,
+      "required": true
+    },
+    {
+      "key": "kick_block_stagger_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 180,
+      "required": true
+    },
+    {
+      "key": "kick_hit_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "kick_block_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "kick_miss_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "kick_miss_extra_recovery_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "crouch_punch_enabled",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1,
+      "required": true
+    },
+    {
+      "key": "crouch_punch_startup_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "crouch_punch_strike_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "crouch_punch_recovery_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "crouch_punch_block_self_damage",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "required": true
+    },
+    {
+      "key": "crouch_punch_block_rebound_px",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 64,
+      "required": true
+    },
+    {
+      "key": "crouch_punch_block_stagger_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 180,
+      "required": true
+    },
+    {
+      "key": "crouch_punch_hit_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "crouch_punch_block_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "crouch_punch_miss_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "crouch_punch_miss_extra_recovery_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "crouch_kick_enabled",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1,
+      "required": true
+    },
+    {
+      "key": "crouch_kick_startup_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "crouch_kick_strike_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "crouch_kick_recovery_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "crouch_kick_block_self_damage",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "required": true
+    },
+    {
+      "key": "crouch_kick_block_rebound_px",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 64,
+      "required": true
+    },
+    {
+      "key": "crouch_kick_block_stagger_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 180,
+      "required": true
+    },
+    {
+      "key": "crouch_kick_hit_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "crouch_kick_block_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "crouch_kick_miss_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "crouch_kick_miss_extra_recovery_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "air_punch_enabled",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1,
+      "required": true
+    },
+    {
+      "key": "air_punch_startup_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "air_punch_strike_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "air_punch_recovery_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "air_punch_block_self_damage",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "required": true
+    },
+    {
+      "key": "air_punch_block_rebound_px",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 64,
+      "required": true
+    },
+    {
+      "key": "air_punch_block_stagger_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 180,
+      "required": true
+    },
+    {
+      "key": "air_punch_hit_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "air_punch_block_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "air_punch_miss_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "air_punch_miss_extra_recovery_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "air_kick_enabled",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1,
+      "required": true
+    },
+    {
+      "key": "air_kick_startup_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "air_kick_strike_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "air_kick_recovery_frame",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 33,
+      "required": true
+    },
+    {
+      "key": "air_kick_block_self_damage",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "required": true
+    },
+    {
+      "key": "air_kick_block_rebound_px",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 64,
+      "required": true
+    },
+    {
+      "key": "air_kick_block_stagger_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 180,
+      "required": true
+    },
+    {
+      "key": "air_kick_hit_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "air_kick_block_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "air_kick_miss_landing_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
+      "key": "air_kick_miss_extra_recovery_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120,
+      "required": true
+    },
+    {
       "key": "name",
       "type": "string",
       "minLength": 1,
@@ -919,15 +1451,15 @@
         96,
         96
       ],
-      "frameCount": 28
+      "frameCount": 34
     }
   ],
   "stage": [
     {
       "key": "schema_version",
       "type": "integer",
-      "minimum": 1,
-      "maximum": 1,
+      "minimum": 2,
+      "maximum": 2,
       "required": true
     },
     {
@@ -963,6 +1495,34 @@
       "type": "integer",
       "minimum": 0,
       "maximum": 600,
+      "required": true
+    },
+    {
+      "key": "knockdowns_to_win",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5,
+      "required": true
+    },
+    {
+      "key": "knockdown_ticks",
+      "type": "integer",
+      "minimum": 45,
+      "maximum": 240,
+      "required": true
+    },
+    {
+      "key": "ready_ticks",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 180,
+      "required": true
+    },
+    {
+      "key": "victory_ticks",
+      "type": "integer",
+      "minimum": 30,
+      "maximum": 240,
       "required": true
     },
     {

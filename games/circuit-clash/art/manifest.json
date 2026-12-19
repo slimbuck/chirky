@@ -1,5 +1,5 @@
 {
-  "version": 11,
+  "version": 13,
   "character": "arthur",
   "clips": [
     {
@@ -444,13 +444,77 @@
       "note": "Dedicated grounded reaction. Impact holds through hit-stop; subsequent holds fit within hitstun. Lower legs retain approved pixel anchors; no added runtime bob or interpolation.",
       "first": 25,
       "source_sha256": "74e3f181d859dac914765ca71cd7efff6b29f9e721916cb5884cc6d5d2530d9d"
+    },
+    {
+      "id": "victory",
+      "source": "art/arthur/bow-v1.png",
+      "names": [
+        "salute",
+        "bend",
+        "bow"
+      ],
+      "feet_rows": [
+        [
+          79,
+          79
+        ],
+        [
+          79,
+          79
+        ],
+        [
+          79,
+          79
+        ]
+      ],
+      "timing_fields": [
+        "victory_salute_ticks",
+        "victory_bend_ticks",
+        "victory_hold_ticks"
+      ],
+      "planted_from_row": 68,
+      "note": "Generated result poses reduced once offline; shared scale and fixed planted lower legs. No runtime scaling or extra body bob.",
+      "first": 28,
+      "source_sha256": "80db280a681e9a90cc71644773bfbc456cd51f1394e005baf1573543ee62e8cc"
+    },
+    {
+      "id": "defeat",
+      "source": "art/arthur/cry-v1.png",
+      "names": [
+        "inhale",
+        "sob",
+        "wipe"
+      ],
+      "feet_rows": [
+        [
+          79,
+          78
+        ],
+        [
+          79,
+          78
+        ],
+        [
+          79,
+          78
+        ]
+      ],
+      "timing_fields": [
+        "defeat_inhale_ticks",
+        "defeat_sob_ticks",
+        "defeat_wipe_ticks"
+      ],
+      "planted_from_row": 68,
+      "note": "Generated result poses reduced once offline; shared scale and fixed planted lower legs. No runtime scaling or extra body bob.",
+      "first": 31,
+      "source_sha256": "4198723ff4ed368b04050d17ca5b4d60f8634ce64428f1261a6655be94fa71d1"
     }
   ],
   "runtime": "assets/characters/arthur.pam",
-  "rgba_sha256": "c9c11c8cb1d62ae031398de5e90367e6e3cd17c2914bc1b811b573a95136e62f",
+  "rgba_sha256": "92db90aac3352148a9fd4909501a0199c30d970f5d68fbb846f0bde0aab64c18",
   "atlas_size": [
     1536,
-    192
+    288
   ],
   "atlas_columns": 16,
   "cell_size": [
@@ -915,6 +979,102 @@
         79
       ],
       "timing_field": "hit_recover_ticks"
+    },
+    {
+      "index": 28,
+      "clip": "victory",
+      "name": "salute",
+      "bounds": [
+        27,
+        16,
+        74,
+        80
+      ],
+      "feet_rows": [
+        79,
+        79
+      ],
+      "timing_field": "victory_salute_ticks"
+    },
+    {
+      "index": 29,
+      "clip": "victory",
+      "name": "bend",
+      "bounds": [
+        31,
+        20,
+        77,
+        80
+      ],
+      "feet_rows": [
+        79,
+        79
+      ],
+      "timing_field": "victory_bend_ticks"
+    },
+    {
+      "index": 30,
+      "clip": "victory",
+      "name": "bow",
+      "bounds": [
+        33,
+        27,
+        79,
+        80
+      ],
+      "feet_rows": [
+        79,
+        79
+      ],
+      "timing_field": "victory_hold_ticks"
+    },
+    {
+      "index": 31,
+      "clip": "defeat",
+      "name": "inhale",
+      "bounds": [
+        25,
+        28,
+        73,
+        80
+      ],
+      "feet_rows": [
+        79,
+        78
+      ],
+      "timing_field": "defeat_inhale_ticks"
+    },
+    {
+      "index": 32,
+      "clip": "defeat",
+      "name": "sob",
+      "bounds": [
+        27,
+        30,
+        73,
+        80
+      ],
+      "feet_rows": [
+        79,
+        78
+      ],
+      "timing_field": "defeat_sob_ticks"
+    },
+    {
+      "index": 33,
+      "clip": "defeat",
+      "name": "wipe",
+      "bounds": [
+        25,
+        28,
+        73,
+        80
+      ],
+      "feet_rows": [
+        79,
+        78
+      ],
+      "timing_field": "defeat_wipe_ticks"
     }
   ],
   "timing": "assets/characters/arthur.conf",
@@ -923,5 +1083,5 @@
     "crouch_hit",
     "knockdown"
   ],
-  "provenance": "Native idle, body-bobbing walk, punch, airborne tuck, kick and kneeling guard. Two dedicated grounded hit-reaction studies. Already reduced to the final native grid; this export copies pixels exactly."
+  "provenance": "Native idle, body-bobbing walk, punch, airborne tuck, kick and kneeling guard. Two dedicated grounded hit-reaction studies, victory bow and crying defeat. Already reduced to the final native grid; this export copies pixels exactly."
 }

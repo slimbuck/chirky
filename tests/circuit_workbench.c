@@ -1,5 +1,47 @@
 #include <assert.h>
 #include "../tools/circuit-workbench.c"
+static void jump_outcomes(void)
+{
+    struct character_tuning original=characters[0];
+    for(int facing=-1;facing<=1;facing+=2)for(int outcome=OUTCOME_HIT;outcome<=OUTCOME_MISS;outcome++) {
+        wb_configure(outcome==OUTCOME_BLOCK?DUMMY_BLOCK:DUMMY_HIT,outcome==OUTCOME_MISS?120:78);wb_reset(facing);
+        int events=0,contact=-1,land=-1,landing=0,ready=-1;
+        for(int frame=1;frame<220;frame++) {
+            int input=frame>30&&frame<=48?(facing>0?2:1):frame==57?4:frame==60?32:0;
+            wb_step(input);const int *s=wb_state();
+            if(s[94]){events++;contact=frame;assert(s[94]==outcome);if(outcome==OUTCOME_BLOCK)assert(s[4]==CC_AIR_KICK_FIRST);}
+            if(s[81])assert(!s[94] && !s[95]);
+            if(land<0 && s[96]){land=frame;landing=s[96];}
+            if(land>=0 && ready<0 && !s[1]&&!s[6]&&!s[35]&&!s[96])ready=frame;
+        }
+        assert(events==1 && contact>60 && land>contact && ready-land==landing);
+        assert(fighters[0].outcome==outcome && !fighters[0].landing_debt);
+        assert(!fighters[0].self_reaction);
+        assert(fighters[0].health==(outcome==OUTCOME_BLOCK?92:100));
+        assert(fighters[1].health==(outcome==OUTCOME_HIT?68:100));
+        assert(landing==(outcome==OUTCOME_HIT?4:outcome==OUTCOME_BLOCK?12:14));
+        printf("Jump kick %s %d: resolves %d, lands %d, ready %d\n",facing>0?"right":"left",outcome,contact,land,ready);
+    }
+    /* Different characters can disable a slot, choose its drawings and make
+       the same input safe on block, without mutating the other fighter. */
+    characters[1].air_kick_damage=7;characters[1].air_kick_block_self_damage=0;
+    characters[1].air_kick_strike_frame=CC_AIR_PUNCH_FIRST;
+    assert(character_move(&characters[0],MOVE_AIR_KICK).damage==32);
+    assert(character_move(&characters[1],MOVE_AIR_KICK).damage==7);
+    assert(character_move(&characters[1],MOVE_AIR_KICK).block_response.self_damage==0);
+    wb_configure(DUMMY_HIT,120);wb_reset(1);
+    fighters[1].y=200;fighters[1].air_attack=true;fighters[1].attack=2;
+    fighters[1].action_tick=characters[1].air_kick_startup_ticks;
+    assert(fighter_frame(1)==CC_AIR_PUNCH_FIRST);
+    characters[0].air_kick_enabled=0;
+    wb_step(4);wb_step(0);wb_step(32);assert(!fighters[0].attack);
+    characters[0]=characters[1]=original;
+    /* Recoil damage uses ordinary KO/score handling, exactly once. */
+    wb_configure(DUMMY_BLOCK,40);wb_reset(1);fighters[0].health=8;fighters[0].y=80;fighters[0].vy=24;
+    wb_step(32);for(int i=0;i<80;i++)wb_step(0);
+    assert(!fighters[0].health && fighters[1].health==100 && winner==1 && knockdowns[1]==1);
+    wb_reset(1);assert(!fighters[0].outcome && !fighters[0].landing_debt && !wb_state()[94]);
+}
 static void counter_study(void)
 {
     /* Inputs match the dashboard study. Counter behaviour is shared with the
@@ -149,5 +191,27 @@ int main(void)
     assert(wb_state()[74]==100);
     wb_configure(0,78);wb_reset(1);assert(!wb_state()[83]);
     counter_study();
+    jump_outcomes();
+    /* A recorded finishing hit keeps its reaction, without auto-resetting the
+       study or awarding the same knockdown again on each preview frame. */
+    wb_configure(DUMMY_HIT,40);wb_reset(1);fighters[1].health=1;
+    wb_step(16);
+    for(int i=0;i<400;i++)wb_step(0);
+    assert(winner==0 && !fighters[1].health && knockdowns[0]==1);
+    assert(fighter_frame(1)==CC_KNEEL_FIRST && !wb_state()[82] && !wb_state()[85]);
+    wb_reset(1);assert(winner==-1 && !knockdowns[0] && fighters[1].health==100);
+    for(int facing=-1;facing<=1;facing+=2) {
+        wb_configure(DUMMY_HIT,110);wb_reset(facing);wb_result();
+        unsigned seen[2]={0,0};
+        for(int n=0;n<160;n++) {
+            wb_step(0);const int *s=wb_state();
+            if(s[4]>=CC_VICTORY_FIRST)seen[0]|=1u<<(s[4]-CC_VICTORY_FIRST);
+            if(s[44]>=CC_DEFEAT_FIRST)seen[1]|=1u<<(s[44]-CC_DEFEAT_FIRST);
+            assert(s[22]==(facing<0) && s[62]==(facing>0));
+            assert(!s[82] && !s[85] && !s[87] && !s[74]);
+        }
+        assert(seen[0]==7 && seen[1]==7);
+    }
+    wb_reset(1);assert(!fighters[0].result_tick && !fighters[1].result_tick && match_winner==-1);
     puts("Animation workbench: mirrored two-fighter contact, hit/block freezes, recoil, gap-controlled misses, solo replay and native sprite draws passed.");
 }

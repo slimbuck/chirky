@@ -25,17 +25,17 @@ function rgba(png) {
 test('Arthur runtime copies authored clips exactly, preserving native cells, feet and highlight',()=>{
   const manifest=JSON.parse(fs.readFileSync(root+'art/manifest.json'));
   const layout=JSON.parse(fs.readFileSync(root+'art/clips.json'));
-  const width=1536,height=192,columns=16,png=Buffer.alloc(width*height*4);
+  const width=1536,height=288,columns=16,png=Buffer.alloc(width*height*4);
   let first=0;
   for(const [index,clip] of layout.clips.entries()) {
     const source=fs.readFileSync(root+clip.source),pixels=rgba(source),stride=clip.names.length*96*4;
     assert.equal(hash(source),manifest.clips[index].source_sha256);
     assert.equal(manifest.clips[index].first,first);
     assert.equal(source.readUInt32BE(16),clip.names.length*96);assert.equal(source.readUInt32BE(20),96);
-    for(let y=0;y<96;y++)pixels.copy(png,(((Math.floor(first/columns)*96+y)*width)+(first%columns)*96)*4,y*stride,(y+1)*stride);
+    for(let n=0;n<clip.names.length;n++)for(let y=0;y<96;y++)pixels.copy(png,((Math.floor((first+n)/columns)*96+y)*width+((first+n)%columns)*96)*4,y*stride+n*96*4,y*stride+(n+1)*96*4);
     first+=clip.names.length;
   }
-  assert.equal(first,28);
+  assert.equal(first,34);
   assert.deepEqual(manifest.atlas_size,[width,height]);assert.deepEqual(manifest.cell_size,[96,96]);
   assert.deepEqual(manifest.cell_size,manifest.draw_size);
   const pam=fs.readFileSync(root+manifest.runtime),offset=pam.indexOf('ENDHDR\n')+7;
@@ -44,7 +44,7 @@ test('Arthur runtime copies authored clips exactly, preserving native cells, fee
   assert.equal(hash(png),manifest.rgba_sha256);
   const palette=new Set();
   const expectedFeet=layout.clips.flatMap(c=>c.feet_rows);
-  for(let f=0;f<28;f++) {
+  for(let f=0;f<34;f++) {
     const soles=[-1,-1];
     for(let y=0;y<96;y++)for(let x=0;x<96;x++) {
       const i=((Math.floor(f/columns)*96+y)*width+(f%columns)*96+x)*4,a=png[i+3];assert(a===0||a===255);
@@ -54,8 +54,27 @@ test('Arthur runtime copies authored clips exactly, preserving native cells, fee
     assert.deepEqual(soles,expectedFeet[f]);
     assert.deepEqual(manifest.frames[f].feet_rows,soles);
   }
-  assert(palette.size<=52);
-  for(let y=96;y<height;y++)for(let x=12*96;x<width;x++)assert.equal(png[(y*width+x)*4+3],0,'Unused atlas cells are transparent');
+  assert(palette.size<=54);
+  // Final results keep both feet planted, use distinct drawings, and preserve
+  // the readable cyan tears on all three crying frames.
+  for(const id of ['victory','defeat']) {
+    const clip=manifest.clips.find(c=>c.id===id),native=rgba(fs.readFileSync(root+clip.source));
+    const poses=[];
+    for(let n=0;n<3;n++) {
+      const cell=Buffer.alloc(96*96*4);let tears=0;
+      for(let y=0;y<96;y++)for(let x=0;x<96;x++) {
+        const a=(y*288+n*96+x)*4,b=(y*96+x)*4;
+        native.copy(cell,b,a,a+4);
+        if(y>=clip.planted_from_row)assert(native.subarray(a,a+4).equals(native.subarray((y*288+x)*4,(y*288+x)*4+4)),`${id} fixed feet`);
+        if(native[a+3] && ['58b8dc','a4e1f6'].includes(native.subarray(a,a+3).toString('hex')))tears++;
+      }
+      if(id==='defeat')assert(tears>0,'Every crying pose retains tears');
+      poses.push(hash(cell));
+    }
+    assert.equal(new Set(poses).size,3);
+    if(id==='victory')assert(manifest.frames[clip.first].bounds[1]<manifest.frames[clip.first+1].bounds[1] && manifest.frames[clip.first+1].bounds[1]<manifest.frames[clip.first+2].bounds[1],'Head lowers into the bow');
+  }
+  for(let f=first;f<columns*height/96;f++)for(let y=0;y<96;y++)for(let x=0;x<96;x++)assert.equal(png[((Math.floor(f/columns)*96+y)*width+(f%columns)*96+x)*4+3],0,'Unused atlas cells are transparent');
   for(const id of ['hit_restrained','hit_exaggerated']) {
     const clip=manifest.clips.find(c=>c.id===id),reference=rgba(fs.readFileSync(root+clip.planted_reference));
     assert.deepEqual(clip.names,['impact','recoil','recover']);

@@ -1,5 +1,5 @@
 {
-  "version": 11,
+  "version": 13,
   "cell_size": [
     96,
     96
@@ -423,6 +423,66 @@
       "planted_reference": "art/arthur/idle-approved.png",
       "planted_from_row": 68,
       "note": "Dedicated grounded reaction. Impact holds through hit-stop; subsequent holds fit within hitstun. Lower legs retain approved pixel anchors; no added runtime bob or interpolation."
+    },
+    {
+      "id": "victory",
+      "source": "art/arthur/bow-v1.png",
+      "names": [
+        "salute",
+        "bend",
+        "bow"
+      ],
+      "feet_rows": [
+        [
+          79,
+          79
+        ],
+        [
+          79,
+          79
+        ],
+        [
+          79,
+          79
+        ]
+      ],
+      "timing_fields": [
+        "victory_salute_ticks",
+        "victory_bend_ticks",
+        "victory_hold_ticks"
+      ],
+      "planted_from_row": 68,
+      "note": "Generated result poses reduced once offline; shared scale and fixed planted lower legs. No runtime scaling or extra body bob."
+    },
+    {
+      "id": "defeat",
+      "source": "art/arthur/cry-v1.png",
+      "names": [
+        "inhale",
+        "sob",
+        "wipe"
+      ],
+      "feet_rows": [
+        [
+          79,
+          78
+        ],
+        [
+          79,
+          78
+        ],
+        [
+          79,
+          78
+        ]
+      ],
+      "timing_fields": [
+        "defeat_inhale_ticks",
+        "defeat_sob_ticks",
+        "defeat_wipe_ticks"
+      ],
+      "planted_from_row": 68,
+      "note": "Generated result poses reduced once offline; shared scale and fixed planted lower legs. No runtime scaling or extra body bob."
     }
   ],
   "atlas_columns": 16

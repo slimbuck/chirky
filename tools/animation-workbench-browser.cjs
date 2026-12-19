@@ -88,7 +88,73 @@ async function main(){
   await page.call('Input.dispatchKeyEvent',{type:'keyUp',code:'ArrowRight',key:'ArrowRight'});
   assert.equal(await page.eval('animationWorkbench.frame'),10);assert(await page.eval('animationWorkbench.samples[1][10][0]>animationWorkbench.samples[1][0][0]'));
   await page.eval('document.querySelector("#previous").click();document.querySelector("#next").click()');assert.equal(await page.eval('animationWorkbench.frame'),10);
-  assert.deepEqual(errors,[]);console.log('Workbench: real WASM replay, A/B isolation, draft safety, takes, scrubbing, invalid tuning, live inputs and pixel-aligned desktop/mobile previews passed.');
+  // The three outcome presets drive actual input, never forced contact/health.
+  await page.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1.25,mobile:false});
+  await page.eval('document.querySelector("#onion").checked=false;document.querySelector("#boxes").checked=false;document.querySelector("#reset-draft").click()');
+  for(const facing of [1,-1]) {
+   if(facing<0)await page.eval('document.querySelector("#facing").click()');
+   for(const [kind,outcome,hp,landing] of [['hit',1,[100,68],4],['block',2,[92,100],12],['miss',3,[100,100],14]]) {
+    await page.eval(`document.querySelector('#jump-${kind}').click()`);
+    const list=await page.eval('animationWorkbench.samples[1]');
+    assert(list.length>100 && list.length<400,'Study should fit a short timeline');
+    assert.equal(list.filter(s=>s[94]===outcome).length,1);
+    assert.deepEqual([list.at(-1)[34],list.at(-1)[74]],hp);
+    assert.equal(Math.max(...list.map(s=>s[96])),landing);
+    assert.match(await page.eval('document.querySelector("#exchange-summary").textContent'),/ready/);
+    const event=list.findIndex(s=>s[94]);
+    if(kind==='block')assert.equal(list[event][4],17,'Connecting kick held through block hit-stop');
+    await page.eval(`document.querySelector('#scrub').value=${event+5};document.querySelector('#scrub').dispatchEvent(new Event('input'))`);
+    const native=await page.eval('document.querySelector("#screen-b").toDataURL("image/png").split(",")[1]');
+    fs.writeFileSync(path.join(out,`jump-${kind}-${facing}.png`),Buffer.from(native,'base64'));
+    if(facing>0) {
+     await page.eval('document.querySelector("#views").scrollIntoView({block:"center"})');
+     const shot=await page.call('Page.captureScreenshot',{format:'png'});
+     fs.writeFileSync(path.join(out,`jump-${kind}-desktop.png`),Buffer.from(shot.data,'base64'));
+    }
+   }
+  }
+  await page.eval('document.querySelector("#facing").click();document.querySelector("#jump-block").click()');
+  await page.eval('{const e=document.querySelector("[name=air_kick_block_self_damage]");e.value=3;e.dispatchEvent(new Event("input"));}');
+  const revised=await page.eval('animationWorkbench.samples');
+  assert.equal(revised[0].at(-1)[34],92);assert.equal(revised[1].at(-1)[34],97);
+  assert.equal((await(await fetch(base+'/api/games/circuit-clash/characters/arthur')).json()).hash,saved.hash);
+  await page.eval('document.querySelector("#take-name").value="Safer jump kick";document.querySelector("#keep-take").click();document.querySelector("#reset-draft").click();document.querySelector("#load-take").click()');
+  assert.equal((await page.eval('animationWorkbench.samples[1]')).at(-1)[34],97);
+  await page.call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2.625,mobile:true});await delay(250);
+  assert(await page.eval('document.documentElement.scrollWidth<=390'));
+  await page.eval('document.querySelector("#contact").click();document.querySelector("#screen-b").scrollIntoView({block:"center"})');
+  const mobileShot=await page.call('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(out,'jump-block-mobile.png'),Buffer.from(mobileShot.data,'base64'));
+  await page.eval('document.querySelector("#reset-draft").click();document.querySelector("#guides").checked=false;document.querySelector("#result-study").click()');
+  const endings=await page.eval('animationWorkbench.samples');
+  assert.deepEqual(...endings);
+  for(const facing of [1,-1]) {
+   if(facing<0)await page.eval('document.querySelector("#facing").click()');
+   const list=await page.eval('animationWorkbench.samples[1]');
+   for(const [side,first] of [[0,28],[1,31]])for(let pose=0;pose<3;pose++) {
+    const f=list.findIndex(s=>s[side*40+4]===first+pose);assert(f>=0,'Missing result pose');
+    await page.eval(`document.querySelector('#scrub').value=${f};document.querySelector('#scrub').dispatchEvent(new Event('input'))`);
+    const s=list[f].slice(side*40,side*40+40),pixels=Buffer.from(await page.eval('Array.from(document.querySelector("#screen-b").getContext("2d").getImageData(0,0,320,240).data)'));
+    for(let y=0;y<96;y++)for(let x=0;x<96;x++) {
+     const source=offset+((s[19]+y)*width+s[18]+x)*4;if(!pam[source+3])continue;
+     const dx=s[26]+s[14]+(s[22]?95-x:x),dy=s[29]-s[27]-s[15]-s[17]+y;
+     assert(pam.subarray(source,source+4).equals(pixels.subarray((dy*320+dx)*4,(dy*320+dx)*4+4)),`Result native texel ${side}:${pose}:${x},${y}, mirror ${facing}`);
+    }
+    const native=await page.eval('document.querySelector("#screen-b").toDataURL("image/png").split(",")[1]');
+    fs.writeFileSync(path.join(out,`result-${side}-${pose}-${facing}.png`),Buffer.from(native,'base64'));
+   }
+  }
+  await page.eval('{const e=document.querySelector("[name=victory_hold_ticks]");e.value=48;e.dispatchEvent(new Event("input"));}');
+  const holds=await page.eval('animationWorkbench.samples');
+  assert.equal(holds[0].filter(s=>s[4]===30).length,24);assert.equal(holds[1].filter(s=>s[4]===30).length,48);
+  for(const [name,width,height,density,mobile] of [['desktop',1200,1000,1.25,false],['mobile',390,844,2.625,true]]) {
+   await page.call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:density,mobile});await delay(200);
+   await page.eval('document.querySelector("#scrub").value=45;document.querySelector("#scrub").dispatchEvent(new Event("input"));document.querySelector("#screen-b").scrollIntoView({block:"center"})');
+   assert(await page.eval(`document.documentElement.scrollWidth<=${width}`));
+   const shot=await page.call('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(out,`result-${name}.png`),Buffer.from(shot.data,'base64'));
+  }
+  await page.eval('document.querySelector("#jump-hit").click()');
+  assert((await page.eval('animationWorkbench.samples[1]')).some(s=>s[94]===1),'Combat remains available after result preview');
+  assert.deepEqual(errors,[]);console.log('Workbench: real WASM replay, match ending poses and tuning, move outcomes in both facings, independent A/B tuning, takes, live inputs and pixel-aligned desktop/mobile previews passed.');
 
  }finally{
   page?.close();if(browser){try{await browser.call('Browser.close');}catch{}browser.close();}

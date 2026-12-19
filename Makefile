@@ -140,7 +140,7 @@ build/robot-preview/preview.js: tools/phosphor-preview.c games/phosphor-run/robo
 .PHONY: robot-review
 .PHONY: animation-workbench
 animation-workbench: build/animation-workbench/circuit-clash/preview.js
-build/animation-workbench/circuit-clash/preview.js: tools/circuit-workbench.c games/circuit-clash/game.c games/circuit-clash/tuning.h games/circuit-clash/animation_layout.h $(WEB_HEADERS) .emscripten-version | check-web-toolchain
+build/animation-workbench/circuit-clash/preview.js: tools/circuit-workbench.c games/circuit-clash/game.c $(wildcard games/circuit-clash/*.h) $(WEB_HEADERS) .emscripten-version | check-web-toolchain
 	mkdir -p $(@D)
 	$(EMCC) $(WEB_FLAGS) tools/circuit-workbench.c -o $@
 

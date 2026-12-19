@@ -5,7 +5,34 @@ const game=new URLSearchParams(location.search).get('game');
 const phaseNames=['Idle','Startup','Active','Follow-through','Recovery'];
 const phaseClasses=['idle','startup','active','followthrough','recovery'];
 const motionNames=['Idle','Push-off','Walk','Plant / brake','Sink','Rise'];
+const outcomeNames=['Pending','Hit','Blocked','Miss','Interrupted'];
 const groups=[
+ ['Match ending',[
+  ['result_delay_ticks','After the finishing hit','Minimum unfrozen frames before the result pose; also waits for landing and recovery'],
+  ['victory_first_frame','Bow drawings','First of three consecutive native poses'],
+  ['victory_salute_ticks','Salute','Opening hold in frames'],['victory_bend_ticks','Bow down','Passing pose in frames'],
+  ['victory_hold_ticks','Deep bow','Hold in frames'],['victory_rise_ticks','Rise','Passing pose before holding the salute'],
+  ['defeat_first_frame','Crying drawings','First of three consecutive native poses'],
+  ['defeat_inhale_ticks','Inhale','Loop hold in frames'],['defeat_sob_ticks','Sob','Loop hold in frames'],
+  ['defeat_wipe_ticks','Wipe tears','Loop hold in frames']]],
+ ['Selected move',[
+  ['enabled','Available','0 disables this input slot for this character; 1 enables it'],
+  ['damage','Hit damage','Health removed from the opponent on a clean hit'],
+  ['startup_ticks','Startup','Frames before contact is possible'],['active_ticks','Active','Contact window in frames'],
+  ['recovery_ticks','Recovery','Base recovery after the active window'],['followthrough_ticks','Follow-through','Strike-pose hold within recovery'],
+  ['reach_px','Reach','Hitbox reach in pixels'],['bottom_px','Hitbox bottom','Height relative to the fighter'],['top_px','Hitbox top','Height relative to the fighter'],
+  ['hitstop_ticks','Hit-stop','Extra frozen frames on a hit'],['blockstop_ticks','Block hit-stop','Extra frozen frames on a block'],
+  ['hitstun_ticks','Opponent hitstun','Frames before the opponent can act'],['blockstun_ticks','Opponent blockstun','Guard recovery'],
+  ['knockback_px','Opponent knockback','Distance at normal weight'],['recoil_ticks','Recoil duration','Ease-out frames'],
+  ['block_self_damage','Blocked: self damage','Damage to the attacker; can cause a knockdown'],
+  ['block_rebound_px','Blocked: rebound','Attacker travels backwards in pixels'],
+  ['block_stagger_ticks','Blocked: stagger','Attacker loses control; excludes hit-stop'],
+  ['hit_landing_ticks','Hit: landing recovery','Frames locked on touchdown after a hit'],
+  ['block_landing_ticks','Blocked: landing recovery','Frames locked on touchdown after a block'],
+  ['miss_landing_ticks','Miss: landing recovery','Frames locked on touchdown after a miss'],
+  ['miss_extra_recovery_ticks','Miss: extra recovery','Added to base recovery if the move misses'],
+  ['startup_frame','Startup drawing','Native atlas frame index'],['strike_frame','Strike drawing','Native atlas frame index'],
+  ['recovery_frame','Recovery drawing','Native atlas frame index']]],
  ['Combat sound', ['punch','kick','block','miss'].map(name=>[`${name}_sound_percent`,name[0].toUpperCase()+name.slice(1)+' level','0–100% · 0 silences this cue'])],
  ['Punch contact',[
   ['punch_hitstop_ticks','Hit-stop','Extra frozen frames after a hit; both fighters'],
@@ -48,7 +75,7 @@ const groups=[
 let schema,descriptor,saved,baseline,draft,reference,hash,character,library=[],factory,atlas;
 let engines=[],samples=[[],[]],inputFrames=[],frame=0,facing=1,playing=true,ready=false,valid=true;
 let last=0,accumulator=0,keyboard=0,pointers=new Map(),takesKey='';
-let renderPending=false;
+let renderPending=false,resultStudy=false;
 const canvas=[$('screen-a'),$('screen-b')],contexts=canvas.map(c=>c.getContext('2d'));
 const status=(text,error=false)=>{$('status').textContent=text;$('status').dataset.error=error;};
 async function json(url,options){const r=await fetch(url,options),body=await r.json();if(!r.ok)throw Error(body.error||r.statusText);return body;}
@@ -60,25 +87,37 @@ function validate(values){
 function config(values){return schema.character.map(f=>`${f.key}=${values[f.key]}`).join('\n')+'\n';}
 function numeric(values){return Object.fromEntries(schema.character.filter(f=>f.type==='integer' && f.minimum!==f.maximum).map(f=>[f.key,+values[f.key]]));}
 function same(a,b){return JSON.stringify(numeric(a))===JSON.stringify(numeric(b));}
-function snapshot(engine){const p=engine._wb_state()/4;return Array.from(engine.HEAP32.subarray(p,p+92));}
-function setupEngine(engine,values){engine.FS.writeFile('/character.conf',config(values));engine.FS.writeFile('/stage.conf',descriptor.stage);if(!engine._wb_load())throw Error('The game rejected this character configuration.');engine._wb_configure(+$('opponent').value,+$('gap').value);engine._wb_response(+$('counter-delay').value);engine._wb_reset(facing);}
+function snapshot(engine){const p=engine._wb_state()/4;return Array.from(engine.HEAP32.subarray(p,p+100));}
+function setupEngine(engine,values){engine.FS.writeFile('/character.conf',config(values));engine.FS.writeFile('/stage.conf',descriptor.stage);if(!engine._wb_load())throw Error('The game rejected this character configuration.');engine._wb_configure(+$('opponent').value,+$('gap').value);engine._wb_response(+$('counter-delay').value);engine._wb_reset(facing);if(resultStudy)engine._wb_result();}
 function sequence(){
+ if(resultStudy)return Array(Math.max(...[draft,reference].map(v=>+v.result_delay_ticks+Math.max(
+  +v.victory_salute_ticks + +v.victory_bend_ticks + +v.victory_hold_ticks + +v.victory_rise_ticks+60,
+  3*(+v.defeat_inhale_ticks + +v.defeat_sob_ticks + +v.defeat_wipe_ticks))))).fill(0);
  const names=['idle','step','stop','tail'],v={};
  for(const name of names){const el=$('seq-'+name);if(!el.checkValidity())throw Error('Sequence lengths must be whole frames within the displayed limits.');v[name]=+el.value;}
  const move=$('attack').value;
  const attackLength=values=>+values[move+'_startup_ticks'] + +values[move+'_active_ticks'] + Math.max(+values[move+'_recovery_ticks'],+values[move+'_hitstun_ticks'],+values[move+'_blockstun_ticks']) + Math.max(+values[move+'_hitstop_ticks'],+values[move+'_blockstop_ticks']);
  const replyLength=values=>+$('counter-delay').value + +values.block_release_ticks + +values.punch_startup_ticks + +values.punch_active_ticks + Math.max(+values.punch_recovery_ticks,+values.punch_hitstun_ticks) + +values.punch_hitstop_ticks + 3;
  const reply=+$('opponent').value===3?Math.max(replyLength(draft),replyLength(reference)):0;
- const punch=v.idle+v.step+v.stop,total=punch+Math.max(attackLength(draft),attackLength(reference))+reply+v.tail;
- return Array.from({length:total},(_,t)=>t>=v.idle&&t<v.idle+v.step?(facing>0?2:1):t===punch?(move==='kick'?32:16):0);
+ const air=move.startsWith('air_'),crouch=move.startsWith('crouch_'),begin=v.idle+v.step+v.stop;
+ const lead=air?+$('jump-delay').value:crouch?Math.max(+draft.crouch_enter_ticks,+reference.crouch_enter_ticks)+1:0;
+ const penalty=values=>Math.max(+values[move+'_hit_landing_ticks'],+values[move+'_block_landing_ticks'],+values[move+'_miss_landing_ticks'])+
+   +values[move+'_block_stagger_ticks'] + +values[move+'_miss_extra_recovery_ticks'];
+ // Leave room for the jump and its landing without reimplementing physics.
+ const airTail=air?Math.max(...[draft,reference].map(v=>Math.ceil(4*v.jump_velocity_fp8/v.gravity_fp8)+ +v.jump_startup_ticks+30)):0;
+ const punch=begin+lead,total=punch+Math.max(attackLength(draft)+penalty(draft),attackLength(reference)+penalty(reference))+airTail+reply+v.tail;
+ return Array.from({length:total},(_,t)=>t>=v.idle&&t<v.idle+v.step?(facing>0?2:1):
+   air&&t===begin?4:(crouch&&t>=begin&&t<=punch?8:0)|(t===punch?(move.endsWith('kick')?32:16):0));
 }
 function rebuild(keepFrame=true){
  sound.stop();
  if(!ready)return;
+ document.querySelector('.sequence-panel').hidden=resultStudy;
  try{
   validate(draft);validate(reference);
   if(!$('gap').checkValidity())throw Error('Starting gap must be 40–160 whole pixels.');
   if(!$('counter-delay').checkValidity())throw Error('Counter delay must be 0–30 whole frames.');
+  if(!$('jump-delay').checkValidity())throw Error('Jump attack delay must be 1–40 whole frames.');
   const nextInput=$('live').checked?inputFrames:sequence();
   engines.forEach((engine,i)=>setupEngine(engine,i===0?reference:draft));
   samples=engines.map(engine=>[snapshot(engine)]);inputFrames=nextInput;
@@ -103,7 +142,7 @@ function advance(){
  }else frame=(frame+1)%samples[1].length;
  audition();
 }
-function labelFor(s){return s[34]<=0?'KO':s[35]?(s[36]?'Blockstun':s[37]<s[38]?'Recoil':'Hit recovery'):s[36]?'Guard':s[9]?phaseNames[s[9]]:s[32]?motionNames[s[32]]:s[1]?'Airborne':descriptor.manifest.frames[s[4]].clip.replaceAll('_',' ');}
+function labelFor(s){const clip=descriptor.manifest.frames[s[4]].clip;if(clip==='victory'||clip==='defeat')return clip==='victory'?'Victory bow':'Crying';return s[34]<=0?'KO':s[35]?(s[36]?'Blockstun':s[37]<s[38]?'Recoil':'Hit recovery'):s[36]?'Guard':s[9]?phaseNames[s[9]]:s[32]?motionNames[s[32]]:s[1]?'Airborne':clip.replaceAll('_',' ');}
 function motionClass(s){return s[36]?'guard':s[35]?'hit':s[9]?phaseClasses[s[9]]:s[32]>=3?'stop':s[32]?'walk':'idle';}
 function drawSprite(ctx,s,alpha=1){
  const [x,y,w,h,sx,sy,sw,sh,flip]=s.slice(14,23),dx=s[26]+x,dy=s[29]-s[27]-y-h;
@@ -140,6 +179,7 @@ function drawView(i){
  const pose=descriptor.manifest.frames[s[4]],dx=(s[0]-samples[i][0][0])/8;
  const opponent=s.slice(40,80),contact=s[82]?(s[82]===3?'TRADE':s[82]&2?'P2 HIT':s[82]&1?'P1 HIT':s[82]&4?'P1 BLOCKED':'P2 BLOCKED'):s[81]?'HIT-STOP':'';
  $('readout-'+(i?'b':'a')).textContent=`${contact?contact+' · ':''}P1 ${labelFor(s)} / ${pose.name} · x ${dx.toFixed(2)} px · v ${(s[2]/8).toFixed(2)} px/f`+
+  ` · ${outcomeNames[s[92]]} · landing ${s[96]}`+
   (s[83]?` · HP ${s[34]} · stun ${s[35]} | P2 ${labelFor(opponent)} · HP ${opponent[34]} · recoil ${opponent[37]}/${opponent[38]} · stun ${opponent[35]} · freeze left ${s[80]}`:'');
 }
 function render(){
@@ -163,24 +203,35 @@ function track(name,entries){
  strip.onclick=e=>{const r=strip.getBoundingClientRect();seek(Math.floor((e.clientX-r.left)/r.width*entries.length));};row.append(title,strip);return row;
 }
 function exchangeSummary(list,name){
+ if(resultStudy)return `${name}: final match presentation · P1 bows once, P2 cries in a loop. Tune Match ending below.`;
  const block=list.findIndex(s=>s[82]&4),hit=list.findIndex(s=>s[82]&1);
- if(list[0][83]!==3)return `${name}: ${hit>=0?'hit at frame '+hit:block>=0?'blocked at frame '+block:'no contact'}.`;
+ if(list[0][83]!==3){
+  const event=list.findIndex(s=>s[94]),last=list.at(-1),landing=list.findIndex(s=>s[96]>0);
+  const recovered=list.findIndex((s,n)=>n>event&&n>landing&&!s[1]&&!s[6]&&!s[35]&&!s[96]&&!s[80]);
+  return `${name}: ${event<0?'No move resolved':outcomeNames[list[event][94]]+' at frame '+event} · opponent −${list[0][74]-last[74]} HP · self −${list[0][34]-last[34]} HP`+
+   (landing>=0?` · lands ${landing}, recovery ${list[landing][96]}f`:'')+(recovered>=0?` · ready ${recovered}`:'')+'.';
+ }
  if(block<0)return `${name}: no blocked contact; no counter triggered.`;
  const counter=list.findIndex((s,n)=>n>block&&(s[82]&10)),miss=list.findIndex((s,n)=>n>block&&s[87]===4);
  if(counter>=0){return `${name}: block ${block} → counter ${counter} (${list[counter][82]&8?'guarded':list[counter][91]&2?'caught attack recovery':'after P1 recovered'}).`;}
  return `${name}: block ${block} → ${miss>=0?'counter missed at '+miss:'counter pending'}.`;
 }
 function renderTimeline(){
- const rows=[track('Input',[["Ready",'idle'],...inputFrames.map((m,n)=>{
+ const rows=[track(resultStudy?'Result':'Input',[[resultStudy?'Match ended':'Ready','idle'],...inputFrames.map((m,n)=>{
+  if(resultStudy)return ['Match ended','idle'];
   const seqStop=+$('seq-idle').value + +$('seq-step').value;
-  return m&16?['Punch','active']:m&32?['Kick','active']:m&3?['Step','walk']:m?['Input '+m,'walk']:
+  return m&16?['Punch','active']:m&32?['Kick','active']:m&4?['Jump','walk']:m&8?['Crouch','guard']:m&3?['Step','walk']:m?['Input '+m,'walk']:
    !$('live').checked&&n>=seqStop&&n<seqStop + +$('seq-stop').value?['Stop','stop']:['Idle','idle'];
  })])];
  for(const i of ($('compare').checked?[0,1]:[1])){
   const name=i?'B':'A';
+  if(!resultStudy){
+  rows.push(track(name+' outcome',samples[i].map(s=>[s[94]?outcomeNames[s[94]]:'',s[94]===2?'hit':s[94]?'active':'idle'])));
+  rows.push(track(name+' landing',samples[i].map(s=>[s[96]?'Recovery '+s[96]:'',s[96]?'recovery':'idle'])));
   rows.push(track(name+' sound',samples[i].map(s=>{const cue=s[85]||s[87];return [cue?['','Punch','Kick','Block','Miss'][cue]:'',cue?'freeze':'idle'];})));
   rows.push(track(name+' contact',samples[i].map(s=>s[82]?[s[82]===3?'Trade':s[82]&2?'P2 hit':s[82]&1?'P1 hit':s[82]&4?'P1 blocked':'P2 blocked','freeze']:s[81]?['Hit-stop','freeze']:['','idle'])));
   if(samples[i][0][83]===3)rows.push(track(name+' P2 input',samples[i].map(s=>s[81]?['Frozen','freeze']:s[89]===48?['Guard','guard']:s[89]===16?['Punch','active']:s[90]===1?['Wait','recovery']:['Release','idle'])));
+  }
   for(const p of (samples[i][0][83]?[0,1]:[0])) {
    rows.push(track(name+' P'+(p+1)+' motion',samples[i].map(s=>{const f=s.slice(p*40,p*40+40);return [labelFor(f),motionClass(f)];})));
    rows.push(track(name+' P'+(p+1)+' pose',samples[i].map(s=>{const f=s.slice(p*40,p*40+40);return [descriptor.manifest.frames[f[4]].name,motionClass(f)];})));
@@ -199,8 +250,11 @@ function fit(){
 }
 function fields(){
  $('tuning').replaceChildren();
- for(const [name,items] of groups){const group=document.createElement('fieldset');group.className='tuning-group';const legend=document.createElement('legend');legend.textContent=name;group.append(legend);
-  for(const [key,label,hint] of items){const f=schema.character.find(f=>f.key===key);if(!f)continue;
+ const used=new Set();
+ for(const [name,items] of groups){
+  if((name==='Match ending')!==resultStudy)continue;
+  const group=document.createElement('fieldset');group.className='tuning-group';const legend=document.createElement('legend');legend.textContent=name;group.append(legend);
+  for(const [suffix,label,hint] of items){const key=name==='Selected move'?$('attack').value+'_'+suffix:suffix;const f=schema.character.find(f=>f.key===key);if(!f||used.has(key))continue;used.add(key);
    const row=document.createElement('label');row.className='tuning-field';const span=document.createElement('span');span.textContent=label;const small=document.createElement('small');small.textContent=hint;span.append(small);
    const input=document.createElement(key==='hit_reaction_style'?'select':'input');input.name=key;
    if(key==='hit_reaction_style')for(const [value,text] of ['Borrowed poses','Restrained','Exaggerated'].entries()){const option=document.createElement('option');option.value=value;option.textContent=text;input.append(option);}
@@ -249,14 +303,27 @@ $('scrub').oninput=()=>seek(+$('scrub').value);
 $('facing').onclick=()=>{facing=-facing;$('facing').textContent=facing===1?'Face left':'Face right';if($('live').checked)inputFrames=[];rebuild(false);};
 $('compare').onchange=()=>{$('reference-view').hidden=!$('compare').checked;$('views').classList.toggle('compare',$('compare').checked);fit();renderTimeline();render();};
 for(const id of ['onion','guides','boxes'])$(id).onchange=render;
-for(const id of ['idle','step','stop','tail'])$('seq-'+id).oninput=()=>{rebuild();};
-for(const id of ['opponent','attack'])$(id).onchange=()=>rebuild(false);
-for(const id of ['gap','counter-delay'])$(id).oninput=()=>rebuild(false);
-$('counter-study').onclick=()=>{$('opponent').value='3';$('attack').value='kick';$('gap').value=72;$('counter-delay').value=2;for(const [key,value] of Object.entries({idle:45,step:18,stop:12,tail:45}))$('seq-'+key).value=value;$('live').checked=false;$('live-pad').hidden=true;document.querySelectorAll('.sequence-fields input, #attack').forEach(e=>e.disabled=false);keyboard=0;pointers.clear();rebuild(false);};
+for(const id of ['idle','step','stop','tail'])$('seq-'+id).oninput=()=>{resultStudy=false;rebuild();};
+for(const id of ['opponent','attack'])$(id).onchange=()=>{resultStudy=false;fields();rebuild(false);};
+for(const id of ['gap','counter-delay','jump-delay'])$(id).oninput=()=>rebuild(false);
+for(const outcome of ['hit','block','miss'])$('jump-'+outcome).onclick=()=>{
+ resultStudy=false;
+ $('attack').value='air_kick';$('opponent').value=outcome==='block'?'2':'1';$('gap').value=outcome==='miss'?120:78;$('jump-delay').value=3;
+ for(const [key,value] of Object.entries({idle:30,step:18,stop:8,tail:45}))$('seq-'+key).value=value;
+ $('live').checked=false;$('live-pad').hidden=true;document.querySelectorAll('.sequence-fields input, #attack').forEach(e=>e.disabled=false);
+ keyboard=0;pointers.clear();fields();rebuild(false);
+};
+$('counter-study').onclick=()=>{resultStudy=false;$('opponent').value='3';$('attack').value='kick';$('gap').value=72;$('counter-delay').value=2;for(const [key,value] of Object.entries({idle:45,step:18,stop:12,tail:45}))$('seq-'+key).value=value;$('live').checked=false;$('live-pad').hidden=true;document.querySelectorAll('.sequence-fields input, #attack').forEach(e=>e.disabled=false);keyboard=0;pointers.clear();fields();rebuild(false);};
+$('result-study').onclick=()=>{
+ resultStudy=true;$('opponent').value='1';$('gap').value=110;
+ $('live').checked=false;$('live-pad').hidden=true;keyboard=0;pointers.clear();
+ document.querySelectorAll('.sequence-fields input, #attack').forEach(e=>e.disabled=false);
+ fields();rebuild(false);status('Match ending preview. Tune the bow and crying holds below; ordinary knockdowns keep their brief recovery.');
+};
 $('counter-contact').onclick=()=>{const n=samples[1].findIndex(s=>s[82]&10);if(n>=0)seek(n);else status('The counter did not connect. Check the gap, response delay and timeline.');};
-$('miss').onclick=()=>{$('opponent').value='1';$('gap').value=120;rebuild(false);};
+$('miss').onclick=()=>{resultStudy=false;$('opponent').value='1';$('gap').value=120;fields();rebuild(false);};
 $('contact').onclick=()=>{const n=samples[1].findIndex(s=>s[82]);if(n>=0)seek(n);else status('No contact in this recording. Reduce the gap or step farther.');};
-$('live').onchange=()=>{keyboard=0;pointers.clear();inputFrames=[];$('live-pad').hidden=!$('live').checked;document.querySelectorAll('.sequence-fields input, #attack').forEach(e=>e.disabled=$('live').checked);rebuild(false);$('views').focus();};
+$('live').onchange=()=>{resultStudy=false;keyboard=0;pointers.clear();inputFrames=[];$('live-pad').hidden=!$('live').checked;document.querySelectorAll('.sequence-fields input, #attack').forEach(e=>e.disabled=$('live').checked);fields();rebuild(false);$('views').focus();};
 const keys={ArrowLeft:1,ArrowRight:2,ArrowUp:4,ArrowDown:8,KeyN:16,KeyM:32};
 window.addEventListener('keydown',e=>{if(!$('live').checked||!keys[e.code]||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;e.preventDefault();keyboard|=keys[e.code];});
 window.addEventListener('keyup',e=>{if(keys[e.code])keyboard&=~keys[e.code];});
@@ -313,5 +380,9 @@ try{
  const response=await fetch(descriptor.module,{method:'GET'});if(!response.ok)throw Error('Workbench module is missing. Run: wsl make animation-workbench NODE=node.exe');
  factory=(await import(descriptor.module)).default;engines=await Promise.all([factory(),factory()]);
  for(const item of data.characters){const option=document.createElement('option');option.value=item.id;option.textContent=item.name;$('character').append(option);}
- if(!data.characters.length)throw Error('No characters available.');await loadCharacter(data.characters[0].id);requestAnimationFrame(animate);
+ if(!data.characters.length)throw Error('No characters available.');await loadCharacter(data.characters[0].id);
+ const query=new URLSearchParams(location.search);
+ if(query.get('study')==='jump-kick')$('jump-'+(['hit','block','miss'].includes(query.get('outcome'))?query.get('outcome'):'hit')).click();
+ if(query.get('study')==='match-ending')$('result-study').click();
+ requestAnimationFrame(animate);
 }catch(e){status(e.message,true);}
