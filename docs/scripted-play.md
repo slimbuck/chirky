@@ -16,6 +16,7 @@ not.
 make play-test                                   # every scenario against its reference
 make play-record SCENARIO=rosey-chop/first-chops # approve what a scenario looks like now
 make play GAME=phosphor-run INPUT=30:0,2:primary,150:0,45:right CAPTURE=every:60
+make play GAME=rosey-chop INPUT=30:0 SAFE=0,0    # the same, on a browser's whole 320x240 picture
 make play-test-web                               # the same scenarios as WebAssembly under Node
 ```
 
@@ -24,6 +25,13 @@ make play-test-web                               # the same scenarios as WebAsse
 `GAME=` to start at the launcher. Nothing is deleted from the output
 directory: `keys.txt` lists the frames this run captured, and images from an
 earlier run with other frame numbers stay beside them.
+
+`SAFE=X,Y` (`--safe=X,Y`) sets the picture's margins inside the 320x240
+frame, which is how a game is looked at in the sizes it really runs in. The
+default `16,12` is a 288x216 picture; `0,0` is the whole frame, which is what a
+browser shows; `11,9` is a Pi calibrated to 298x222. The limits are the
+console's Display Area limits, 32 and 24. The captured image is always the
+whole 320x240 frame, with the picture in its middle.
 
 `node tools/play.cjs sheet <directory>` puts every frame of a capture or a
 reference into one `sheet.png`. `node tools/play.cjs compare <A> <B>` reports
@@ -62,7 +70,7 @@ A scenario is a directory `tests/play/<group>/<name>/`:
 
 | File | Written by | Contents |
 | --- | --- | --- |
-| `scenario.conf` | you | `game=<id>` (omit to start at the launcher), `input=` (repeat the line to continue the script, with `#` comments between), optional `frames=`, and `keys=` naming the frames kept as images: a list, `every:N`, `all` or `last` |
+| `scenario.conf` | you | `game=<id>` (omit to start at the launcher), `input=` (repeat the line to continue the script, with `#` comments between), optional `frames=`, optional `safe=X,Y` (the picture's margins, as `SAFE=` above; default `16,12`), and `keys=` naming the frames kept as images: a list, `every:N`, `all` or `last` |
 | `frames.txt` | `make play-record` | one line per frame: number, FNV-1a 64 hash of the 320x240 RGB frame, console screen |
 | `sounds.txt` | `make play-record` | one line per sound a game played: frame, volume percent, path |
 | `frame-NNNNNN.png` | `make play-record` | the key frames, for people and agents to look at |
@@ -102,7 +110,7 @@ runs disagree. An unchanged key image is not rewritten.
 | Audio | Sounds are not mixed. Each `play_sound`, `sound_play` and `sound_play_volume` call becomes a line in `sounds.txt`. |
 | Saved data | `save_read`/`save_write` use an empty in-memory store that lasts one run. |
 | World director | `director_connect` reports the service as unavailable. |
-| Console configuration | `config/host.conf`, `config/launcher.conf` and controller profiles are not read. The launcher is built from the manifests with the Pi's capabilities, 288x216 viewport and zero offsets. |
+| Console configuration | `config/host.conf`, `config/launcher.conf` and controller profiles are not read. The launcher is built from the manifests with the Pi's capabilities and zero offsets, on a 288x216 picture unless the run or the scenario names other margins. |
 | Game randomness | Nothing to do: every game seeds its own generator with a constant in `init`. No ABI change was needed. |
 | Compiler and C library | The player and its game modules (`build/play/games/<id>.so`, same sources and entry point as the Pi's modules) are built with `-ffp-contract=off`, the Pi's unsigned plain `char`, and `portable_math.h`, which makes `sinf`, `cosf`, `expf`, `powf` and the other transcendental float functions return the correctly rounded value. |
 

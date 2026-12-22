@@ -91,9 +91,10 @@ build/play/games/%.so: games/%/game.c $$(wildcard games/$$*/*.c games/$$*/*.h) $
 	$(CC) $(PLAY_CFLAGS) -include src/platform/headless/portable_math.h -fPIC -shared $(filter %.c,$^) -lm -o $@
 
 # make play GAME=phosphor-run INPUT=30:0,2:start,120:right CAPTURE=every:30
+# SAFE=0,0 is the browser's whole 320x240 picture; SAFE=11,9 a Pi calibrated to 298x222.
 OUT ?= build/play/run
 play: $(PLAY) $(PLAY_MODULES)
-	$(PLAY) $(if $(GAME),--game=$(GAME)) $(if $(INPUT),--input=$(INPUT)) $(if $(FRAMES),--frames=$(FRAMES)) $(if $(CAPTURE),--capture=$(CAPTURE)) --out=$(OUT)
+	$(PLAY) $(if $(GAME),--game=$(GAME)) $(if $(INPUT),--input=$(INPUT)) $(if $(FRAMES),--frames=$(FRAMES)) $(if $(CAPTURE),--capture=$(CAPTURE)) $(if $(SAFE),--safe=$(SAFE)) --out=$(OUT)
 	$(NODE) tools/play.cjs png $(OUT)
 
 # Every scenario in tests/play against its approved reference.

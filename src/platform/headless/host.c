@@ -464,9 +464,24 @@ static const char *screen_name(void)
     return console.loading?"loading":names[chirky_console_screen(&console)];
 }
 
+/* The picture's margins inside the 320x240 frame, as a calibrated Pi has
+   them: "X,Y" within the console's Display Area limits. 0,0 is the whole
+   frame, which is what a browser shows. */
+static bool parse_safe(const char *text)
+{
+    char *end;
+    long x=strtol(text,&end,10);
+    if(end==text || *end!=',')return false;
+    const char *second=end+1;
+    long y=strtol(second,&end,10);
+    if(end==second || *end || x<0 || x>CHIRKY_FRAMEBUFFER_WIDTH/10 || y<0 || y>CHIRKY_FRAMEBUFFER_HEIGHT/10)return false;
+    safe_x=(int)x;safe_y=(int)y;
+    return true;
+}
+
 static int usage(void)
 {
-    fputs("usage: chirky-play [--game=ID] [--input=SCRIPT] [--frames=N] [--capture=WHICH] [--out=DIR]\n"
+    fputs("usage: chirky-play [--game=ID] [--input=SCRIPT] [--frames=N] [--capture=WHICH] [--safe=X,Y] [--out=DIR]\n"
           "       chirky-play --scenario=DIR [--out=DIR]\n"
           "  Either form also takes --modules=DIR, the directory holding <id>.so (default build/play/games).\n"
           "  Run from the repository root after building the game modules.\n"
@@ -476,8 +491,10 @@ static int usage(void)
           "                  (1 2 4 8 16 32 64 128); each /-separated field is another controller\n"
           "  --frames=N      total frames; default is the length of the script (buttons released after it)\n"
           "  --capture=WHICH last (default), all, none, every:N, or a list such as 0,60,120\n"
+          "  --safe=X,Y      the picture's margins in the 320x240 frame (default 16,12, a 288x216 picture;\n"
+          "                  0,0 is the whole frame, as in a browser; at most 32,24)\n"
           "  --out=DIR       frames.txt, sounds.txt, keys.txt and frame-NNNNNN.ppm go here (default build/play/run)\n"
-          "  --scenario=DIR  take game=, input=, frames= and keys= from DIR/scenario.conf and compare with\n"
+          "  --scenario=DIR  take game=, input=, frames=, keys= and safe= from DIR/scenario.conf and compare with\n"
           "                  DIR/frames.txt and DIR/sounds.txt; also writes the first differing frame.\n"
           "                  Exit status: 0 identical, 1 different or no reference yet, 2 could not run.\n",stderr);
     return 2;
@@ -505,7 +522,8 @@ static bool load_scenario(const char *directory)
         else if(!strcmp(key,"keys"))valid=snprintf(scenario_keys,sizeof(scenario_keys),"%s",value)<(int)sizeof(scenario_keys);
         else if(!strcmp(key,"frames")) {
             char *end;scenario_frames=strtoul(value,&end,10);valid=*value && !*end && scenario_frames;
-        } else if(!strcmp(key,"input")) { /* repeated lines continue the script */
+        } else if(!strcmp(key,"safe"))valid=parse_safe(value);
+        else if(!strcmp(key,"input")) { /* repeated lines continue the script */
             size_t length=strlen(value);
             char *grown=realloc(scenario_input,used+length+2);
             if(!grown){valid=false;break;}
@@ -553,6 +571,7 @@ int main(int argc,char **argv)
 {
     const char *game_id=NULL,*out="build/play/run",*script="",*capture="last",*scenario=NULL;
     unsigned long total=0;
+    bool safe_given=false;
     for(int i=1;i<argc;i++) {
         const char *a=argv[i];char *end;
         if(!strncmp(a,"--game=",7))game_id=a+7;
@@ -561,14 +580,17 @@ int main(int argc,char **argv)
         else if(!strncmp(a,"--capture=",10))capture=a+10;
         else if(!strncmp(a,"--scenario=",11))scenario=a+11;
         else if(!strncmp(a,"--modules=",10))modules=a+10;
-        else if(!strncmp(a,"--frames=",9)) {
+        else if(!strncmp(a,"--safe=",7)) {
+            if(!parse_safe(a+7))return usage();
+            safe_given=true;
+        } else if(!strncmp(a,"--frames=",9)) {
             total=strtoul(a+9,&end,10);
             if(end==a+9 || *end || !total)return usage();
         } else return usage();
     }
     struct reference reference={0};
     if(scenario) {
-        if(game_id || *script || total || strcmp(capture,"last"))return usage();
+        if(game_id || *script || total || safe_given || strcmp(capture,"last"))return usage();
         if(!load_scenario(scenario))return 2;
         if(*scenario_game)game_id=scenario_game;
         if(scenario_input)script=scenario_input;
