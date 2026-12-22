@@ -32,8 +32,11 @@ resets the timer, roses, wasp and particles. There are no further levels.
 ## Editing and building
 
 `make` discovers the game automatically. Deploy with the existing dashboard's
-**Deploy + build**, then select **Rosey Chop** in the launcher. This game uses
-the existing host ABI and requires no new runtime libraries.
+**Deploy + build**, then select **Rosey Chop** in the launcher. This game
+requires no new runtime libraries. Its title instructions and result card are
+drawn with the host's interface service (ABI 18, `include/chirky_ui.h`), so the
+host and the game must be built together; the in-play HUD still uses the 5x7
+font.
 
 `game.conf` exposes storm duration (15–300 seconds), wasp interval (4–60 seconds),
 wasp duration (2–12 seconds) and the sound device. Use Save + reload after changes.
@@ -47,8 +50,14 @@ Original PCM sound effects are included. Regenerate them with
 
 `make test` includes a complete input-driven route with wasps enabled plus checks
 for safe living roses, replay, jump avoidance, stings, storm expiry and viewport
-layout. Software-rendered previews use the actual host font and are written to
-`build/rosey-*.ppm`. These tests do not access the Pi or DRM hardware.
+layout. Software-rendered previews use the actual host fonts and are written to
+`build/rosey-*.ppm`. The title, win and sting previews are compared byte for
+byte with the approved images `tests/references/rosey-{title,win,sting}.ppm`,
+and the title and result layouts are checked at three viewport sizes with
+controller, keyboard and unnamed-controller button labels. After an intended
+visual change, run the test once with `CHIRKY_UPDATE_REFERENCES=1`, review the
+new images at 1x and enlarged, and commit them. These tests do not access the
+Pi or DRM hardware.
 
 ## Title artwork
 

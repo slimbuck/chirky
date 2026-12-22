@@ -5,6 +5,7 @@
 #include "rect_renderer.h"
 #include "asset_store.h"
 #include "image_cache.h"
+#include "ui_gpu.h"
 #include "runtime.h"
 #include "viewport.h"
 #include "save_data.h"
@@ -35,6 +36,7 @@ EMSCRIPTEN_KEEPALIVE void web_input_device(unsigned id,int kind,unsigned mask,un
 EMSCRIPTEN_KEEPALIVE void web_input_end(void){local_input_finish(&local_inputs,&input);}
 static struct asset_store *assets;
 static struct image_cache images;
+static struct ui_gpu ui;
 EMSCRIPTEN_KEEPALIVE void web_destroy(void);
 static struct splash_art art;
 static struct chirky_runtime runtime;
@@ -162,6 +164,29 @@ static void label(void *unused,enum chirky_button button,char *out,size_t size)
     (void)unused;
     if(size)physical_label(button,out,(int)size);
 }
+/* Interface service (ABI 18): the shared layout and atlas, this host's offset. */
+static struct ui_gpu_target ui_target(void)
+{
+    return (struct ui_gpu_target){&ui,&renderer,CHIRKY_SAFE_X,CHIRKY_SAFE_Y,api.screen_width,api.screen_height};
+}
+static int ui_text_api(void *unused,enum chirky_ui_font font,int x,int baseline,const char *value,
+    struct chirky_ui_colour colour)
+{
+    (void)unused;struct ui_gpu_target target=ui_target();struct ui_sink sink=ui_gpu_sink(&target);
+    return ui_text(&sink,font,x,baseline,value,colour);
+}
+static void ui_panel_api(void *unused,const struct chirky_ui_panel *panel)
+{
+    (void)unused;struct ui_gpu_target target=ui_target();struct ui_sink sink=ui_gpu_sink(&target);
+    ui_panel(&sink,panel);
+}
+static int ui_button_cap_api(void *unused,enum chirky_button action,int x,int y,struct chirky_ui_colour colour)
+{
+    char text[CHIRKY_INPUT_LABEL_SIZE]="";
+    if((int)action>=0 && action<CHIRKY_BUTTON_COUNT)label(unused,action,text,sizeof(text));
+    struct ui_gpu_target target=ui_target();struct ui_sink sink=ui_gpu_sink(&target);
+    return ui_button_cap(&sink,text,x,y,colour);
+}
 #include "console_bridge.h"
 EMSCRIPTEN_KEEPALIVE int web_init(const char *config)
 {
@@ -177,6 +202,7 @@ EMSCRIPTEN_KEEPALIVE int web_init(const char *config)
         .asset_request=request_asset,.asset_status=status_asset,.asset_data=data_asset,.asset_release=release_asset,
         .draw_sprite=sprite,.sound_play=sound_play,.sound_play_volume=sound_play_volume,.draw_mesh=mesh,.image_create=create_image,.draw_text_outlined=outlined,
         .draw_sprite_projected=projected_sprite,
+        .ui_text=ui_text_api,.ui_panel=ui_panel_api,.ui_button_cap=ui_button_cap_api,
         .director_connect=director_connect_api,.director_event=director_event_api,
         .director_state=director_state_api,.save_read=save_read_api,.save_write=save_write_api};
     (void)config;splash_load_file_api(&art,&api,"assets/launcher/mascot.ppm");console_init();return 1;
@@ -287,6 +313,6 @@ EMSCRIPTEN_KEEPALIVE void web_destroy(void)
 {
     web_unload();splash_free(&art);
     asset_store_destroy(assets);assets=NULL;
-    if(context>0){rect_renderer_destroy(&renderer);emscripten_webgl_destroy_context(context);}
+    if(context>0){ui_gpu_destroy(&ui,&renderer);rect_renderer_destroy(&renderer);emscripten_webgl_destroy_context(context);}
     context=0;previous=0;memset(&input,0,sizeof(input));memset(&local_inputs,0,sizeof(local_inputs));
 }

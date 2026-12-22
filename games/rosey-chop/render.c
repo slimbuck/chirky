@@ -1,6 +1,7 @@
 #include "game_state.h"
 #include "splash_art.h"
-#include "input_labels.h"
+#include "chirky_ui.h"
+#include "text_encoding.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -152,46 +153,62 @@ static void hud(void)
     rect(mx+(int)garden.x/8-1,my+(int)garden.y/8-1,2,2,0xffd4c3);
 }
 
-static void action_line(int y, enum chirky_button action, const char *verb)
+/* Title and result screens use the host's interface service: proportional
+   text, a rounded card and button caps (docs/ui-service.md). As elsewhere in
+   this file, y counts down from the top; text is placed by its baseline. */
+static struct chirky_ui_colour colour(unsigned int c)
 {
-    char key[24], line[64];
-    chirky_input_label(host,action,key,sizeof(key));
-    int key_width = (host->screen_width-48)/6-3-(int)strlen(verb);
-    if (key_width < 1) key_width = 1;
-    if (key_width > 22) key_width = 22;
-    char visible[24];chirky_text_copy(visible,sizeof(visible),key,(size_t)key_width);
-    snprintf(line,sizeof(line),"%s / %s",visible,verb);
-    center(y,line,1,0xf7d6b4);
+    return (struct chirky_ui_colour){(unsigned char)(c>>16),(unsigned char)(c>>8),(unsigned char)c,255};
+}
+static void say(enum chirky_ui_font font, int baseline, const char *s, unsigned int c)
+{
+    chirky_ui_text_centred(host,font,host->screen_width/2,host->screen_height-baseline,s,colour(c));
+}
+/* The controls, as two centred rows of caps whose tops are at y and y+14. */
+static void controls(int y)
+{
+    const struct chirky_ui_colour chop=colour(0xb9475f),jump=colour(0xa8742f),other=colour(0x55705f),words=colour(0xaacb9f);
+    const struct chirky_ui_hint actions[]={{CHIRKY_BUTTON_PRIMARY,"Chop",chop},
+        {CHIRKY_BUTTON_SECONDARY,"Jump",jump},{CHIRKY_BUTTON_MENU,"Pause",other}};
+    chirky_ui_hints(host,host->screen_width/2,host->screen_height-y-CHIRKY_UI_CAP_HEIGHT,actions,3,words);
+    /* The four directions share one word. */
+    const struct chirky_ui_hint begin={CHIRKY_BUTTON_PRIMARY,"Begin",chop};
+    const struct chirky_ui_colour unseen={0,0,0,0};
+    int width=CHIRKY_UI_HINT_GAP+chirky_ui_text_width(host,CHIRKY_UI_FONT_TEXT,"Move")+
+        CHIRKY_UI_HINT_SPACING+chirky_ui_hint_width(host,&begin);
+    for (int b = CHIRKY_BUTTON_LEFT; b <= CHIRKY_BUTTON_DOWN; b++)
+        width += chirky_ui_button_cap(host,(enum chirky_button)b,0,0,unseen)+1;
+    int x = (host->screen_width-width)/2, bottom = host->screen_height-y-14-CHIRKY_UI_CAP_HEIGHT;
+    for (int b = CHIRKY_BUTTON_LEFT; b <= CHIRKY_BUTTON_DOWN; b++)
+        x += chirky_ui_button_cap(host,(enum chirky_button)b,x,bottom,other)+1;
+    x = chirky_ui_text(host,CHIRKY_UI_FONT_TEXT,x-1+CHIRKY_UI_HINT_GAP,bottom+2,"Move",words);
+    chirky_ui_hint(host,x+CHIRKY_UI_HINT_SPACING,bottom,&begin,colour(0xffb8c6));
 }
 
 static void overlay(void)
 {
     int w = host->screen_width, h = host->screen_height;
-    int top = (h-156)/2;
-    rect(15,top+3,w-26,156,0x172d2a); rect(12,top,w-24,156,0xefd8ac);
-    rect(14,top+2,w-28,152,0x294b3c); rect(18,top+6,w-36,144,0x203d36);
+    int width = w-24 < 224 ? w-24 : 224, height = 106, left = (w-width)/2, top = (h-height)/2;
+    chirky_ui_card(host,left,h-top-height,width,height,colour(0x203d36),colour(0xefd8ac));
     if (garden.phase == TITLE) {
-        center(top+14,"ROSEY CHOP",2,0xffb8c6);
-        center(top+37,"1 / THE ROSE GARDEN",1,0xaacb9f);
-        center(top+55,"CHOP EVERY BLACK ROSE",1,0xffedcc);
-        center(top+68,"BEFORE THE RAIN ARRIVES",1,0xffedcc);
-        center(top+84,"ONE WASP STING ENDS THE RUN",1,0xe9b76a);
-        action_line(top+101,CHIRKY_BUTTON_PRIMARY,"CHOP / HOLD TO SWEEP");
-        action_line(top+113,CHIRKY_BUTTON_SECONDARY,"JUMP TO DODGE");
-        action_line(top+125,CHIRKY_BUTTON_MENU,"PAUSE");
-        action_line(top+139,CHIRKY_BUTTON_PRIMARY,"BEGIN");
+        /* Shown only when the title artwork is unavailable. */
+        say(CHIRKY_UI_FONT_BOLD,top+19,"Rosey Chop",0xffb8c6);
+        say(CHIRKY_UI_FONT_TEXT,top+36,"Chop every black rose before the rain",0xffedcc);
+        say(CHIRKY_UI_FONT_TEXT,top+49,"One wasp sting ends the run",0xe9b76a);
+        controls(top+62);
     } else {
         bool won = garden.phase == WON;
-        center(top+18,won ? "GARDEN SAVED" : "GAME OVER",2,won ? 0xffb8c6 : 0xe9b76a);
-        center(top+48,won ? "EVERY DEAD ROSE IS GONE" : garden.phase == STUNG ? "THE WASP STUNG YOU" : "THE RAINSTORM HAS ARRIVED",1,0xffedcc);
-        char line[48];
-        snprintf(line,sizeof(line),"%d / %d BLACK ROSES CHOPPED",garden.total-garden.remaining,garden.total);
-        center(top+68,line,1,0xaacb9f);
-        if (won) snprintf(line,sizeof(line),"TIME %d.%02d SECONDS",garden.elapsed/60,(garden.elapsed%60)*100/60);
-        else snprintf(line,sizeof(line),"%s",garden.phase == STUNG ? "KEEP MOVING AND TIME YOUR JUMP" : "HOLD CHOP AS YOU RUN PAST");
-        center(top+87,line,1,0xf7d6b4);
-        center(top+109,won ? "LEVEL 1 COMPLETE" : "THE GARDEN NEEDS YOU",1,0xffb8c6);
-        action_line(top+135,CHIRKY_BUTTON_PRIMARY,"PLAY AGAIN");
+        say(CHIRKY_UI_FONT_BOLD,top+19,won ? "Garden saved" : "Game over",won ? 0xffb8c6 : 0xe9b76a);
+        say(CHIRKY_UI_FONT_TEXT,top+36,won ? "Every dead rose is gone" : garden.phase == STUNG ? "The wasp stung you" : "The rainstorm has arrived",0xffedcc);
+        char line[80];
+        snprintf(line,sizeof(line),"%d of %d black roses chopped",garden.total-garden.remaining,garden.total);
+        say(CHIRKY_UI_FONT_TEXT,top+50,line,0xaacb9f);
+        if (won) snprintf(line,sizeof(line),"Time: %d.%02d seconds",garden.elapsed/60,(garden.elapsed%60)*100/60);
+        else snprintf(line,sizeof(line),"%s",garden.phase == STUNG ? "Keep moving, and time your jump to clear the wasp." : "Hold chop as you run past the black roses.");
+        /* Advice may take two lines on a narrow viewport. */
+        chirky_ui_text_wrapped(host,CHIRKY_UI_FONT_TEXT,left+10,h-(top+64),width-20,line,colour(0xf7d6b4),true);
+        const struct chirky_ui_hint again={CHIRKY_BUTTON_PRIMARY,"Play again",colour(0xb9475f)};
+        chirky_ui_hints(host,w/2,h-(top+height-8),&again,1,colour(0xffb8c6));
     }
 }
 
@@ -200,16 +217,9 @@ static void render_scene(void)
     if (garden.phase==TITLE && splash_draw(&title_art,host)) {
         int top=host->screen_height-57;
         rect(0,top,host->screen_width,57,0x203d36);
-        center(top+4,"CHOP BLACK ROSES BEFORE THE RAIN",1,0xffedcc);
-        center(top+15,"DODGE THE WASP - ONE STING ENDS IT",1,0xe9b76a);
-        char primary[24],secondary[24],menu[24],move[100],line[160];
-        chirky_input_label(host,CHIRKY_BUTTON_PRIMARY,primary,sizeof(primary));
-        chirky_input_label(host,CHIRKY_BUTTON_SECONDARY,secondary,sizeof(secondary));
-        chirky_input_label(host,CHIRKY_BUTTON_MENU,menu,sizeof(menu));
-        chirky_direction_label(host,0,4,move,sizeof(move));
-        snprintf(line,sizeof(line),"%s CHOP / %s JUMP",primary,secondary);center(top+27,line,1,0xaacb9f);
-        snprintf(line,sizeof(line),"%s MOVE / %s PAUSE",move,menu);center(top+38,line,1,0xaacb9f);
-        snprintf(line,sizeof(line),"%s - BEGIN",primary);center(top+49,line,1,0xffb8c6);
+        say(CHIRKY_UI_FONT_TEXT,top+12,"Chop black roses before the rain",0xffedcc);
+        say(CHIRKY_UI_FONT_TEXT,top+24,"Dodge the wasp: one sting ends the run",0xe9b76a);
+        controls(top+29);
         return;
     }
     int view_h = host->screen_height-42;

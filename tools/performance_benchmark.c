@@ -123,7 +123,8 @@ static bool setup(void)
     h.drm_fd=open("/dev/dri/card0",O_RDWR|O_CLOEXEC);assert(h.drm_fd>=0);
     assert(!drmSetMaster(h.drm_fd) && choose_display(&h) && init_graphics(&h));
     h.api=(struct chirky_host_api){.abi_version=CHIRKY_ABI_VERSION,.screen_width=h.mode.hdisplay,.screen_height=h.mode.vdisplay,
-        .context=&h,.fill_rect=fill_rect,.draw_text=draw_text,.button_label=button_label,.play_sound=quiet_sound};
+        .context=&h,.fill_rect=fill_rect,.draw_text=draw_text,.button_label=button_label,.play_sound=quiet_sound,
+        .ui_text=ui_text_api,.ui_panel=ui_panel_api,.ui_button_cap=ui_button_cap_api};
     if(asset_mode) {
         h.assets=asset_store_create();if(!h.assets)return false;
         h.api.asset_request=request_asset;h.api.asset_status=status_asset;

@@ -1,0 +1,75 @@
+# Hand-drawn masks for the interface atlas, one texel per screen pixel.
+# "W" is a solid texel and "." a clear one; every mask is tinted when drawn.
+#
+#   mask <name>             followed by its rows
+#   circle <name> <size>    a round mask of that diameter
+#   glyph <hex code> <left> <top> <advance>
+#                           followed by its rows: a character for every face.
+#                           left is the pen to the first column, top the rows
+#                           from the baseline up to the first row.
+#
+# Build with: sh tools/build-ui-atlas.sh
+
+# A rounded box, stretched as nine slices: four-texel corners, one-texel middle.
+mask box
+..WWWWW..
+.WWWWWWW.
+WWWWWWWWW
+WWWWWWWWW
+WWWWWWWWW
+WWWWWWWWW
+WWWWWWWWW
+.WWWWWWW.
+..WWWWW..
+
+# Its one-texel outline.
+mask ring
+..WWWWW..
+.W.....W.
+W.......W
+W.......W
+W.......W
+W.......W
+W.......W
+.W.....W.
+..WWWWW..
+
+# A button cap. Stretched as three slices for labels longer than one letter.
+circle cap 11
+
+# Direction labels from the host's button_label. Left, up, right, down.
+glyph 2190 1 7 9
+...W...
+..WW...
+.WWWWWW
+WWWWWWW
+.WWWWWW
+..WW...
+...W...
+
+glyph 2191 1 7 9
+...W...
+..WWW..
+.WWWWW.
+WWWWWWW
+..WWW..
+..WWW..
+..WWW..
+
+glyph 2192 1 7 9
+...W...
+...WW..
+WWWWWW.
+WWWWWWW
+WWWWWW.
+...WW..
+...W...
+
+glyph 2193 1 7 9
+..WWW..
+..WWW..
+..WWW..
+WWWWWWW
+.WWWWW.
+..WWW..
+...W...

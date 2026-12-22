@@ -1,6 +1,7 @@
 #include "game_state.h"
 #include "input_gate.h"
 #include "asset_file.h"
+#include "chirky_ui.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -80,7 +81,8 @@ static void reset_run(void)
 
 static bool game_init(const struct chirky_host_api *api, const char *config)
 {
-    if (!api || api->abi_version != CHIRKY_ABI_VERSION || !api->fill_rect || !api->draw_text) return false;
+    /* The title and result screens need the interface service (ABI 18). */
+    if (!api || api->abi_version != CHIRKY_ABI_VERSION || !api->fill_rect || !api->draw_text || !chirky_ui_available(api)) return false;
     host = api;
     transition_gate=(struct chirky_input_gate){0};
     memset(&garden, 0, sizeof(garden));

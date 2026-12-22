@@ -133,6 +133,11 @@ test: $(GAME_TARGETS) play-test
 	$(NODE) --test tests/workbench_audio.cjs
 	$(NODE) --test dashboard/character-tuning.test.js
 	$(NODE) --test tests/launcher_art.cjs
+	$(NODE) --test tests/ui_atlas.cjs
+	$(CC) $(CPPFLAGS) $(CFLAGS) tests/ui_service.c -o /tmp/ui-service-test
+	/tmp/ui-service-test
+	$(CC) $(CPPFLAGS) $(CFLAGS) tests/rosey_runtime.c games/rosey-chop/*.c -lm -o /tmp/rosey-runtime-test
+	/tmp/rosey-runtime-test
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/console.c src/console.c -o /tmp/console-test
 	/tmp/console-test
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/runtime.c src/runtime.c -o /tmp/runtime-test
@@ -175,8 +180,6 @@ test: $(GAME_TARGETS) play-test
 	/tmp/phosphor-runtime-test
 	$(CC) $(CPPFLAGS) $(CFLAGS) -Igames/phosphor-run tests/robot_runtime.c games/phosphor-run/robot.c -lm -o /tmp/robot-runtime-test
 	/tmp/robot-runtime-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) -ffunction-sections -fdata-sections tests/rosey_runtime.c games/rosey-chop/*.c -Wl,--gc-sections -ldl -o /tmp/rosey-runtime-test
-	/tmp/rosey-runtime-test
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/bramble_runtime.c games/bramble-hollow/*.c src/asset_store.c src/platform/linux/asset_platform.c -pthread -lm -o /tmp/bramble-runtime-test
 	/tmp/bramble-runtime-test
 

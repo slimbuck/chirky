@@ -32,7 +32,7 @@ jobs:
       - name: Test and build
         env:
           CHROME: /usr/bin/google-chrome
-        run: make && make test && make web && make texture-tests-web && node tools/texture-browser.cjs && TEXTURE_TEST_PAGE=phosphor-atlas node tools/texture-browser.cjs
+        run: make && make test && make web && make texture-tests-web && node tools/texture-browser.cjs && TEXTURE_TEST_PAGE=phosphor-atlas node tools/texture-browser.cjs && TEXTURE_TEST_PAGE=ui-renderer node tools/texture-browser.cjs
       - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}

@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define CHIRKY_ABI_VERSION 17
+#define CHIRKY_ABI_VERSION 18
 
 /* Unindexed triangle list in logical pixels; z is [-1,1], larger is nearer.
    Normals are in screen axes (+x right, +y up, +z toward viewer).
@@ -13,6 +13,21 @@
 struct chirky_mesh_vertex {
     float x,y,z,nx,ny,nz;
     uint8_t r,g,b,emissive;
+};
+
+/* Interface service (ABI 18): docs/ui-service.md. Two faces of one proportional,
+   anti-aliased font, drawn one texel per pixel. Line heights are 12 and 13. */
+enum chirky_ui_font { CHIRKY_UI_FONT_TEXT, CHIRKY_UI_FONT_BOLD };
+/* Straight alpha: 255 is opaque, 0 draws nothing. */
+struct chirky_ui_colour { unsigned char r,g,b,a; };
+/* A rounded panel. x,y is its bottom-left corner in logical pixels. Corners
+   have a fixed four-pixel radius, so width and height are at least 8.
+   edge.a==0 leaves out the one-pixel ring. shadow is the opacity of a black
+   drop shadow two pixels below the panel; 0 leaves it out. */
+struct chirky_ui_panel {
+    int x,y,width,height;
+    struct chirky_ui_colour fill,edge;
+    unsigned char shadow;
 };
 
 typedef uint32_t chirky_asset;
@@ -139,6 +154,29 @@ struct chirky_host_api {
     /* Optional linear gain: 0 silent, 100 unity; values above 100 clamp.
        Same lifetime and voice limits as sound_play. */
     void (*sound_play_volume)(void *context,chirky_asset sound,unsigned volume_percent);
+    /* Interface service (ABI 18). Optional as a group: include chirky_ui.h and
+       test chirky_ui_available() once. Coordinates are logical pixels with a
+       bottom-left origin, clipped and offset by the host like every other draw.
+       Draw the interface after the scene; consecutive calls share one batch.
+
+       ui_text draws NUL-terminated UTF-8 with the pen starting at x. baseline
+       is the row the letters stand on: a capital's lowest row of pixels is
+       row baseline, and a descender reaches below it. Returns the pen's x
+       after the last character. colour.a==0 draws nothing and returns the
+       same value: that is how text is measured. Supports ASCII 32-126, the
+       typographic quotes, ellipsis, middle dot, multiplication sign, e-acute,
+       en and em dash, and arrows U+2190-2193; anything else draws '?'. */
+    int (*ui_text)(void *context,enum chirky_ui_font font,int x,int baseline,
+                   const char *text,struct chirky_ui_colour colour);
+    /* Draws one panel: shadow, fill, then ring. The pointer is not retained.
+       A panel smaller than 8x8 is not drawn. */
+    void (*ui_panel)(void *context,const struct chirky_ui_panel *panel);
+    /* Draws a round cap, 11 pixels tall, printed in white with button_label's
+       text for action on the most recently used device. x,y is its bottom-left
+       corner. One letter gives an 11-pixel circle; a longer label widens it.
+       Returns the width. colour.a==0 draws nothing and returns the same width. */
+    int (*ui_button_cap)(void *context,enum chirky_button action,int x,int y,
+                         struct chirky_ui_colour colour);
 };
 
 static inline void chirky_scope(const struct chirky_host_api *api,const char *name,bool begin)

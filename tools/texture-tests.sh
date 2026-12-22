@@ -10,6 +10,9 @@ LIBGL_ALWAYS_SOFTWARE=1 "$out/texture-renderer"
 "$cc" -D_GNU_SOURCE -Iinclude -Isrc -std=c11 -O2 -Wall -Wextra -Wpedantic \
     tests/phosphor_atlas.c games/phosphor-run/*.c src/rect_renderer.c -lEGL -lGLESv2 -lm -o "$out/phosphor-atlas"
 LIBGL_ALWAYS_SOFTWARE=1 "$out/phosphor-atlas"
+"$cc" -D_GNU_SOURCE -Iinclude -Isrc -std=c11 -O2 -Wall -Wextra -Wpedantic \
+    tests/ui_renderer.c src/rect_renderer.c -lEGL -lGLESv2 -lm -o "$out/ui-renderer"
+LIBGL_ALWAYS_SOFTWARE=1 "$out/ui-renderer"
 "$cc" -D_GNU_SOURCE -Iinclude -std=c11 -O2 -Wall -Wextra -Wpedantic \
     tests/texture_splash.c -o "$out/texture-splash"
 "$out/texture-splash"
@@ -29,5 +32,9 @@ if [ "${1:-}" = "--web" ]; then
         --embed-file games/phosphor-run/assets/models/player.robot --embed-file games/phosphor-run/assets/models/robot.conf \
         -sASSERTIONS=1 -sEXIT_RUNTIME=1 -sMINIFY_HTML=0 \
         --shell-file tests/texture_shell.html -o "$out/phosphor-atlas.html"
+    "$emcc" -D_GNU_SOURCE -Iinclude -Isrc -std=c11 -O2 -Wall -Wextra -Wpedantic \
+        tests/ui_renderer.c src/rect_renderer.c --embed-file tests/references/ui-service.ppm \
+        -sASSERTIONS=1 -sEXIT_RUNTIME=1 -sMINIFY_HTML=0 \
+        --shell-file tests/texture_shell.html -o "$out/ui-renderer.html"
     printf 'WebGL test page: %s/texture-renderer.html\n' "$out"
 fi
