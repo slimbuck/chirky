@@ -11,6 +11,7 @@
 #include "director_client.h"
 #include "save_store.h"
 #include "image_cache.h"
+#include "ui_gpu.h"
 #include "runtime.h"
 #include "viewport.h"
 #include "asset_file.h"
@@ -297,6 +298,7 @@ struct host {
     chirky_asset sound_pins[ASSET_STORE_SLOTS];
     size_t sound_pin_count;
     struct image_cache images;
+    struct ui_gpu ui;
     const struct game_record *pending_game;
     uint64_t loading_started;
     bool frame_timing_enabled;
@@ -1134,6 +1136,31 @@ static void draw_text_outlined(void *context,int x,int y,const char *value,int s
     draw_text(context,x,y,value,scale,r,g,b);
 }
 
+/* Interface service (ABI 18): the shared layout and atlas, this host's offset. */
+static struct ui_gpu_target ui_target(struct host *host)
+{
+    return (struct ui_gpu_target){&host->ui,&host->renderer,host->safe_x+host->safe_offset_x,
+        host->safe_y+host->safe_offset_y,host->api.screen_width,host->api.screen_height};
+}
+static int ui_text_api(void *context,enum chirky_ui_font font,int x,int baseline,const char *value,
+    struct chirky_ui_colour colour)
+{
+    struct ui_gpu_target target=ui_target(context);struct ui_sink sink=ui_gpu_sink(&target);
+    return ui_text(&sink,font,x,baseline,value,colour);
+}
+static void ui_panel_api(void *context,const struct chirky_ui_panel *panel)
+{
+    struct ui_gpu_target target=ui_target(context);struct ui_sink sink=ui_gpu_sink(&target);
+    ui_panel(&sink,panel);
+}
+static int ui_button_cap_api(void *context,enum chirky_button action,int x,int y,struct chirky_ui_colour colour)
+{
+    char label[CHIRKY_INPUT_LABEL_SIZE]="";
+    button_label(context,action,label,sizeof(label));
+    struct ui_gpu_target target=ui_target(context);struct ui_sink sink=ui_gpu_sink(&target);
+    return ui_button_cap(&sink,label,x,y,colour);
+}
+
 static void clear_screen(void)
 {
     glDisable(GL_SCISSOR_TEST); glClearColor(.012f,.019f,.032f,1); glClear(GL_COLOR_BUFFER_BIT);
@@ -1910,6 +1937,7 @@ static void cleanup(struct host *host)
     if (host->egl_display != EGL_NO_DISPLAY) {
         if (host->egl_context != EGL_NO_CONTEXT) {
             gpu_timing_destroy(&host->gpu_timing);
+            ui_gpu_destroy(&host->ui,&host->renderer);
             rect_renderer_destroy(&host->renderer);
         }
         eglMakeCurrent(host->egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
@@ -1959,6 +1987,7 @@ int main(void)
         .asset_status=status_asset,.asset_data=data_asset,.asset_release=release_asset,
         .draw_sprite=draw_sprite,.sound_play=sound_play,.sound_play_volume=sound_play_volume,.draw_mesh=draw_mesh,.image_create=create_image,.draw_text_outlined=draw_text_outlined,
         .draw_sprite_projected=projected_sprite,
+        .ui_text=ui_text_api,.ui_panel=ui_panel_api,.ui_button_cap=ui_button_cap_api,
         .director_connect=director_connect_api,.director_event=director_event_api,
         .director_state=director_state_api,.save_read=save_store_read,.save_write=save_store_write};
     host.assets=asset_store_create();

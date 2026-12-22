@@ -1,9 +1,13 @@
-/* Reuse the real host font for software screenshots; unused DRM code is stripped. */
-#define main unused_host_main
-#include "../src/platform/linux/host.c"
-#undef main
+/* Software screenshots: the host's 5x7 font and the interface service's
+   compositor. Portable; no GPU or platform headers. */
+#include "chirky.h"
+#include "pixel_font.h"
+#include "ui_software.h"
 #include "../games/rosey-chop/game_state.h"
 #include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 const struct chirky_game_api *chirky_game_entry(void);
 static unsigned char pixels[240][320][3];
@@ -37,20 +41,47 @@ static void effect(void *ctx, const char *device, const char *path)
     FILE *f=fopen(path,"rb"); assert(f);
     char magic[4]; assert(fread(magic,1,4,f)==4 && !memcmp(magic,"RIFF",4)); fclose(f); sounds++;
 }
+/* An SNES pad, then a keyboard and a generic controller for the layout checks. */
+static const char *const label_sets[3][CHIRKY_BUTTON_COUNT]={
+    {CHIRKY_ARROW_LEFT,CHIRKY_ARROW_RIGHT,CHIRKY_ARROW_UP,CHIRKY_ARROW_DOWN,"B","Y","START","SELECT"},
+    {"A","D","W","S","N","M","ENTER","ESC"},
+    {"AX0 NEG","AX0 POS","AX1 NEG","AX1 POS","BTN 1","BTN 12","BTN 9","BTN 8"}};
+static int label_set;
 static void label(void *ctx, enum chirky_button action, char *s, size_t n)
 {
-    (void)ctx;
-    const char *labels[]={CHIRKY_ARROW_LEFT,CHIRKY_ARROW_RIGHT,CHIRKY_ARROW_UP,CHIRKY_ARROW_DOWN,"B","Y","START","SELECT"};
-    snprintf(s,n,"%s",labels[action]);
+    (void)ctx; snprintf(s,n,"%s",label_sets[label_set][action]);
 }
+/* Interface service: the shared layout, composited into the same pixels.
+   Every quad must lie inside the viewport at every supported size. */
+static int quads;
+static struct ui_canvas canvas(void)
+{ return (struct ui_canvas){&pixels[0][0][0],320,test_host.screen_width,test_host.screen_height,NULL}; }
+static void quad(void *ctx, const struct ui_quad *q)
+{
+    (void)ctx; quads++;
+    assert(q->x>=0 && q->y>=0 && q->x+q->w<=test_host.screen_width && q->y+q->h<=test_host.screen_height);
+    struct ui_canvas target=canvas(); ui_canvas_quad(&target,q);
+}
+static const struct ui_sink sink={quad,NULL};
+static int ui_lettering(void *ctx, enum chirky_ui_font font, int x, int baseline, const char *s, struct chirky_ui_colour c)
+{ (void)ctx; return ui_text(&sink,font,x,baseline,s,c); }
+static void ui_card(void *ctx, const struct chirky_ui_panel *panel)
+{ (void)ctx; ui_panel(&sink,panel); }
+static int ui_cap(void *ctx, enum chirky_button action, int x, int y, struct chirky_ui_colour c)
+{ char s[CHIRKY_INPUT_LABEL_SIZE]; label(ctx,action,s,sizeof(s)); return ui_button_cap(&sink,s,x,y,c); }
 static void preview(const char *name)
 {
     draws=0; game->render(); assert(draws>0 && draws<(garden.phase==TITLE?320*240:5000));
     char path[256]; snprintf(path,sizeof(path),"build/rosey-%s.ppm",name);
-    FILE *f=fopen(path,"wb"); assert(f);
-    fprintf(f,"P6\n%d %d\n255\n",test_host.screen_width,test_host.screen_height);
-    for (int y=test_host.screen_height-1; y>=0; y--) fwrite(pixels[y],3,(size_t)test_host.screen_width,f);
-    fclose(f);
+    struct ui_canvas shot=canvas(); assert(ui_canvas_write(&shot,path));
+}
+/* A screen that uses the interface service, compared byte for byte with its
+   approved image in tests/references. */
+static void approved(const char *name)
+{
+    quads=0; preview(name); assert(quads>40);
+    char reference[64]; snprintf(reference,sizeof(reference),"rosey-%s",name);
+    struct ui_canvas shot=canvas(); assert(ui_canvas_matches(&shot,reference));
 }
 static void begin(void)
 {
@@ -65,12 +96,13 @@ int main(void)
 {
     test_host=(struct chirky_host_api){.abi_version=CHIRKY_ABI_VERSION,
         .screen_width=288,.screen_height=216,.fill_rect=rectangle,
-        .play_sound=effect,.draw_text=lettering,.button_label=label};
+        .play_sound=effect,.draw_text=lettering,.button_label=label,
+        .ui_text=ui_lettering,.ui_panel=ui_card,.ui_button_cap=ui_cap};
     game=chirky_game_entry(); assert(game->abi_version==CHIRKY_ABI_VERSION);
     assert(game->init(&test_host,"games/rosey-chop/game.conf"));
     assert(garden.total==18 && garden.rose_count==96 && garden.phase==TITLE);
     for (int i=0;i<3600;i++) game->update(&controls);
-    assert(garden.phase==TITLE && !garden.elapsed); preview("title");
+    assert(garden.phase==TITLE && !garden.elapsed); approved("title");
     controls.button_pressed[CHIRKY_BUTTON_START]=true;game->update(&controls);
     controls.button_pressed[CHIRKY_BUTTON_START]=false;assert(garden.phase==PLAY);
     game->update(&controls);game->update(&controls);preview("garden");
@@ -100,7 +132,7 @@ int main(void)
     assert(garden.phase==WON && garden.remaining==0);
     for (int i=0;i<garden.rose_count;i++) assert(garden.roses[i].cut==(garden.roses[i].kind=='d'));
     printf("Rosey Chop: complete input-driven route in %.2f seconds.\n",garden.elapsed/60.f);
-    preview("win"); int elapsed=garden.elapsed;
+    approved("win"); int elapsed=garden.elapsed;
     for (int i=0;i<40;i++) game->update(&controls);
     assert(garden.elapsed==elapsed); begin();
     for (int i=0;i<garden.rose_count;i++) assert(!garden.roses[i].cut);
@@ -114,7 +146,7 @@ int main(void)
     garden.z=12; garden.vz=0; game->update(&controls); assert(garden.phase==PLAY);
     preview("wasp");
     garden.z=garden.vz=0; garden.wasp_x=garden.x; garden.wasp_y=garden.y;
-    game->update(&controls); assert(garden.phase==STUNG); preview("sting"); begin();
+    game->update(&controls); assert(garden.phase==STUNG); approved("sting"); begin();
     controls.button_pressed[CHIRKY_BUTTON_SECONDARY]=true; game->update(&controls);
     controls.button_pressed[CHIRKY_BUTTON_SECONDARY]=false; assert(garden.z>0);
     for (int i=0;i<35;i++) game->update(&controls);
@@ -123,11 +155,15 @@ int main(void)
     assert(garden.phase==STORM); preview("storm"); begin();
     /* All phases fit the supported CRT-safe areas, including custom labels. */
     const int sizes[][2]={{320,240},{288,216},{256,192}};
-    for (int i=0;i<3;i++) {
+    for (int i=0;i<3;i++) for (label_set=0;label_set<3;label_set++) {
         test_host.screen_width=sizes[i][0]; test_host.screen_height=sizes[i][1];
-        for (int phase=TITLE;phase<=STORM;phase++) { garden.phase=phase; game->render(); }
+        for (int phase=TITLE;phase<=STORM;phase++) { garden.phase=phase; quads=0; game->render(); assert(quads>40 || phase==PLAY); }
     }
+    label_set=0;
     game->shutdown(); game->shutdown();
+    /* The game needs the interface service and says so at init. */
+    struct chirky_host_api bare=test_host; bare.ui_text=NULL;
+    assert(!game->init(&bare,"games/rosey-chop/game.conf")); game->shutdown();
     assert(!game->init(&test_host,"/tmp/rosey-missing-config"));
     assert(game->init(&test_host,"games/rosey-chop/game.conf"));
     memset(&controls,0,sizeof(controls));

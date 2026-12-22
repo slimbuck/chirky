@@ -64,7 +64,13 @@ sh tools/texture-tests.sh
 make texture-tests-web
 node tools/texture-browser.cjs build/texture-tests /path/to/chrome
 TEXTURE_TEST_PAGE=phosphor-atlas node tools/texture-browser.cjs build/texture-tests /path/to/chrome
+TEXTURE_TEST_PAGE=ui-renderer node tools/texture-browser.cjs build/texture-tests /path/to/chrome
 ```
+
+The `ui-renderer` page (`tests/ui_renderer.c`) draws the interface service's
+sample sheet through `src/ui_gpu.h` and this renderer, and compares the
+framebuffer with the software result and the approved image; see
+`docs/ui-service.md`.
 
 The browser executable is optional on Windows with standard Chrome installation;
 otherwise set `CHROME` or pass the path. The browser runner uses a temporary

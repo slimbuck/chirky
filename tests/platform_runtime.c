@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "../src/asset_store.h"
+#include "../src/ui.h"
 #include "../games/rosey-chop/game_state.h"
 #include <assert.h>
 #include "text_encoding.h"
@@ -165,6 +166,33 @@ static void label(void *context, enum chirky_button button, char *value, size_t 
     on_main(context);
     const char *labels[]={CHIRKY_ARROW_LEFT,CHIRKY_ARROW_RIGHT,CHIRKY_ARROW_UP,CHIRKY_ARROW_DOWN,"B","Y","START","SELECT"};
     snprintf(value,capacity,"%s",labels[button]);
+}
+
+/* Interface service (ABI 18): the shared layout measures; nothing is drawn.
+   Its text counts with the 5x7 text toward the frame's text calls. */
+static int ui_text_stub(void *context, enum chirky_ui_font font, int x, int baseline,
+                        const char *value, struct chirky_ui_colour colour)
+{
+    struct platform *p = context;
+    on_main(p);
+    assert(value);
+    if (colour.a) p->texts++;
+    return ui_text(NULL, font, x, baseline, value, colour);
+}
+
+static void ui_panel_stub(void *context, const struct chirky_ui_panel *panel)
+{
+    on_main(context);
+    assert(panel && panel->width >= UI_PANEL_MINIMUM && panel->height >= UI_PANEL_MINIMUM);
+    assert(panel->x >= 0 && panel->y >= 0 && panel->x + panel->width <= 288 && panel->y + panel->height <= 216);
+}
+
+static int ui_button_cap_stub(void *context, enum chirky_button button, int x, int y,
+                              struct chirky_ui_colour colour)
+{
+    char value[CHIRKY_INPUT_LABEL_SIZE];
+    label(context, button, value, sizeof(value));
+    return ui_button_cap(NULL, value, x, y, colour);
 }
 
 static void sprite(void *context, chirky_asset handle, int x, int y, int w, int h,
@@ -375,7 +403,8 @@ static void run_cycle(struct asset_store *store, const char *module_directory,
         .play_sound = legacy_sound, .profile_scope = scope,
         .asset_request = asset_request, .asset_status = asset_status,
         .asset_data = asset_data, .asset_release = asset_release,
-        .draw_sprite = sprite, .sound_play = sound};
+        .draw_sprite = sprite, .sound_play = sound,
+        .ui_text = ui_text_stub, .ui_panel = ui_panel_stub, .ui_button_cap = ui_button_cap_stub};
     assert(game->init(&api, config));
     assert(p.requests[CHIRKY_ASSET_BLOB] >= 2 && p.requests[CHIRKY_ASSET_IMAGE] == 1);
     assert(p.requests[CHIRKY_ASSET_SOUND] == (phosphor ? 8u : 7u));

@@ -1,7 +1,7 @@
-# Platform API 17
+# Platform API 18
 
 `include/chirky.h` defines the shared native/browser contract. Both host and
-game report `CHIRKY_ABI_VERSION == 17`. Native games export
+game report `CHIRKY_ABI_VERSION == 18`. Native games export
 `chirky_game_entry()` from a shared library; browser builds link the same game
 entry point into a WASM side module loaded by the persistent Emscripten host.
 `src/runtime.c` owns the same lifecycle on both platforms; `src/console.c` owns
@@ -95,6 +95,9 @@ Relative paths resolve from the repository root in the normal host setup.
 | `draw_sprite_projected(context, image, x, y, scale, sx, sy, sw, sh, r, g, b, a, flip_x)` | Draws with rounded camera-projected texel edges; retains fractional camera coordinates until sampling. |
 | `sound_play(context, sound)` | Plays a preloaded SOUND handle. There is no device/path argument or playback-completion result. Unavailable sound may be skipped. |
 | `sound_play_volume(context, sound, volume_percent)` | Optional ABI 17 per-play linear gain: 0 skips playback, 100 is unity, values above 100 clamp. Same preload, lifetime, duplicate suppression and voice limits as `sound_play`. |
+| `ui_text(context, font, x, baseline, text, colour)` | Optional ABI 18. Draws UTF-8 text in the proportional anti-aliased interface font and returns the pen's x after it. `colour.a == 0` only measures. |
+| `ui_panel(context, panel)` | Optional ABI 18. Draws a rounded panel with an optional ring and drop shadow. |
+| `ui_button_cap(context, action, x, y, colour)` | Optional ABI 18. Draws a round cap printed with the current label of a logical button and returns its width. `colour.a == 0` only measures. |
 
 The asset view contains `const void *data`, byte count `size`, and unsigned
 `width`, `height`, `rate`, and `channels` metadata:
@@ -201,7 +204,37 @@ sample is not restarted or changed by another request, even at a different level
 The native mixer scales each interpolated voice before mixing; the browser uses
 a per-source GainNode. Neither path edits the cached sample. Hosts without the
 optional callback leave these cues silent. Audio may be unavailable without
-preventing gameplay. Rebuild the host and every game module together for ABI 17.
+preventing gameplay. Rebuild the host and every game module together for ABI 18.
+
+## Interface service (ABI 18)
+
+`ui_text`, `ui_panel` and `ui_button_cap` give every game a proportional,
+anti-aliased font in two faces (line heights 12 and 13), rounded panels and
+button caps, drawn one atlas texel per framebuffer pixel. Coordinates are
+logical pixels from the bottom left; text is placed by its baseline, panels
+and caps by their bottom-left corner. The host clips and offsets them like
+every other draw. Games normally include `include/chirky_ui.h`, which adds
+measuring, centring, wrapping, cards and rows of button hints as inline
+helpers, and test `chirky_ui_available(api)` once in `init`.
+
+```c
+#include "chirky_ui.h"
+static const struct chirky_ui_colour cream={255,248,228,255},ink={80,53,35,255},
+    white={255,255,255,255},teal={40,120,106,255};
+chirky_ui_card(api,44,70,200,76,cream,white);
+chirky_ui_text_centred(api,CHIRKY_UI_FONT_BOLD,144,128,"Paused",ink);
+const struct chirky_ui_hint hints[]={
+    {CHIRKY_BUTTON_PRIMARY,"Continue",teal},{CHIRKY_BUTTON_SECONDARY,"Quit",teal}};
+chirky_ui_hints(api,144,78,hints,2,ink);
+```
+
+Both hosts draw through the same portable layout (`src/ui.h`) and texture
+owner (`src/ui_gpu.h`), so they emit the same quads from the same generated
+atlas (`src/ui_atlas.h`). The atlas persists across game switches. Rosey Chop's
+title and result screens are the first consumer. `draw_text` and its 5x7 font
+are unchanged. The full contract, the atlas build command and its manifest,
+and the tests are in [`ui-service.md`](ui-service.md). Rebuild the host and
+every game module together for ABI 18.
 
 ## Native audio and unload
 
@@ -284,7 +317,7 @@ or invalid; hosts do not rasterize triangles in software.
 
 Phosphor Run evaluates its small rigid skeleton on the CPU and submits the actor
 once. Lighting, triangle coverage and depth resolution run on the GPU. All hosts
-and game modules must be rebuilt together for ABI 17.
+and game modules must be rebuilt together for ABI 18.
 
 ## Load-time images and atlas text (ABI 15)
 
@@ -337,7 +370,7 @@ games; P2 adds only its Start/Menu bindings to combined input. Start/Menu may sh
 No network service is introduced.
 
 Player assignment, joining and disconnect policy belong to the consuming game.
-Rebuild the host and all modules together for ABI 17.
+Rebuild the host and all modules together for ABI 18.
 
 Circuit Clash claims devices only after a neutral observation followed by a
 Primary or Secondary press. A device cannot own both slots. Disconnect freezes the local

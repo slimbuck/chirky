@@ -32,6 +32,11 @@ features are not part of the implemented ABI described here.
 - `src/console_ui.h` draws console screens; `src/input_setup.h` manages mapping
   drafts and duplicate rejection. `src/drawing.h` implements shared font drawing
   and rectangle clipping.
+- `src/ui.h` lays out the game-facing interface service (proportional text,
+  rounded panels, button caps) as tinted quads from the generated atlas in
+  `src/ui_atlas.h`; `src/ui_gpu.h` owns that atlas's texture and draws the
+  quads through the shared renderer. Each host adds only its offset and
+  viewport. `include/chirky_ui.h` holds the inline helpers games call.
 - `src/rect_renderer.c`, `src/asset_store.c`, and the remaining files directly
   under `src/` implement reusable rendering, assets, timing, and host helpers.
 - `src/viewport.h` is the canonical 320x240 framebuffer and 288x216 default
@@ -171,6 +176,13 @@ textures. Phosphor Run packs its editable text grids and configured palette once
 at game init. Both hosts use the same renderer-owned glyph atlases for 5×7 text
 and one-pixel outlines. Font atlases survive game switches; game scenery atlases
 do not. The original rectangle paths remain pixel oracles and headless fallbacks.
+
+ABI 18 adds the interface service: `ui_text`, `ui_panel` and `ui_button_cap`.
+Layout is portable and shared, so both hosts emit identical quads; the atlas
+is generated offline by `tools/build-ui-atlas.sh` and described by
+`assets/ui/manifest.json`. The console's own menus still draw their Fredoka
+masks through `src/console_ui.h`; moving them onto this service is proposed in
+[`ui-service.md`](ui-service.md), not implemented.
 
 Circuit Clash's character sound levels use the optional ABI 17
 `sound_play_volume` callback. The portable game selects a preloaded cue and

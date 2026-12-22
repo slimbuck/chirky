@@ -44,6 +44,13 @@ native-size sprite guidance, is documented in
 reported `screen_width` and `screen_height`; they must not add physical CRT
 margins or calibrated offsets themselves.
 
+For titles, dialogs, result cards and button hints, use the host's interface
+service through `include/chirky_ui.h` rather than building panels from
+rectangles: it provides proportional anti-aliased text in two faces, rounded
+panels and caps labelled with the player's current controls. See
+[`docs/ui-service.md`](../docs/ui-service.md) for the calls and an example;
+Rosey Chop's `render.c` is the reference consumer.
+
 For screen/phase changes, use the shared `include/input_gate.h` helper. Keep a
 `chirky_input_gate` in game state, pass each update through
 `chirky_gate_filter`, and call `chirky_gate_begin` when changing a title,

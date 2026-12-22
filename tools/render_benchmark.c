@@ -26,7 +26,8 @@ int main(int argc,char **argv)
     assert(eglMakeCurrent(h.egl_display,h.egl_surface,h.egl_surface,h.egl_context));
     glViewport(0,0,320,240);
     h.api=(struct chirky_host_api){.abi_version=CHIRKY_ABI_VERSION,.context=&h,
-        .fill_rect=fill_rect,.draw_text=draw_text,.play_sound=quiet_sound,.button_label=button_label};
+        .fill_rect=fill_rect,.draw_text=draw_text,.play_sound=quiet_sound,.button_label=button_label,
+        .ui_text=ui_text_api,.ui_panel=ui_panel_api,.ui_button_cap=ui_button_cap_api};
     update_safe_area(&h);
     void *library=dlopen(module,RTLD_NOW);if(!library){fprintf(stderr,"%s\n",dlerror());return 1;}
     chirky_game_entry_fn entry=NULL;void *symbol=dlsym(library,"chirky_game_entry");memcpy(&entry,&symbol,sizeof(entry));assert(entry);
