@@ -321,14 +321,23 @@ The rules, which `include/chirky_gpu.h` states in full:
   lists; the browser host gives WebGL 2. Write to ES 2.0 and test for anything
   more.
 
-**Presentation on the Pi.** A game's own picture can take the GPU most of a
-refresh. For a `gpu=1` game the Pi host therefore presents one frame ahead: it
-starts the next `update` and `render` while the last frame waits for its
-refresh, instead of after it. Measured on a Pi 3 B+ with GPU Check's load,
-that holds 60 frames a second with about 15.6 ms of GPU work in a frame, where
-the ordinary loop shows 30, and degrades smoothly beyond that (47.8 against
-30 at about 21 ms). The cost is one more frame between a button and the
-picture. Games that draw through the host's calls keep the ordinary loop. The
+**Presentation on the Pi.** A game's own picture can take the GPU a whole
+refresh, and now and then longer. For a `gpu=1` game the Pi host therefore
+presents two frames ahead: it draws a frame, keeps it, and only then waits for
+the refresh that shows the frame from two draws before, so the GPU always has
+the next frame's work queued behind the one it is drawing. Measured on a
+Pi 3 B+:
+
+- GPU Check's steady load holds 60 frames a second with about 15.6 ms of GPU
+  work in a frame, where the ordinary loop shows 30, and degrades smoothly
+  beyond that (47.8 against 30 at about 21 ms). One frame ahead does as well
+  here.
+- Buttonbrook's load varies from frame to frame around a refresh. Its scripted
+  lap shows 58.2 frames a second two ahead and 54.9 one ahead, and its still
+  view a steady 60.0 against 58.1.
+
+The cost is two more refreshes between a button and the picture than the
+ordinary loop, which games that draw through the host's calls keep. The
 browser host has one loop for every game.
 
 Declare `gpu=1` in `game.conf`. The catalog carries it as `gpu: true`; the

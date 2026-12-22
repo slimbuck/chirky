@@ -288,10 +288,11 @@ struct host {
     struct chirky_host_api api;
     int control_fd;
     bool flip_pending;
-    /* A game drawing with the GPU service is presented one frame ahead: its
-       next frame is drawn while the last one waits for its refresh. ahead_bo
-       is that waiting frame's buffer. */
-    struct gbm_bo *ahead_bo;
+    /* A game drawing with the GPU service is presented two frames ahead: a
+       frame is drawn while the frame before it is kept and the one before
+       that waits for its refresh. ahead_bo is the waiting frame's buffer
+       and kept_bo the kept one's. */
+    struct gbm_bo *ahead_bo,*kept_bo;
     /* Refreshes shown since the last update: one update is one refresh, so a
        missed refresh is made up instead of slowing the game down. */
     unsigned owed_updates;
@@ -1991,10 +1992,15 @@ static void wait_for_events(struct host *host)
    made up in one frame (the browser host's limit, 100 ms). */
 enum { MAX_UPDATES_PER_FRAME=6 };
 
-/* A game that draws with the GPU service can take most of a refresh to draw.
-   Its frames are presented one ahead so that drawing the next one overlaps
-   the wait for the last one; the cost is one frame between a button and the
-   picture. Every other game keeps the shorter path. */
+/* A game that draws with the GPU service can take a whole refresh to draw,
+   and now and then longer. Its frames are presented two ahead: the host
+   draws a frame, keeps it, and only then waits for the refresh that shows
+   the frame from two draws ago. The GPU then always has the next frame's
+   work queued behind the one it is drawing, and a frame that takes longer
+   than a refresh uses the slack instead of missing one. The cost is two
+   refreshes more between a button and the picture than the shorter path,
+   which every other game keeps. The surface's four buffers are exactly
+   enough: on screen, waiting, kept and being drawn. */
 static bool presents_ahead(const struct host *host)
 {
     return host->active_game != NULL && host->active_game->gpu;
@@ -2048,11 +2054,19 @@ static bool next_frame(struct host *host)
     while(updates--)update_host(host);
     chirky_scope(&host->api,"update",false);
     bool ahead=presents_ahead(host);
-    /* A frame the last game left waiting is shown before anything else flips.
-       settle_flip is false only when the host is stopping. */
+    /* A frame the last game left waiting is shown before anything else flips,
+       and one it left kept is not shown at all. settle_flip is false only
+       when the host is stopping. */
     if(host->flip_pending && !ahead && !settle_flip(host))return true;
+    if(!ahead && host->kept_bo != NULL) {
+        gbm_surface_release_buffer(host->gbm_surface, host->kept_bo);
+        host->kept_bo=NULL;
+    }
     /* NULL after a direct flip: the EGL surface was not touched this frame. */
     struct gbm_bo *next = NULL;
+    /* The buffer whose flip this frame asked for: next, or when presenting
+       ahead the frame kept before it; NULL when this frame was only kept. */
+    struct gbm_bo *flipped = NULL;
     if (!scanout_present(host)) {
         chirky_scope(&host->api,"render",true);
         draw_host(host);
@@ -2070,20 +2084,33 @@ static bool next_frame(struct host *host)
         uint32_t fb_id = framebuffer_for_bo(host, next);
         if (!fb_id) { gbm_surface_release_buffer(host->gbm_surface, next); return false; }
         host->timing.pending_work_us=(uint32_t)(monotonic_us()-began);
-        if(host->flip_pending) {
-            /* Presenting ahead: this frame was drawn while the last one waited
-               for its refresh. Only now wait for that refresh. */
-            chirky_scope(&host->api,"present.wait",true);
-            bool shown=settle_flip(host);
-            chirky_scope(&host->api,"present.wait",false);
-            if(!shown) { gbm_surface_release_buffer(host->gbm_surface, next); return true; }
-        }
-        host->flip_pending = true;
-        if (drmModePageFlip(host->drm_fd, host->crtc_id, fb_id,
-                            DRM_MODE_PAGE_FLIP_EVENT, host) != 0) {
-            host->flip_pending = false;
-            gbm_surface_release_buffer(host->gbm_surface, next);
-            return false;
+        if(ahead && host->flip_pending && host->kept_bo == NULL) {
+            /* Presenting ahead, with nothing kept yet: keep this frame and
+               draw the next before waiting for any refresh. */
+            host->kept_bo=next;
+            flipped=NULL;
+        } else {
+            if(host->flip_pending) {
+                /* Presenting ahead: this frame was drawn while an earlier one
+                   waited for its refresh. Only now wait for that refresh. */
+                chirky_scope(&host->api,"present.wait",true);
+                bool shown=settle_flip(host);
+                chirky_scope(&host->api,"present.wait",false);
+                if(!shown) { gbm_surface_release_buffer(host->gbm_surface, next); return true; }
+            }
+            flipped=next;
+            if(host->kept_bo != NULL) {
+                /* Frames reach the screen in the order they were drawn. */
+                flipped=host->kept_bo;host->kept_bo=next;
+                fb_id=framebuffer_for_bo(host, flipped);
+            }
+            host->flip_pending = true;
+            if (!fb_id || drmModePageFlip(host->drm_fd, host->crtc_id, fb_id,
+                                DRM_MODE_PAGE_FLIP_EVENT, host) != 0) {
+                host->flip_pending = false;
+                gbm_surface_release_buffer(host->gbm_surface, flipped);
+                return false;
+            }
         }
     }
     host->frame_number++;
@@ -2091,7 +2118,7 @@ static bool next_frame(struct host *host)
     if (next != NULL) chirky_scope(&host->api,"submit",false);
     clock_gettime(CLOCK_THREAD_CPUTIME_ID,&cpu_end);
     uint64_t cpu_ns=(uint64_t)(cpu_end.tv_sec-cpu_start.tv_sec)*1000000000u+cpu_end.tv_nsec-cpu_start.tv_nsec;
-    if(ahead && next != NULL) host->ahead_bo=next;
+    if(ahead && next != NULL) { if(flipped != NULL)host->ahead_bo=flipped; }
     else {
         chirky_scope(&host->api,"present.wait",true);
         wait_for_events(host);
@@ -2109,8 +2136,9 @@ static bool next_frame(struct host *host)
     /* A direct frame leaves the last composed front buffer locked, so the
        surface is ready the moment the host has to compose again. Once a
        composed frame is on screen, an unloaded module's buffers can go. */
-    if (host->ahead_bo != NULL) {
-        /* Still waiting for its refresh; settle_flip makes it the front buffer. */
+    if (host->ahead_bo != NULL || (ahead && next != NULL)) {
+        /* Still waiting for its refresh, or kept; settle_flip makes the
+           waiting frame the front buffer. */
     } else if (next != NULL && !host->flip_pending) {
         gbm_surface_release_buffer(host->gbm_surface, host->front_bo);
         host->front_bo = next;
@@ -2157,6 +2185,8 @@ static void cleanup(struct host *host)
             &host->connector_id, 1,
             host->saved_crtc->mode_valid ? &host->saved_crtc->mode : NULL);
     scanout_destroy(host);
+    if (host->kept_bo != NULL && host->gbm_surface != NULL)
+        gbm_surface_release_buffer(host->gbm_surface, host->kept_bo);
     if (host->ahead_bo != NULL && host->gbm_surface != NULL)
         gbm_surface_release_buffer(host->gbm_surface, host->ahead_bo);
     if (host->front_bo != NULL && host->gbm_surface != NULL)
