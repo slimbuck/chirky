@@ -4,6 +4,7 @@
 
 struct fixture {
     unsigned requests,releases,draws;
+    int x,y,w,h,sx,sy;
     enum chirky_asset_state state;
     bool reject;
     char path[1024];
@@ -24,8 +25,12 @@ static void draw(void *ctx,chirky_asset h,int x,int y,int w,int height,int sx,in
                  unsigned char r,unsigned char g,unsigned char b,unsigned char a,bool flip)
 {
     struct fixture *f=ctx;assert(h==f->requests && f->state==CHIRKY_ASSET_READY);
-    assert(!x && !y && w==256 && height==192 && !sx && !sy && sw==2 && sh==1);
+    /* One texel a pixel, inside both the picture area and the image. */
+    assert(w==sw && height==sh && w>0 && height>0);
+    assert(x>=0 && y>=0 && x+w<=256 && y+height<=192);
+    assert(sx>=0 && sy>=0 && (unsigned)(sx+sw)<=f->view.width && (unsigned)(sy+sh)<=f->view.height);
     assert(r==255 && g==255 && b==255 && a==255 && !flip);f->draws++;
+    f->x=x;f->y=y;f->w=w;f->h=height;f->sx=sx;f->sy=sy;
 }
 static void no_rect(void *ctx,int x,int y,int w,int h,unsigned char r,unsigned char g,unsigned char b)
 { (void)ctx;(void)x;(void)y;(void)w;(void)h;(void)r;(void)g;(void)b;assert(0); }
@@ -45,7 +50,16 @@ int main(void)
     assert(!f.draws && !f.releases);
     f.state=CHIRKY_ASSET_FAILED;assert(!splash_draw(&art,&api) && !art.pixels);
     f.state=CHIRKY_ASSET_READY;assert(splash_draw(&art,&api) && f.draws==1 && !f.releases);
+    /* Smaller than the 256x192 picture area: centred, not stretched. */
+    assert(f.x==127 && f.y==95 && f.w==2 && f.h==1 && !f.sx && !f.sy);
     assert(splash_draw(&art,&api) && f.draws==2 && art.image==1);
+    /* The area's own size, then the whole frame, of which the middle shows. */
+    static const unsigned char frame[320*240*4];
+    f.view=(struct chirky_asset_view){.data=frame,.size=sizeof(frame),.width=256,.height=192};
+    assert(splash_draw(&art,&api) && f.draws==3 && !f.x && !f.y && f.w==256 && f.h==192 && !f.sx && !f.sy);
+    f.view.width=320;f.view.height=240;
+    assert(splash_draw(&art,&api) && f.draws==4 && !f.x && !f.y && f.w==256 && f.h==192 && f.sx==32 && f.sy==24);
+    f.view=(struct chirky_asset_view){.data=pixels,.size=sizeof(pixels),.width=2,.height=1};
     f.view.size=1;assert(!splash_draw(&art,&api));f.view.size=sizeof(pixels);
     f.view.width=UINT_MAX;assert(!splash_draw(&art,&api));f.view.width=2;
     struct chirky_host_api other=api;other.context=NULL;assert(!splash_draw(&art,&other));
@@ -70,6 +84,6 @@ int main(void)
     assert(splash_load_api(&art,NULL,config) && art.pixels);splash_free(&art);
     assert(splash_load_file_api(&art,&api,"last.png"));
     assert(!splash_load_api(&art,&api,NULL) && f.releases==3 && !art.image);
-    puts("Texture splash: async status, single sprite, retained/replaced/released handles and legacy fallback passed.");
+    puts("Texture splash: async status, single unscaled centred sprite, retained/replaced/released handles and legacy fallback passed.");
     return 0;
 }

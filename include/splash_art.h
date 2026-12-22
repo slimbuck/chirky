@@ -72,6 +72,29 @@ static inline bool splash_load(struct splash_art *art, const char *config)
 {
     return splash_load_api(art,NULL,config);
 }
+/* A title picture is drawn one texel to a pixel and never scaled. It is
+   centred on the picture the host gives: a picture area smaller than the art
+   shows the art's middle, a larger one leaves whatever is already there (the
+   console's border colour, unless the game painted first) around it. Art made
+   for the whole 320x240 frame therefore fills a browser and every calibrated
+   Pi. */
+struct splash_placement { int x,y,width,height,source_x,source_y; };
+/* x,y is the bottom-left corner on the screen; source_x,source_y the top-left
+   corner in the art; both rectangles are width by height. */
+static inline struct splash_placement splash_place(int art_width,int art_height,
+                                                   int screen_width,int screen_height)
+{
+    struct splash_placement place;
+    place.width=art_width<screen_width?art_width:screen_width;
+    place.height=art_height<screen_height?art_height:screen_height;
+    place.x=(screen_width-place.width)/2;
+    place.source_x=(art_width-place.width)/2;
+    /* Rows are counted from the top in the art and from the bottom on screen:
+       an odd spare row goes to the same side, the top, in both. */
+    place.y=(screen_height-place.height)/2;
+    place.source_y=(art_height-place.height+1)/2;
+    return place;
+}
 static inline bool splash_draw(const struct splash_art *art, const struct chirky_host_api *api)
 {
     if (!api || api->screen_width<=0 || api->screen_height<=0) return false;
@@ -83,21 +106,20 @@ static inline bool splash_draw(const struct splash_art *art, const struct chirky
         if (!view.data || !view.width || !view.height || view.width>INT_MAX || view.height>INT_MAX ||
             (size_t)view.width>(size_t)-1/4/(size_t)view.height ||
             view.size<(size_t)view.width*(size_t)view.height*4) return false;
-        api->draw_sprite(api->context,art->image,0,0,api->screen_width,api->screen_height,
-                         0,0,view.width,view.height,255,255,255,255,false);
+        struct splash_placement place=splash_place((int)view.width,(int)view.height,api->screen_width,api->screen_height);
+        api->draw_sprite(api->context,art->image,place.x,place.y,place.width,place.height,
+                         place.source_x,place.source_y,place.width,place.height,255,255,255,255,false);
         return true;
     }
     if (!art->pixels) return false;
-    for (int row=0;row<art->height;row++) {
-        int top=row*api->screen_height/art->height;
-        int bottom=(row+1)*api->screen_height/art->height;
-        if (top==bottom) continue;
-        for (int col=0;col<art->width;) {
-            const unsigned char *pixel=art->pixels+((size_t)row*art->width+col)*3;
+    struct splash_placement place=splash_place(art->width,art->height,api->screen_width,api->screen_height);
+    for (int row=0;row<place.height;row++) {
+        const unsigned char *line=art->pixels+((size_t)(place.source_y+row)*art->width+place.source_x)*3;
+        for (int col=0;col<place.width;) {
+            const unsigned char *pixel=line+(size_t)col*3;
             int end=col+1;
-            while (end<art->width && !memcmp(pixel,art->pixels+((size_t)row*art->width+end)*3,3)) end++;
-            int x=col*api->screen_width/art->width, right=end*api->screen_width/art->width;
-            if (right>x) api->fill_rect(api->context,x,api->screen_height-bottom,right-x,bottom-top,pixel[0],pixel[1],pixel[2]);
+            while (end<place.width && !memcmp(pixel,line+(size_t)end*3,3)) end++;
+            api->fill_rect(api->context,place.x+col,place.y+place.height-1-row,end-col,1,pixel[0],pixel[1],pixel[2]);
             col=end;
         }
     }
