@@ -7,9 +7,11 @@ entry point into a WASM side module loaded by the persistent Emscripten host.
 `src/runtime.c` owns the same lifecycle on both platforms; `src/console.c` owns
 menus, pause and input setup outside the game ABI.
 
-One optional browser-only extension sits outside that header and outside the
-ABI version: [browser programs](#browser-programs-browser-host-extension), for
-games that make complete frames themselves.
+Two optional extensions sit outside that header and outside the ABI version,
+both for games that make complete frames themselves:
+[direct frame presentation](#direct-frame-presentation-linux-host-extension)
+on the Linux host, for native modules, and
+[browser programs](#browser-programs-browser-host-extension) in the browser.
 
 ## Game callbacks
 
@@ -458,3 +460,126 @@ Circuit Clash claims devices only after a neutral observation followed by a
 Primary or Secondary press. A device cannot own both slots. Disconnect freezes the local
 match; an unassigned device can claim the missing slot, followed by release and
 a countdown. This is the first consumer of the device snapshots.
+
+## Direct frame presentation (Linux host extension)
+
+A native module that already produces complete frames itself, typically from
+its own renderer in another process, can ask the Linux host to show a frame by
+page-flipping its buffer onto the display plane. That skips the module's
+`render()`, the host renderer, the EGL swap and the front-buffer lock for that
+refresh. Games that draw through `chirky_host_api` have no finished frame to
+hand over and gain nothing from it.
+
+The extension is not part of `include/chirky.h` and does not change
+`CHIRKY_ABI_VERSION`. Its header is `src/platform/linux/chirky_scanout.h`,
+which depends only on `<stdint.h>` and compiles as C or C++. Native module
+builds in this repository already have that directory on their include path;
+a module built elsewhere adds `-I<chirky>/src/platform/linux` or copies the
+file. Browser side modules compile with `-Iinclude` only, so the header is
+out of reach of portable game code by construction.
+
+### What the module exports
+
+```c
+#include "chirky_scanout.h"
+
+void chirky_scanout_v1(struct chirky_scanout *scanout);
+```
+
+The header declares the function with C linkage and default visibility; the
+module defines it. After loading the module and calling `chirky_game_entry()`,
+and before `init`, the Linux host looks the symbol up by name. If it exists the
+host calls it once with a `struct chirky_scanout` that stays valid until
+`shutdown` returns. There is nothing to return: a module that does not want the
+offer ignores it.
+
+No call means no direct presentation for this launch. That is the case on the
+browser host, on a Linux host built before the extension existed, and in the
+rare launch that is activated while a previous module's display buffers are
+still waiting to be retired. A module without the export is loaded, updated,
+rendered and presented exactly as before.
+
+| Field | Meaning |
+| --- | --- |
+| `context` | Opaque. Pass it back as the first argument of `export_fd`. |
+| `export_fd(context, slot, &pitch, &modifier)` | Creates display buffer `slot` on first use and returns a new DMA-BUF file descriptor for it, or -1. |
+| `width`, `height` | Size of the whole display buffer in pixels: the physical mode, 320x240 on the console, not the logical viewport. |
+| `left`, `top` | Top-left corner of the logical viewport inside the buffer, with rows counted down from the top scanline. |
+| `request` | The slot to present this frame, written by the module during `update`. |
+
+### Buffers
+
+The host owns `CHIRKY_SCANOUT_SLOTS` (4) display buffers, numbered from 0, and
+creates each one the first time it is exported. Every buffer is
+`width` x `height`, `DRM_FORMAT_XRGB8888`, one plane at offset 0. `export_fd`
+writes the row pitch in bytes and the DRM format modifier the driver chose; the
+module must import with exactly those values and fall back to `render()` if it
+cannot (the Pi 3 reports VC4 T-tiling and a pitch of 1280). The descriptor
+belongs to the caller, which closes it after importing. Exporting a slot again
+returns another descriptor for the same buffer. `export_fd` returns -1 for a
+slot outside the range, for a null output pointer, when the buffer cannot be
+created, and after the module has been unloaded. Call it on the host thread,
+from `chirky_scanout_v1` or any game callback.
+
+The buffers are not released when the module unloads, because one of them can
+still be the frame on screen. The host destroys them once a frame it composed
+itself has replaced them, and holds a pending game load on the loading screen
+for that one frame so the next launch can be offered the extension too.
+
+### What a frame must contain
+
+A presented buffer replaces the host's entire output for that refresh, CRT
+border included. Row 0 of the buffer is the top scanline. The logical viewport
+occupies columns `left` to `left + screen_width` and rows `top` to
+`top + screen_height`, using the `screen_width` and `screen_height` the module
+receives in `init`. Every pixel outside it must be
+`CHIRKY_SCANOUT_BORDER_XRGB`, the colour the host clears its own frames to.
+The viewport must show the same picture `render()` would draw, so that a
+switch between the two paths is not visible.
+
+### Requesting a frame
+
+The host sets `request` to `CHIRKY_SCANOUT_NONE` before every `update`. To
+present, `update` stores a slot number there. The request covers that one
+frame:
+
+- The buffer must already hold a complete frame whose GPU work has finished
+  (a signalled fence or `glFinish` in the process that drew it). The host does
+  not wait for rendering.
+- To keep a frame on screen for another refresh, request the same slot again.
+- If nothing is requested, the host calls `render()` and composes as usual.
+- The most recently requested buffer must not be written: it is on screen or
+  about to be, and `render()` may be asked to draw from it. A buffer that has
+  been replaced is free again from the start of the next `update` after the
+  one that requested its replacement, because the host waits for each page
+  flip to complete before the following update.
+
+A request for a slot that was never exported, or outside the range, is treated
+as no request.
+
+### When the host composes instead
+
+The host presents directly only when it has nothing of its own to draw or
+read. It composes the frame normally, calling `render()`, whenever any of
+these holds:
+
+- the console is not on the game screen: paused, loading, in a menu or in
+  input setup;
+- the timing overlay is on, or a frame capture is armed, recording or being
+  finalised;
+- a snapshot has been requested (the snapshot reads the composed frame);
+- display calibration has changed since the offer, so `left` and `top` no
+  longer describe the viewport;
+- the kernel rejected a direct page flip earlier in this launch. The host logs
+  `Chirky direct flip, switching to composition` and composes every remaining
+  frame until the module is launched again.
+
+The choice is made every frame, so a module must expect `render()` at any
+time and keep a way to draw its current frame through the host's GL context,
+for example a texture view of the same buffer. Pause, the pause menu, recovery
+gestures, snapshots, timing and captures behave exactly as they do for any
+other game.
+
+The first direct flip to each slot in a launch is logged on standard error as
+`Chirky direct flip <slot+1> slot=<slot> fb=<framebuffer id>`. A launch that
+never prints it ran composed throughout.
