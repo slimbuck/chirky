@@ -8,6 +8,10 @@ User=retro
 Group=retro
 SupplementaryGroups=video render input audio
 WorkingDirectory=/home/retro/chirky
+# The console's own Mesa (tools/pi-mesa) is optional. Its directory holds this
+# file; without the directory the line does nothing and the host loads the
+# system's Mesa.
+EnvironmentFile=-/home/retro/chirky/mesa/environment
 ExecStart=/home/retro/chirky/build/chirky-host
 Restart=on-failure
 RestartSec=1

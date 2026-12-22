@@ -148,6 +148,12 @@ installs these and the C build tools. Rebuild the host and games together when
 the game ABI changes. Once installed as a service, the Pi boots to the launcher
 by default and needs no development computer attached.
 
+The host draws with the system's Mesa. A Pi 3 can instead be given the
+console's own build of its GPU driver, which differs in one constant and is
+there for a game that draws with the GPU itself. It is optional, is installed
+separately into `mesa/` beside the host, and the service uses it only while
+that directory exists: see [`tools/pi-mesa/README.md`](tools/pi-mesa/README.md).
+
 ## Find your way around
 
 | Location | Responsibility |

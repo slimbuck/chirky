@@ -1,8 +1,12 @@
 # Games that draw with the GPU themselves (proposal)
 
-Status: proposal, 2026-12-22. Nothing here is implemented. It replaces two
-existing extensions, "Browser programs" and "Direct frame presentation"
-(`docs/platform-api.md`), which exist only for Buttonbrook.
+Status: proposal, 2026-12-22, being built in the order of section 12. Built
+so far: sections 1 to 3 (the GPU service, presentation on the Pi and the
+picture's size, except Buttonbrook's part of it), which `docs/platform-api.md`
+describes as they are, and section 4, which says here what was built. The rest
+is not implemented. The proposal replaces two existing extensions, "Browser
+programs" and "Direct frame presentation" (`docs/platform-api.md`), which
+exist only for Buttonbrook.
 
 ## The problem
 
@@ -153,12 +157,39 @@ games get through `screen_width` and `screen_height`.
 
 ## 4. The console's Mesa
 
-The one driver change that matters (the VC4 job queue, 5 to 16) now has to be
-in the driver the host's process loads. It becomes the console's:
-`tools/pi-mesa/` holds the patch and its build script, the Pi setup installs
-the result beside the host, and `chirky.service` starts the host with it. It
-stays optional: without it everything runs, and Buttonbrook is slower outdoors
-(about 50 frames a second where it is 58 with it).
+Implemented (2026-12-22); `tools/pi-mesa/README.md` is the reference.
+
+The one driver change that matters (the VC4 job queue, 5 to 16) has to be in
+the driver the host's process loads, so it is the console's:
+
+- `tools/pi-mesa/` holds the patch, the build script and the install script.
+  The build is Mesa 25.0.7 from Raspberry Pi OS's source package, VC4 only,
+  with Mesa's own libEGL, libGLESv2 and libgbm for a program on GBM and DRM.
+  It is a cross build on a Mac from a toolchain kept outside this repository;
+  the built libraries are not committed.
+- On a Pi it is one directory, `mesa/` beside the host, holding five
+  libraries and an `environment` file that names the directory in
+  `LD_LIBRARY_PATH` and `GBM_BACKENDS_PATH`.
+- `chirky.service` reads that file if it exists
+  (`EnvironmentFile=-.../mesa/environment`). Deleting the directory and
+  restarting the service returns the host to the system's Mesa.
+- It is optional. Provisioning and the dashboard's install neither install it
+  nor remove it; `tools/pi-mesa/install.sh <pi>` copies it to one Pi.
+
+Checked on a Pi 3 B+ against that Pi's system Mesa (26.2.8): the launcher and
+the four games' title screens are the same byte for byte, no refresh is missed
+with either, and the Buttonbrook installed there today, which the host starts
+as a separate process, still loads its own Mesa and shows 60 frames a second.
+
+Still to be shown, at step 4 of section 12: that Buttonbrook in the host's
+process gets from this driver what it gets from its own copy today (about 58
+frames a second outdoors where it is about 50 without the change).
+
+Differences from the proposal: the Pi setup does not install the driver, since
+the libraries are built on a development machine and are not in the
+repository; and the build's version is fixed at 25.0.7 while one console's
+system Mesa has since moved to 26.2.8, so a console with `mesa/` runs an older
+Mesa than its packages until the build is redone from newer source.
 
 ## 5. Sound
 
