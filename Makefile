@@ -14,7 +14,7 @@ SOURCES := src/platform/linux/host.c src/platform/linux/input_bindings.c src/rec
 GAME_SOURCES := $(wildcard games/*/game.c)
 GAME_TARGETS := $(patsubst games/%/game.c,build/games/%.so,$(GAME_SOURCES))
 
-.PHONY: all clean test benchmark performance-benchmark web
+.PHONY: all clean test benchmark performance-benchmark web play play-test play-test-web play-record
 
 EMSDK ?= $(HOME)/.cache/chirky/emsdk-$(shell cat .emscripten-version)
 EMCC ?= $(if $(wildcard $(EMSDK)/upstream/emscripten/emcc),$(EMSDK)/upstream/emscripten/emcc,emcc)
@@ -73,7 +73,56 @@ build/performance-benchmark: tools/performance_benchmark.c $(SOURCES) $(wildcard
 	mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -ffunction-sections -fdata-sections tools/performance_benchmark.c src/platform/linux/input_bindings.c $(CORE_SOURCES) $(PLATFORM_SOURCES) -Wl,--gc-sections -ldl $(LDLIBS) -o $@
 
-test: $(GAME_TARGETS)
+# Scripted play without a Pi or a display (docs/scripted-play.md). The player
+# is the shared console and runtime with a software renderer, loading every
+# game as a module through the same entry point the Pi uses.
+# References must be the same bytes on every machine, so this build pins what
+# compilers and C libraries are free to vary: no fused multiply-add, the Pi's
+# unsigned plain char, and correctly rounded float maths (portable_math.h).
+PLAY := build/chirky-play
+PLAY_CFLAGS := -D_GNU_SOURCE -Iinclude -Isrc $(CFLAGS) -ffp-contract=off -funsigned-char
+PLAY_SOURCES := src/platform/headless/host.c src/platform/headless/renderer.c src/platform/web/asset_platform.c $(CORE_SOURCES)
+PLAY_MODULES := $(patsubst games/%/game.c,build/play/games/%.so,$(GAME_SOURCES))
+$(PLAY): $(PLAY_SOURCES) $(wildcard include/*.h src/*.h src/platform/headless/*.h)
+	mkdir -p $(@D)
+	$(CC) $(PLAY_CFLAGS) $(PLAY_SOURCES) -ldl -lm -o $@
+build/play/games/%.so: games/%/game.c $$(wildcard games/$$*/*.c games/$$*/*.h) $(wildcard include/*.h) src/platform/headless/portable_math.h
+	mkdir -p $(@D)
+	$(CC) $(PLAY_CFLAGS) -include src/platform/headless/portable_math.h -fPIC -shared $(filter %.c,$^) -lm -o $@
+
+# make play GAME=phosphor-run INPUT=30:0,2:start,120:right CAPTURE=every:30
+OUT ?= build/play/run
+play: $(PLAY) $(PLAY_MODULES)
+	$(PLAY) $(if $(GAME),--game=$(GAME)) $(if $(INPUT),--input=$(INPUT)) $(if $(FRAMES),--frames=$(FRAMES)) $(if $(CAPTURE),--capture=$(CAPTURE)) --out=$(OUT)
+	$(NODE) tools/play.cjs png $(OUT)
+
+# Every scenario in tests/play against its approved reference.
+play-test: $(PLAY) $(PLAY_MODULES)
+	@for s in tests/play/*/*/scenario.conf; do d=$${s%/scenario.conf}; \
+		$(PLAY) --scenario=$$d --out=build/play/check/$${d#tests/play/} >/dev/null; [ $$? -le 1 ] || exit 2; done
+	$(NODE) tools/play.cjs check tests/play build/play/check
+	$(NODE) --test tests/play_harness.test.cjs
+
+# The same player and scenarios as WebAssembly under Node: the browser's
+# compiler, C library and 32-bit data model against the same references.
+PLAY_WEB_FLAGS = $(filter-out -Wpedantic,$(PLAY_CFLAGS))
+play-test-web: check-web-toolchain
+	mkdir -p build/play/web/games
+	@for g in $(patsubst games/%/game.c,%,$(GAME_SOURCES)); do \
+		$(EMCC) $(PLAY_WEB_FLAGS) -include src/platform/headless/portable_math.h -fvisibility=hidden -sSIDE_MODULE=2 \
+			-sEXPORTED_FUNCTIONS=_chirky_game_entry games/$$g/*.c -o build/play/web/games/$$g.so || exit 2; done
+	$(EMCC) $(PLAY_WEB_FLAGS) -sMAIN_MODULE=1 -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=node $(PLAY_SOURCES) -o build/play/web/chirky-play.js
+	@for s in tests/play/*/*/scenario.conf; do d=$${s%/scenario.conf}; \
+		$(NODE) build/play/web/chirky-play.js --scenario=$$d --modules=build/play/web/games --out=build/play/check-web/$${d#tests/play/} >/dev/null; [ $$? -le 1 ] || exit 2; done
+	$(NODE) tools/play.cjs check tests/play build/play/check-web
+
+# Deliberately approve what a scenario looks like now: make play-record SCENARIO=<group>/<name>
+play-record: $(PLAY) $(PLAY_MODULES)
+	@test -f tests/play/$(SCENARIO)/scenario.conf || { echo "usage: make play-record SCENARIO=<group>/<name>, with tests/play/<group>/<name>/scenario.conf"; exit 2; }
+	@for run in first second; do $(PLAY) --scenario=tests/play/$(SCENARIO) --out=build/play/record/$$run >/dev/null; [ $$? -le 1 ] || exit 2; done
+	$(NODE) tools/play.cjs record tests/play/$(SCENARIO) build/play/record/first build/play/record/second
+
+test: $(GAME_TARGETS) play-test
 	mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/circuit_clash.c -o /tmp/circuit-clash-test
 	/tmp/circuit-clash-test

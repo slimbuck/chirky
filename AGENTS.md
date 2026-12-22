@@ -116,6 +116,51 @@ command and one machine-readable manifest for atlas size, cell size, frame
 order, alignment, and important semantic details. Do not manually patch shipped
 runtime atlases or introduce a second undocumented generator.
 
+## Scripted Play
+
+`make play-test` (part of `make test`, and the one part that also runs natively
+on macOS) plays every scenario in `tests/play/<group>/<name>/` through
+`build/chirky-play`: the shared console and runtime, a software renderer, a
+button script and one fixed step per frame. Every frame's hash and every sound
+event must equal the approved reference. See `docs/scripted-play.md` for the
+script syntax, file formats and what is and is not reproducible.
+
+- Look at a game without a Pi or a controller:
+  `make play GAME=<id> INPUT=30:0,2:primary,120:right CAPTURE=every:30`, then
+  open `build/play/run/frame-*.png`. Each `/`-separated field in a step is
+  another controller. Omit `GAME=` to drive the launcher.
+- A failure names the first differing frame and writes a
+  reference | now | difference image. Open it before deciding anything. An
+  unexpected difference is a regression to fix, not a reference to refresh.
+- To change a reference deliberately:
+  1. Make the change and run `make play-test` to see which scenarios differ,
+     from which frame, and where.
+  2. For each one you intend, run `make play-record SCENARIO=<group>/<name>`.
+     It replays the scenario twice and refuses to record a run that is not
+     repeatable.
+  3. Review every image it lists under `review` at 1x (or
+     `node tools/play.cjs sheet tests/play/<group>/<name>`), against the
+     pixel-art and visual-verification rules above.
+  4. Commit `frames.txt`, `sounds.txt` and the images with the change that
+     caused them, and say in the commit message why the frames changed.
+- Never edit `frames.txt`, `sounds.txt` or a reference image by hand, record
+  all scenarios blindly, or delete a scenario to get a pass.
+- Add a scenario with a new game or a new mechanic: write `scenario.conf`
+  (`game=`, commented `input=` lines, `keys=`), preview it with `make play`,
+  then record and review it. Keep a run to a few seconds and a handful of key
+  frames that each show something different.
+- Keep games reproducible: seed generators with constants in `init`, never read
+  the clock or files outside the asset and save callbacks, and keep
+  transcendental float maths (`sinf`, `expf`, ...) to presentation rather than
+  game state, because the Pi's and the browser's C libraries round them
+  differently.
+- `src/platform/headless/renderer.c` mirrors the pixel rules of
+  `src/rect_renderer.c`. Change them together and expect the references to say
+  so.
+- A passing scripted run proves the game logic and the software frame. It is
+  not GPU, CRT or audio verification: the visual verification steps above still
+  apply to rendering and asset changes.
+
 ## Browser Game Registration
 
 - Native and WebAssembly modules are discovered from `games/*/game.c`.
@@ -145,7 +190,8 @@ runtime atlases or introduce a second undocumented generator.
   interfaces.
 - Linux-only implementation belongs in `src/platform/linux/`; the Emscripten C
   bridge belongs in `src/platform/web/`; browser JavaScript and presentation
-  belong in `web/`.
+  belong in `web/`. `src/platform/headless/` is the scripted-play host: no
+  display, input device, clock, network or saved state.
 - Both hosts use `src/console.c` for console state, navigation, pause, mapping
   workflow, recovery, loading transitions and capability-based settings. Keep
   platform adapters limited to raw input and service callbacks; do not add a

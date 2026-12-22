@@ -22,8 +22,8 @@ test("portable ABI and games do not depend on platform headers", () => {
     assert.doesNotMatch(source(file), forbidden, file);
 });
 
-test("both platform hosts use the shared lifecycle and viewport", () => {
-  for (const file of ["src/platform/linux/host.c", "src/platform/web/host.c"]) {
+test("every platform host uses the shared lifecycle and viewport", () => {
+  for (const file of ["src/platform/linux/host.c", "src/platform/web/host.c", "src/platform/headless/host.c"]) {
     const text = source(file);
     assert.match(text, /#include "runtime\.h"/, file);
     assert.match(text, /#include "viewport\.h"/, file);
