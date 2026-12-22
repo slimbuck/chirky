@@ -183,7 +183,8 @@ On Windows, use `wsl make test NODE=node.exe` and `wsl make web NODE=node.exe`.
 The regression suite covers games, the shared console, assets, input, dashboard
 and browser packaging without requiring a live Pi or access to DRM/input
 devices. It includes Linux-specific tests, so the full suite is not a native
-macOS test command.
+macOS test command. One step compiles a header as C++, so `make test` needs
+`g++` as well as the C compiler; `build-essential` provides both.
 
 For rendering or catalog changes, also select the affected games through the
 launcher and inspect them in the browser; a successful build alone does not

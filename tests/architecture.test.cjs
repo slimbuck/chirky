@@ -57,3 +57,31 @@ test("production browser plumbing contains no hand-maintained game ids", () => {
         `${file} hardcodes ${game.id}`);
   }
 });
+
+test("direct presentation stays a Linux-only host extension", () => {
+  const header = source("src/platform/linux/chirky_scanout.h");
+  const includes = [...header.matchAll(/^\s*#\s*include\s+(\S+)/gm)].map(match => match[1]);
+  assert.deepEqual(includes, ["<stdint.h>"], "modules built elsewhere include the header on its own");
+  assert.match(header, /extern "C"/);
+  assert.match(source("src/platform/linux/host.c"), /dlsym\(host->game_library, "chirky_scanout_v1"\)/);
+
+  const portable = ["web/player.js"];
+  for (const directory of ["include", "src", "src/platform/web"])
+    for (const name of fs.readdirSync(path.join(ROOT, directory)))
+      if (/\.[ch]$/.test(name)) portable.push(`${directory}/${name}`);
+  for (const entry of fs.readdirSync(path.join(ROOT, "games"), { withFileTypes:true })) {
+    if (!entry.isDirectory()) continue;
+    for (const name of fs.readdirSync(path.join(ROOT, "games", entry.name)))
+      if (/\.[ch]$/.test(name)) portable.push(`games/${entry.name}/${name}`);
+  }
+  for (const file of portable)
+    assert.doesNotMatch(source(file), /chirky_scanout/i, `${file} must not depend on the Linux extension`);
+  assert.doesNotMatch(source("include/chirky.h"), /scanout/i);
+
+  // The host decides from the module's exports and its own state, never from which game is loaded.
+  for (const name of fs.readdirSync(path.join(ROOT, "src/platform/linux"))) {
+    const text = source(`src/platform/linux/${name}`);
+    for (const game of gameCatalog().games)
+      assert(!text.includes(`"${game.id}"`), `src/platform/linux/${name} names ${game.id}`);
+  }
+});

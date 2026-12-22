@@ -21,6 +21,7 @@
 #include "launcher_config.h"
 #include "launcher_wordmark.h"
 #include "splash_art.h"
+#include "chirky_scanout.h"
 
 #include <dirent.h>
 #include <dlfcn.h>
@@ -132,6 +133,11 @@ extern struct gbm_surface *gbm_surface_create(struct gbm_device *gbm,
 extern void gbm_surface_destroy(struct gbm_surface *surface);
 extern struct gbm_bo *gbm_surface_lock_front_buffer(struct gbm_surface *surface);
 extern void gbm_surface_release_buffer(struct gbm_surface *surface, struct gbm_bo *bo);
+extern struct gbm_bo *gbm_bo_create(struct gbm_device *gbm, uint32_t width, uint32_t height,
+                                     uint32_t format, uint32_t flags);
+extern void gbm_bo_destroy(struct gbm_bo *bo);
+extern int gbm_bo_get_fd(struct gbm_bo *bo);
+extern uint64_t gbm_bo_get_modifier(struct gbm_bo *bo);
 extern uint32_t gbm_bo_get_width(struct gbm_bo *bo);
 extern uint32_t gbm_bo_get_height(struct gbm_bo *bo);
 extern uint32_t gbm_bo_get_stride(struct gbm_bo *bo);
@@ -309,7 +315,13 @@ struct host {
     bool last_keyboard;
     enum controller_profile controller_labels;
     int safe_x,safe_y,safe_offset_x,safe_offset_y;
-
+    /* Direct frame presentation (chirky_scanout.h). The buffers belong to the
+       host and outlive the module that asked for them: one may still be on
+       screen when the module unloads. */
+    struct chirky_scanout scanout;
+    struct gbm_bo *scanout_bo[CHIRKY_SCANOUT_SLOTS];
+    bool scanout_offered,scanout_retire,scanout_failed;
+    unsigned scanout_logged;
 };
 
 static struct input_device *controller_by_id(struct host *host,uint32_t id)
@@ -869,6 +881,112 @@ static void load_host_config(struct host *host)
     host->console.display=(struct console_display){host->safe_x,host->safe_y,host->safe_offset_x,host->safe_offset_y};
 }
 
+/* Direct frame presentation, the host side of chirky_scanout.h.
+
+   A module that exports chirky_scanout_v1 renders complete frames into
+   host-owned buffers and names one in update(). When the host has nothing of
+   its own to draw, next_frame() queues that buffer with a page flip instead of
+   composing: no game render(), no host renderer, no EGL swap. In every other
+   case scanout_present() returns false and the frame is composed as usual. */
+
+static uint32_t framebuffer_for_bo(struct host *host, struct gbm_bo *bo);
+
+static bool scanout_has_buffers(const struct host *host)
+{
+    for (unsigned slot = 0; slot < CHIRKY_SCANOUT_SLOTS; ++slot)
+        if (host->scanout_bo[slot] != NULL) return true;
+    return false;
+}
+
+static void scanout_destroy(struct host *host)
+{
+    for (unsigned slot = 0; slot < CHIRKY_SCANOUT_SLOTS; ++slot) {
+        if (host->scanout_bo[slot] != NULL) gbm_bo_destroy(host->scanout_bo[slot]);
+        host->scanout_bo[slot] = NULL;
+    }
+    host->scanout_retire = false;
+}
+
+static int scanout_export(void *context, unsigned slot, uint32_t *pitch, uint64_t *modifier)
+{
+    struct host *host = context;
+    if (!host->scanout_offered || slot >= CHIRKY_SCANOUT_SLOTS ||
+        pitch == NULL || modifier == NULL) return -1;
+    struct gbm_bo *bo = host->scanout_bo[slot];
+    if (bo == NULL) {
+        bo = gbm_bo_create(host->gbm, host->mode.hdisplay, host->mode.vdisplay,
+                           DRM_FORMAT_XRGB8888, GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING);
+        if (bo == NULL) return -1;
+        host->scanout_bo[slot] = bo;
+    }
+    if (!framebuffer_for_bo(host, bo)) return -1;
+    *pitch = gbm_bo_get_stride(bo);
+    *modifier = gbm_bo_get_modifier(bo);
+    return gbm_bo_get_fd(bo);
+}
+
+/* Offer the extension to the module just loaded, before its init(). A previous
+   module's buffers stay private until a composed frame has replaced them on
+   screen; if they are still waiting, this launch simply gets no offer. */
+static void scanout_connect(struct host *host)
+{
+    void *symbol = dlsym(host->game_library, "chirky_scanout_v1");
+    chirky_scanout_fn connect = NULL;
+    memcpy(&connect, &symbol, sizeof(connect));
+    host->scanout.request = CHIRKY_SCANOUT_NONE;
+    if (connect == NULL || scanout_has_buffers(host)) return;
+    host->scanout = (struct chirky_scanout){.context = host, .export_fd = scanout_export,
+        .width = host->mode.hdisplay, .height = host->mode.vdisplay,
+        .left = host->safe_x + host->safe_offset_x,
+        .top = host->safe_y - host->safe_offset_y, .request = CHIRKY_SCANOUT_NONE};
+    host->scanout_offered = true;
+    host->scanout_retire = host->scanout_failed = false;
+    host->scanout_logged = 0;
+    connect(&host->scanout);
+}
+
+/* The module is gone but one of its buffers may be the frame on screen, or
+   the target of a flip still in flight. next_frame() destroys them after the
+   next composed flip completes. */
+static void scanout_disconnect(struct host *host)
+{
+    host->scanout_offered = false;
+    host->scanout.request = CHIRKY_SCANOUT_NONE;
+    host->scanout_retire = scanout_has_buffers(host);
+}
+
+/* Queue the requested buffer for the next refresh. False means the caller must
+   compose this frame: the host is drawing or reading pixels of its own (pause
+   menu, loading screen, timing overlay, snapshot, profiling or capture), the
+   display calibration moved since the offer, or the module asked for nothing. */
+static bool scanout_present(struct host *host)
+{
+    int slot = host->scanout.request;
+    if (!host->scanout_offered || host->scanout_failed || slot < 0 ||
+        slot >= CHIRKY_SCANOUT_SLOTS || host->scanout_bo[slot] == NULL) return false;
+    if (host->active_game == NULL || host->pending_game != NULL || host->console.loading ||
+        current_screen(host) != SCREEN_GAME) return false;
+    if (snapshot_requested || host->frame_timing_enabled || host->profile.enabled ||
+        host->trace.spans != NULL) return false;
+    if (host->scanout.left != host->safe_x + host->safe_offset_x ||
+        host->scanout.top != host->safe_y - host->safe_offset_y) return false;
+    uint32_t fb_id = framebuffer_for_bo(host, host->scanout_bo[slot]);
+    if (!fb_id || drmModePageFlip(host->drm_fd, host->crtc_id, fb_id,
+                                  DRM_MODE_PAGE_FLIP_EVENT, host) != 0) {
+        perror("Chirky direct flip, switching to composition");
+        host->scanout_failed = true;
+        return false;
+    }
+    host->flip_pending = true;
+    host->renderer.rectangles = host->renderer.sprites = host->renderer.batches = 0;
+    host->submitted_rectangles = 0;
+    if (!(host->scanout_logged & (1u << slot))) {
+        host->scanout_logged |= 1u << slot;
+        fprintf(stderr, "Chirky direct flip %d slot=%d fb=%u\n", slot + 1, slot, fb_id);
+    }
+    return true;
+}
+
 static bool load_boot_game(struct host *host)
 {
     if (!host->boot_game_id[0] || strcmp(host->boot_game_id, "launcher") == 0)
@@ -894,6 +1012,7 @@ static void unload_game(struct host *host)
     host->active_game = NULL;
     if (host->game_library != NULL) dlclose(host->game_library);
     host->game_library = NULL;
+    scanout_disconnect(host);
     if(host->assets) {
         splash_free(&host->launcher_art);
         image_cache_clear(&host->images,&host->renderer);
@@ -923,6 +1042,7 @@ static bool activate_game(struct host *host,struct game_record *game)
         return false;
     }
     const struct chirky_game_api *game_api = entry();
+    scanout_connect(host);
     chirky_scope(&host->api,"assets.game_init",true);
     bool initialized=chirky_runtime_start(&host->runtime,game_api,&host->api,
                                           game->config_path);
@@ -976,6 +1096,10 @@ static bool load_game(struct host *host,int index)
 static void finish_loading(struct host *host)
 {
     if(!host->pending_game)return;
+    /* Keep the loading screen for one more composed frame while the previous
+       module's display buffers are retired, so this launch can be offered
+       direct presentation too. */
+    if(host->scanout_retire)return;
     enum chirky_asset_state state=asset_store_prefetch_state(host->assets);
     if(state==CHIRKY_ASSET_LOADING)return;
     struct game_record *game=(struct game_record *)host->pending_game;host->pending_game=NULL;
@@ -1820,33 +1944,38 @@ static bool next_frame(struct host *host)
     struct timespec cpu_start,cpu_end;
     clock_gettime(CLOCK_THREAD_CPUTIME_ID,&cpu_start);
     chirky_scope(&host->api,"update",true);
+    host->scanout.request = CHIRKY_SCANOUT_NONE;
     update_host(host);
     chirky_scope(&host->api,"update",false);
-    chirky_scope(&host->api,"render",true);
-    draw_host(host);
-    chirky_scope(&host->api,"render",false);
-    if(capture->recording && frame_span<capture->count)
-        capture->spans[frame_span].gpu_serial=host->gpu_timing.serial;
-    host->frame_number++;
-    chirky_scope(&host->api,"submit",true);
-    chirky_scope(&host->api,"egl.swap",true);
-    if (!eglSwapBuffers(host->egl_display, host->egl_surface)) return false;
-    chirky_scope(&host->api,"egl.swap",false);
-    chirky_scope(&host->api,"gbm.lock",true);
-    struct gbm_bo *next = gbm_surface_lock_front_buffer(host->gbm_surface);
-    chirky_scope(&host->api,"gbm.lock",false);
-    if (next == NULL) return false;
-    uint32_t fb_id = framebuffer_for_bo(host, next);
-    if (!fb_id) { gbm_surface_release_buffer(host->gbm_surface, next); return false; }
-    host->flip_pending = true;
-    if (drmModePageFlip(host->drm_fd, host->crtc_id, fb_id,
-                        DRM_MODE_PAGE_FLIP_EVENT, host) != 0) {
-        host->flip_pending = false;
-        gbm_surface_release_buffer(host->gbm_surface, next);
-        return false;
+    /* NULL after a direct flip: the EGL surface was not touched this frame. */
+    struct gbm_bo *next = NULL;
+    if (!scanout_present(host)) {
+        chirky_scope(&host->api,"render",true);
+        draw_host(host);
+        chirky_scope(&host->api,"render",false);
+        if(capture->recording && frame_span<capture->count)
+            capture->spans[frame_span].gpu_serial=host->gpu_timing.serial;
+        chirky_scope(&host->api,"submit",true);
+        chirky_scope(&host->api,"egl.swap",true);
+        if (!eglSwapBuffers(host->egl_display, host->egl_surface)) return false;
+        chirky_scope(&host->api,"egl.swap",false);
+        chirky_scope(&host->api,"gbm.lock",true);
+        next = gbm_surface_lock_front_buffer(host->gbm_surface);
+        chirky_scope(&host->api,"gbm.lock",false);
+        if (next == NULL) return false;
+        uint32_t fb_id = framebuffer_for_bo(host, next);
+        if (!fb_id) { gbm_surface_release_buffer(host->gbm_surface, next); return false; }
+        host->flip_pending = true;
+        if (drmModePageFlip(host->drm_fd, host->crtc_id, fb_id,
+                            DRM_MODE_PAGE_FLIP_EVENT, host) != 0) {
+            host->flip_pending = false;
+            gbm_surface_release_buffer(host->gbm_surface, next);
+            return false;
+        }
     }
+    host->frame_number++;
     host->timing.pending_work_us=(uint32_t)(monotonic_us()-began);
-    chirky_scope(&host->api,"submit",false);
+    if (next != NULL) chirky_scope(&host->api,"submit",false);
     clock_gettime(CLOCK_THREAD_CPUTIME_ID,&cpu_end);
     uint64_t cpu_ns=(uint64_t)(cpu_end.tv_sec-cpu_start.tv_sec)*1000000000u+cpu_end.tv_nsec-cpu_start.tv_nsec;
     chirky_scope(&host->api,"present.wait",true);
@@ -1861,10 +1990,14 @@ static bool next_frame(struct host *host)
             host->renderer.rectangles,host->renderer.batches);
         fflush(stdout);
     }
-    if (!host->flip_pending) {
+    /* A direct frame leaves the last composed front buffer locked, so the
+       surface is ready the moment the host has to compose again. Once a
+       composed frame is on screen, an unloaded module's buffers can go. */
+    if (next != NULL && !host->flip_pending) {
         gbm_surface_release_buffer(host->gbm_surface, host->front_bo);
         host->front_bo = next;
-    } else gbm_surface_release_buffer(host->gbm_surface, next);
+        if (host->scanout_retire) scanout_destroy(host);
+    } else if (next != NULL) gbm_surface_release_buffer(host->gbm_surface, next);
     chirky_scope(&host->api,"frame",false);
     if(capture->recording) {
         if(host->flip_pending)capture->invalid=true;
@@ -1905,6 +2038,7 @@ static void cleanup(struct host *host)
             host->saved_crtc->buffer_id, host->saved_crtc->x, host->saved_crtc->y,
             &host->connector_id, 1,
             host->saved_crtc->mode_valid ? &host->saved_crtc->mode : NULL);
+    scanout_destroy(host);
     if (host->front_bo != NULL && host->gbm_surface != NULL)
         gbm_surface_release_buffer(host->gbm_surface, host->front_bo);
     if (host->egl_display != EGL_NO_DISPLAY) {

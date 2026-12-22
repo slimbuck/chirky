@@ -91,6 +91,27 @@ touch or the active gamepad and its saved mapping. Games query labels during ren
 interpret raw device identities. `include/input_labels.h` provides portable prompt
 helpers without changing the input ABI or game update logic.
 
+The host also offers one optional presentation extension to native modules,
+[direct frame presentation](platform-api.md#direct-frame-presentation-linux-host-extension).
+A module that exports `chirky_scanout_v1` renders finished frames into
+host-owned DRM buffers and names one in `update`; when the host has nothing of
+its own to draw it page-flips that buffer instead of composing. Discovery is by
+symbol name, never by game id, and a module without the export follows the
+unchanged path. The host owns the buffers, their framebuffers and the decision,
+made every frame, to fall back to normal composition for pause, loading,
+overlays, snapshots, profiling and flip failures.
+
+The module-facing header is `src/platform/linux/chirky_scanout.h`, not a file
+in `include/`, for three reasons. Its contract is DMA-BUF descriptors, DRM
+format modifiers and page flips, which only this host can implement and which
+a module can only use with Linux-specific code of its own. `include/` is the
+set both hosts implement and web side modules compile against; keeping the
+header off that path means a portable game that reaches for it fails
+`make web` instead of quietly gaining a platform dependency. And it is
+discovered by `dlsym` rather than through `chirky_host_api`, so it adds no
+field to the shared structs and no ABI revision. The browser host has no
+equivalent and does not look for the export.
+
 ## Web platform
 
 `src/platform/web/host.c` owns the Emscripten/WebGL bridge.
@@ -164,6 +185,13 @@ catalog generation, dashboard serving, and package validation. `make web`
 builds one web host and a side module for each `games/*/game.c`, then generates the
 catalog and asset package. Browser checks and a real Pi deployment remain
 required for platform rendering, DRM, input-device, and audio behavior.
+
+Direct presentation is covered without a Pi by `tests/host_runtime.c`, which
+runs the host's real frame loop against a scripted GBM surface and DRM page
+flips with two builds of one fixture module (`tests/scanout_module.c`), with
+and without the export. `tests/scanout_header.c` compiles the extension header
+on its own as C and as C++ and pins the version 1 struct layout. Whether a
+real buffer reaches the CRT intact is still a Pi check.
 
 ABI 15 adds load-time RGBA image creation and camera-projected sprite drawing.
 The asset store owns immutable CPU images; the host image cache owns their GPU
