@@ -10,8 +10,9 @@
 
 /* Opaque RGB8. Pixel (x,y), bottom-left origin, is at rgb[(y*stride+x)*3].
    Drawing is clipped to width by height. blended is optional, one byte per
-   pixel in the same layout: nonzero where the last thing drawn was partly
-   transparent, which is where a GPU may round differently. */
+   pixel in the same layout: how many partly transparent layers were drawn
+   there since the last opaque one. Each such layer is one 8-bit blend on a
+   GPU, and each blend may round one step differently. */
 struct ui_canvas { unsigned char *rgb; int stride,width,height; unsigned char *blended; };
 
 static inline void ui_canvas_fill(struct ui_canvas *canvas,int x,int y,int w,int h,
@@ -38,7 +39,10 @@ static inline void ui_canvas_quad(void *context,const struct ui_quad *q)
             unsigned alpha=level*17u*q->colour.a;
             unsigned char *d=canvas->rgb+((size_t)yy*canvas->stride+xx)*3;
             for(int c=0;c<3;c++)d[c]=(unsigned char)((tint[c]*alpha+d[c]*(65025u-alpha)+32512u)/65025u);
-            if(canvas->blended && alpha)canvas->blended[(size_t)yy*canvas->stride+xx]=alpha!=65025u;
+            if(canvas->blended && alpha) {
+                unsigned char *layers=canvas->blended+(size_t)yy*canvas->stride+xx;
+                if(alpha==65025u)*layers=0;else if(*layers<255)++*layers;
+            }
         }
 }
 

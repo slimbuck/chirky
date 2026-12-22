@@ -1,7 +1,8 @@
 /* Interface service on the real renderer (docs/ui-service.md). Draws the
    sample sheet exactly as both hosts do, through ui_gpu.h and rect_renderer,
    and compares the framebuffer with the software compositor: exact where a
-   pixel is opaque or untouched, within one step where the GPU blended.
+   pixel is opaque or untouched, within one step for each layer the GPU
+   blended there (overlapping glyph edges blend twice).
    Runs on software EGL/GLES2 and in browser WebGL1. */
 #include "../src/ui_gpu.h"
 #include "../src/drawing.h"
@@ -92,13 +93,13 @@ static void tests(void)
             if(memcmp(a,clear,3)){fprintf(stderr,"pixel (%d,%d) outside the viewport was drawn\n",x,y);assert(0);}
             continue;
         }
-        const unsigned char *e=expected[y-OY][x-OX];bool mixed=blended[y-OY][x-OX];
-        soft+=mixed;
+        const unsigned char *e=expected[y-OY][x-OX];int layers=blended[y-OY][x-OX];
+        soft+=layers>0;
         for(int c=0;c<3;c++) {
             int delta=abs((int)a[c]-e[c]);
             hash=(hash^a[c])*16777619u;
-            if(delta>(mixed?1:0)) {
-                fprintf(stderr,"pixel (%d,%d) channel %d: GPU %u, software %u%s\n",x-OX,y-OY,c,a[c],e[c],mixed?" (blended)":"");
+            if(delta>layers) {
+                fprintf(stderr,"pixel (%d,%d) channel %d: GPU %u, software %u, %d blended layer(s)\n",x-OX,y-OY,c,a[c],e[c],layers);
                 assert(0);
             }
             if(delta>worst)worst=delta;
