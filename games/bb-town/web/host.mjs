@@ -2,7 +2,7 @@
 //
 // The game is the console's own program: the same game layer (play/) and the
 // same renderer (game/video.cpp), compiled together to WebAssembly and
-// drawing with WebGL 1 where the Pi uses GLES 2. This file is what the
+// drawing with WebGL 2 where the Pi uses GLES 2. This file is what the
 // console's adapter is there: it gives the game its files, the buttons, a
 // place for the progress record and the sound, and takes each finished frame.
 //
@@ -124,8 +124,8 @@ export async function play({ show, base = new URL('./', import.meta.url), save =
   )
   // The renderer's own surface is never looked at: every frame is read back.
   const surface = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H })
-  const gl = surface.getContext('webgl', { alpha: false, depth: false, stencil: false, antialias: false, powerPreference: 'high-performance' })
-  if (!gl) throw Error('This browser has no WebGL')
+  const gl = surface.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false, powerPreference: 'high-performance' })
+  if (!gl) throw Error('This browser has no WebGL 2')
 
   const sound = makeSound(base, audio)
   let stopped = false,
@@ -185,7 +185,7 @@ export async function play({ show, base = new URL('./', import.meta.url), save =
     console.debug(line)
   }
   const program = await createGame({ host: here, print: note, printErr: note })
-  program.GL.makeContextCurrent(program.GL.registerContext(gl, { majorVersion: 1, minorVersion: 0, enableExtensionsByDefault: true }))
+  program.GL.makeContextCurrent(program.GL.registerContext(gl, { majorVersion: 2, minorVersion: 0, enableExtensionsByDefault: true }))
   for (const name in files) program.FS.writeFile(name, files[name])
   // Where a scripted run leaves its pictures (play/frame.h).
   const kept = '/tmp/bb-fast'

@@ -5,7 +5,7 @@ repository's `Chirky-fast/build-web.sh <this checkout>`. Do not edit anything
 in it: change the game in that repository, run the script again, and commit
 what it leaves here.
 
-Built from Buttonbrook commit 6632420.
+Built from Buttonbrook commit 3b4e54a.
 
 - `game.conf` puts Buttonbrook in the launcher. In a browser it is the
   program in `web/` (see `docs/platform-api.md`, "Browser programs"): the
