@@ -128,6 +128,32 @@ function playAssetSound(handle,volume=100){
   source.buffer=buffer;gain.gain.value=Math.min(100,volume)/100;source.connect(gain);gain.connect(audio.destination);
   sources.add(source);source.onended=()=>{sources.delete(source);source.disconnect();gain.disconnect();};source.start();
 }
+// Samples a game made itself (sound_play_samples): copied out of the module's
+// memory here, every call a voice of its own that sound_stop can end.
+const voices=new Map();let lastVoice=0;
+function playSamples(pointer,frames,rate,volume){
+  if(!audio || muted || paused || leaving)return 0;
+  try {
+    const buffer=new AudioBuffer({length:frames,numberOfChannels:1,sampleRate:rate});
+    const pcm=runtime.HEAP16.subarray(pointer/2,pointer/2+frames),output=buffer.getChannelData(0);
+    for(let frame=0;frame<frames;frame++)output[frame]=pcm[frame]/32768;
+    if(sources.size>=8){const oldest=sources.values().next().value;oldest.stop();sources.delete(oldest);}
+    const source=audio.createBufferSource(),gain=audio.createGain(),voice=++lastVoice;
+    source.buffer=buffer;gain.gain.value=volume/100;source.connect(gain);gain.connect(audio.destination);
+    sources.add(source);voices.set(voice,{source,gain});
+    source.onended=()=>{sources.delete(source);voices.delete(voice);source.disconnect();gain.disconnect();};
+    source.start();
+    return voice;
+  }catch(error){console.warn("Sound unavailable",error);return 0;}
+}
+// Faded over 5 ms, so that a voice cut short does not click.
+function stopVoice(voice){
+  const playing=voices.get(voice);if(!playing || !audio)return;
+  voices.delete(voice);
+  playing.gain.gain.setValueAtTime(playing.gain.gain.value,audio.currentTime);
+  playing.gain.gain.linearRampToValueAtTime(0,audio.currentTime+.005);
+  playing.source.stop(audio.currentTime+.005);
+}
 const {inputNames,defaultKeys,settingsKey,validKeys,keyName,renderInputSettings,initialSettings,resizePlayer}=window.ChirkyShell;
 let inputSettings=initialSettings,bindings={};
 let playerKeys=[inputSettings.keys,inputSettings.p2Keys];
@@ -338,7 +364,7 @@ function onSaveKeyboard(values,profile=1){
 }
 
 refreshInputSettings();
-function stopSounds(){for(const source of sources)source.stop();sources.clear();}
+function stopSounds(){for(const source of sources)source.stop();sources.clear();voices.clear();}
 function unlock(){if(!audio)audio=new AudioContext();audio.resume().catch(()=>{});}
 async function playSound(path){
   if(!audio || muted || paused || leaving)return;
@@ -602,7 +628,7 @@ async function start(){
 async function createModule({default:create},wasmBinary){
   await startupPaint();
   return create({canvas,wasmBinary,preinitializedWebGLContext:displayContext,
-    onSound:playSound,onAssetReady:prepareAssetSound,onAssetSound:playAssetSound,
+    onSound:playSound,onAssetReady:prepareAssetSound,onAssetSound:playAssetSound,onSamples:playSamples,onVoiceStop:stopVoice,
     onDirectorConnect,onDirectorDisconnect,onDirectorEvent,onDirectorState,
     onLauncherCount:()=>ids.length,onLauncherName:index=>titles[ids[index]],onLauncherId:index=>ids[index],
     onDiagnostic:index=>catalog[index].role==="diagnostic",

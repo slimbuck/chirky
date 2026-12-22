@@ -116,6 +116,10 @@ struct Module {
   bool finished = false;
   // A scripted run reads back its pictures (see render).
   bool lab = false;
+  // The recorded voices, one file of mono 16-bit samples, and the console's
+  // voice that is speaking one of them now.
+  chirky_asset voices = 0;
+  unsigned speaking = 0;
 };
 Module module;
 
@@ -137,6 +141,93 @@ bool storeAsked = false;
 std::thread playing;
 #endif
 
+// ---- Sound ---------------------------------------------------------------
+// The game layer asks for tones (an oscillator: a frequency, a length, a
+// level, a delay) and for recorded voices, which are slices of voices.pak.
+// The console's mixer plays both. The tones asked for in one step are a
+// chord or a jingle: they are made into one run of samples, here, and that
+// is one of the mixer's voices.
+enum { SoundRate = 48000, ToneLimit = 64, ToneSeconds = 10 };
+struct Tone {
+  float freq, length, volume, delay;
+  int wave;  // 0 sine, 1 triangle
+};
+struct Heard {
+  enum { Samples, Clip, Stop } what;
+  std::vector<int16_t> samples;
+  unsigned first, frames, rate;
+  float gain;
+};
+// The step being made has asked for these: the game layer's thread only.
+std::vector<Tone> tones;
+// For the console's thread to play, at its next update: under `door`.
+std::vector<Heard> heard;
+
+// Each tone rises to its level in 14 ms, then dies away to nothing by the
+// end of its length, as the browser's oscillators were asked to.
+std::vector<int16_t> toneSamples(const std::vector<Tone> &asked) {
+  double end = 0;
+  for (const Tone &t : asked) end = std::max(end, (double)std::max(0.f, t.delay) + t.length);
+  const size_t count = (size_t)(std::min(end, (double)ToneSeconds) * SoundRate) + 1;
+  std::vector<float> sum(count, 0.f);
+  for (const Tone &t : asked) {
+    if (t.length <= .014f || t.volume <= 0 || t.freq <= 0 || t.freq >= SoundRate / 2) continue;
+    const long attack = lround(.014 * SoundRate), decay = lround((t.length - .014) * SoundRate);
+    const float rise = float(pow(t.volume / 1e-5, 1. / attack)), fall = float(pow(1e-5 / t.volume, 1. / decay));
+    float gain = 1e-5f;
+    // A sine by its recurrence, sin(a+w) = 2cos(w)sin(a) - sin(a-w): no
+    // call to sin for each sample.
+    const double w = 2 * M_PI * t.freq / SoundRate, twice = 2 * cos(w), step = (double)t.freq / SoundRate;
+    double now = 0, last = -sin(w), phase = 0;
+    size_t at = (size_t)lround(std::max(0.f, t.delay) * SoundRate);
+    for (long i = 0; i < attack + decay && at < count; i++, at++) {
+      float wave;
+      if (t.wave) {
+        wave = float(phase < .25 ? 4 * phase : phase < .75 ? 2 - 4 * phase : 4 * phase - 4);
+        phase += step;
+        phase -= floor(phase);
+      } else {
+        wave = (float)now;
+        const double next = twice * now - last;
+        last = now;
+        now = next;
+      }
+      sum[at] += wave * gain;
+      gain *= i < attack ? rise : fall;
+    }
+  }
+  std::vector<int16_t> samples(count);
+  for (size_t i = 0; i < count; i++) samples[i] = (int16_t)lrintf(std::max(-1.f, std::min(1.f, sum[i])) * 32767);
+  return samples;
+}
+
+// After a step, on the thread that made it: its tones become samples.
+void tonesDone() {
+  if (tones.empty()) return;
+  Heard one = {Heard::Samples, toneSamples(tones), 0, 0, 0, 0};
+  tones.clear();
+  std::lock_guard<std::mutex> hold(door);
+  if (heard.size() < 64) heard.push_back(std::move(one));
+}
+
+// On the console's thread: play what the game layer asked for.
+void hear(const Heard &one) {
+  if (one.what == Heard::Samples) {
+    api->sound_play_samples(api->context, one.samples.data(), one.samples.size(), SoundRate, 100);
+    return;
+  }
+  // One recorded voice at a time: a new one replaces the one speaking.
+  if (module.speaking) api->sound_stop(api->context, module.speaking);
+  module.speaking = 0;
+  if (one.what != Heard::Clip || !module.voices || api->asset_status(api->context, module.voices) != CHIRKY_ASSET_READY) return;
+  const struct chirky_asset_view pak = api->asset_data(api->context, module.voices);
+  if ((size_t)one.first + one.frames > pak.size / 2 || !one.frames) return;
+  const long level = lround(one.gain * 100);
+  if (level < 1) return;
+  module.speaking =
+      api->sound_play_samples(api->context, (const int16_t *)pak.data + one.first, one.frames, one.rate, (unsigned)std::min(level, 100L));
+}
+
 // The game layer's thread: its whole life.
 void play() {
   bb::setup();
@@ -150,7 +241,9 @@ void play() {
       owed = 0;
     }
     bb::consoleClock += steps * (1000.0 / 60);
-    if (!bb::step()) break;
+    const bool more = bb::step();
+    tonesDone();
+    if (!more) break;
   }
   {
     std::lock_guard<std::mutex> hold(door);
@@ -205,6 +298,9 @@ bool init(const struct chirky_host_api *host, const char *config) {
     module.asked[i] = api->asset_request(api->context, (std::string("games/bb-town/assets/") + fileNames[i]).c_str(), CHIRKY_ASSET_BLOB);
     if (!module.asked[i]) return false;
   }
+  // The voices are not waited for: a line spoken before they arrive is silent.
+  if (api->sound_play_samples && api->sound_stop)
+    module.voices = api->asset_request(api->context, "games/bb-town/assets/voices.pak", CHIRKY_ASSET_BLOB);
   // Progress. Before this game had its own name on the console it was kept
   // under another: read that if there is nothing under this one.
   stored.clear();
@@ -273,14 +369,17 @@ void update(const struct chirky_input *input) {
   for (int bit = 0; bit < 7; bit++)
     if (input->buttons[order[bit]]) now |= 1u << bit;
   std::vector<unsigned char> record;
+  std::vector<Heard> sounds;
   {
     std::lock_guard<std::mutex> hold(door);
     if (buttons.size() < 255) buttons.push_back(now);
     owed++;
     since++;
     if (storeAsked) record.swap(storing), storeAsked = false;
+    sounds.swap(heard);
   }
   knock.notify_all();
+  for (const Heard &one : sounds) hear(one);
   // At most one record an update: the console syncs each to the card.
   if (!record.empty() && api->save_write) api->save_write(api->context, "bb-town", "progress", record.data(), record.size());
 }
@@ -328,7 +427,9 @@ void render() {
           owed = 0;
         }
         bb::consoleClock += steps * (1000.0 / 60);
-        if (bb::step()) drew = 1;
+        const bool more = bb::step();
+        tonesDone();
+        if (more) drew = 1;
         else if (bb::ending.over) drew = -1;
         else {
           // A scripted run has played its frames: its last picture stays.
@@ -365,6 +466,10 @@ void shutdown() {
     if (one) api->asset_release(api->context, one);
     one = 0;
   }
+  // The console ends this game's voices when it unloads it.
+  if (module.voices) api->asset_release(api->context, module.voices);
+  tones.clear();
+  heard.clear();
   module = Module();
   buttons.clear();
   owed = since = 0;
@@ -399,15 +504,25 @@ int bb_saveStore(const unsigned char *data, unsigned n) {
   storeAsked = true;
   return 1;
 }
-// Sound comes through the console (docs/gpu-games.md, section 5): not yet.
-int bb_soundStart(const char *, const char *) { return 0; }
-void bb_soundTone(float, float, float, float, int) {}
-void bb_soundClip(unsigned, unsigned, unsigned, float) {}
-void bb_soundStop(void) {}
+// Sound (see "Sound" above). The file's name and a scripted run's tape are
+// the old program's: the voices are the console's asset here, and a scripted
+// run that asks for sound (--sound=) is heard on the console like a play.
+int bb_soundStart(const char *, const char *) { return api->sound_play_samples && api->sound_stop; }
+void bb_soundTone(float freq, float length, float volume, float delay, int wave) {
+  if (tones.size() < ToneLimit) tones.push_back({freq, length, volume, delay, wave});
+}
+void bb_soundClip(unsigned first, unsigned frames, unsigned rate, float gain) {
+  std::lock_guard<std::mutex> hold(door);
+  if (heard.size() < 64) heard.push_back({Heard::Clip, {}, first, frames, rate, gain});
+}
+void bb_soundStop(void) {
+  std::lock_guard<std::mutex> hold(door);
+  if (heard.size() < 64) heard.push_back({Heard::Stop, {}, 0, 0, 0, 0});
+}
 void bb_soundAdvance(double) {}
 int bb_soundState(unsigned *gaps) {
   if (gaps) *gaps = 0;
-  return 0;
+  return api->sound_play_samples && api->sound_stop ? 2 : 0;
 }
 
 __attribute__((visibility("default"))) const struct chirky_game_api *chirky_game_entry(void) {

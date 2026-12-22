@@ -76,7 +76,7 @@ A scenario is a directory `tests/play/<group>/<name>/`:
 | --- | --- | --- |
 | `scenario.conf` | you | `game=<id>` (omit to start at the launcher), `input=` (repeat the line to continue the script, with `#` comments between), optional `frames=`, optional `safe=X,Y` (the picture's margins, as `SAFE=` above; default `16,12`), and `keys=` naming the frames kept as images: a list, `every:N`, `all` or `last` |
 | `frames.txt` | `make play-record` | one line per frame: number, FNV-1a 64 hash of the 320x240 RGB frame, console screen |
-| `sounds.txt` | `make play-record` | one line per sound a game played: frame, volume percent, path |
+| `sounds.txt` | `make play-record` | one line per sound a game played: frame, volume percent, path. Samples the game made are `samples:<voice>:<frames>@<rate>:<hash of the samples>`, and a stopped voice is `stop:<voice>` at volume 0 |
 | `frame-NNNNNN.png` | `make play-record` | the key frames, for people and agents to look at |
 
 Every frame is compared through its hash, so a difference anywhere in the run
@@ -111,7 +111,7 @@ runs disagree. An unchanged key image is not rewritten.
 | Input devices | Only the script. No keyboard, evdev, Gamepad API or hot-plug. |
 | GPU | `src/platform/headless/renderer.c` implements `src/rect_renderer.h` in software, in integers wherever the GLES result is defined by integers. |
 | Loading | Assets are read synchronously before the game starts, so a launch has no loading frames. |
-| Audio | Sounds are not mixed. Each `play_sound`, `sound_play` and `sound_play_volume` call becomes a line in `sounds.txt`. |
+| Audio | Sounds are not mixed. Each `play_sound`, `sound_play`, `sound_play_volume`, `sound_play_samples` and `sound_stop` call becomes a line in `sounds.txt`. |
 | Saved data | `save_read`/`save_write` use an empty in-memory store that lasts one run. |
 | World director | `director_connect` reports the service as unavailable. |
 | Console configuration | `config/host.conf`, `config/launcher.conf` and controller profiles are not read. The launcher is built from the manifests with the Pi's capabilities and zero offsets, on a 288x216 picture unless the run or the scenario names other margins. |

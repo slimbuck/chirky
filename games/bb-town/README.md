@@ -18,6 +18,7 @@ history: the experiments and older copies of the game stay there.
 | `play/` | The game layer: world, characters, story, menus, interface. It decides what is in each frame and hands the renderer a list of parts, a block of numbers for the camera and lights, and the interface's quads. `play/host.h` is everything it asks of what runs it. |
 | `engine/` | The renderer: sun shadows, bounced light, the camera pass, lighting, silver, the effects, the interface. It knows nothing of the story. `engine/video.cpp` is its one translation unit. |
 | `assets/` | The town as the game loads it: `town.json`, `town.poses`, `town.vox`. The game layer writes them itself and `tests/bb-town/check.sh` holds them to that. |
+| `assets/voices.pak` | Every recorded line, one after another: mono 16-bit samples. `play/data.h` has where each begins. |
 | `licenses/` | For the interface font, the pronunciation list and the matrix arithmetic the game layer carries. |
 | `web/` | The browser program published on chirky.org today, built from the old repository. It goes when the browser build is a side module like every other game's. |
 
@@ -41,6 +42,16 @@ The picture is 298 x 222 whatever the console's picture area is: centred in a
 larger one (a browser), its middle shown in a smaller one. Inside the renderer
 row zero of every image is the top of the picture; the last pass turns it
 over as it places it in the console's framebuffer (`finish`, `engine/frame.h`).
+
+## Sound
+
+The console's mixer plays everything (`sound_play_samples`, ABI 20); the game
+has no mixer, device or thread for sound. The tones the game layer asks for
+during one step, a blip or a whole jingle, are made into one run of samples
+at the end of that step (`toneSamples`, `game.cpp`) and played as one voice.
+A spoken line is a slice of `voices.pak`, one at a time: a new one, or a
+stop, ends the one speaking. The game layer's thread only queues what it
+wants heard; `update`, on the console's thread, makes the calls.
 
 ## Rules for changing it
 

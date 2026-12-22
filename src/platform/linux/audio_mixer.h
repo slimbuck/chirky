@@ -36,6 +36,21 @@ bool audio_mixer_play(struct audio_mixer *m, const void *data, size_t size,
 bool audio_mixer_play_volume(struct audio_mixer *m, const void *data, size_t size,
                       unsigned rate, unsigned channels, unsigned volume_percent);
 
+/* Mono native-endian PCM16 that the mixer owns: `samples` came from malloc and
+   the mixer frees it, when its voice ends, is cancelled or is stolen, at
+   reset/stop, or before returning false. id is nonzero and names the voice
+   for audio_mixer_cancel; a zero volume plays nothing and returns false.
+   Otherwise as audio_mixer_play_volume, except that every request is a voice
+   of its own. */
+bool audio_mixer_play_owned(struct audio_mixer *m, int16_t *samples, size_t frames,
+                      unsigned rate, unsigned volume_percent, unsigned id);
+
+/* Ends the voices with this id, fading each over 5 ms so that it does not
+   click. Queued behind earlier requests, so it also ends a voice that has not
+   started. No waiting: false means busy, full or unavailable, and nothing was
+   asked. An id that names nothing is harmless. */
+bool audio_mixer_cancel(struct audio_mixer *m, unsigned id);
+
 /* Synchronous unload barrier: discard queued/active/buffered audio and release
    every sample reference before returning. The worker remains reusable unless
    the device has failed. Call BEFORE clearing the asset store.

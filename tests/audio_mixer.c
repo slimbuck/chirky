@@ -8,14 +8,20 @@
 #include <dlfcn.h>
 #include <stdatomic.h>
 #include <stdio.h>
+#include <stdlib.h>
 
+/* Counts what the mixer frees: samples it owns must be freed exactly once. */
+static atomic_int frees;
+static void test_free(void *pointer) { if (pointer) atomic_fetch_add(&frees, 1); free(pointer); }
 static void *test_dlopen(const char *, int);
 static void *test_dlsym(void *, const char *);
 static int test_dlclose(void *);
 #define dlopen test_dlopen
 #define dlsym test_dlsym
 #define dlclose test_dlclose
+#define free test_free
 #include "../src/platform/linux/audio_mixer.c"
+#undef free
 #undef dlopen
 #undef dlsym
 #undef dlclose
@@ -183,14 +189,14 @@ static void test_mix(void)
     unsigned count = 0;
     const int samples[] = {-32768, 32767, 1200, -2400, 0, 0, -1, 1};
     for (unsigned i = 0; i < 8; ++i) put_sample(pcm, i, samples[i]);
-    audio_add_voice(voices, &count, (struct audio_command){pcm, 4, 48000, 2,100});
+    audio_add_voice(voices, &count, (struct audio_command){pcm, 4, 48000, 2,100,0,false,false});
     audio_mix(voices, &count, output, 5);
     for (unsigned i = 0; i < 8; ++i) assert(get_sample(output, i) == samples[i]);
     assert(get_sample(output, 8) == 0 && get_sample(output, 9) == 0 && count == 0);
 
     put_sample(pcm, 0, 0);
     put_sample(pcm, 1, 12000);
-    audio_add_voice(voices, &count, (struct audio_command){pcm, 2, 24000, 1,100});
+    audio_add_voice(voices, &count, (struct audio_command){pcm, 2, 24000, 1,100,0,false,false});
     audio_mix(voices, &count, output, 5);
     const int interpolated[] = {0, 6000, 12000, 12000, 0};
     for (unsigned i = 0; i < 5; ++i)
@@ -203,13 +209,13 @@ static void test_mix(void)
     unsigned char distinct[8][4];
     for (unsigned i = 0; i < 8; ++i) {
         memcpy(distinct[i],pcm,4);
-        audio_add_voice(voices, &count, (struct audio_command){distinct[i], 1, 48000, 2,100});
+        audio_add_voice(voices, &count, (struct audio_command){distinct[i], 1, 48000, 2,100,0,false,false});
     }
     audio_mix(voices, &count, output, 1);
     assert(get_sample(output, 0) == 32767 && get_sample(output, 1) == -32768);
 
     for (unsigned i = 0; i < 4; ++i) put_sample(pcm, i, (int)i * 1000);
-    audio_add_voice(voices, &count, (struct audio_command){pcm, 4, 96000, 1,100});
+    audio_add_voice(voices, &count, (struct audio_command){pcm, 4, 96000, 1,100,0,false,false});
     audio_mix(voices, &count, output, 3);
     assert(get_sample(output, 0) == 0 && get_sample(output, 2) == 2000);
     assert(get_sample(output, 4) == 0 && count == 0);
@@ -220,7 +226,7 @@ static void test_volume(void)
     unsigned char pcm[4],output[4];
     put_sample(pcm,0,20000);put_sample(pcm,1,-12000);
     struct audio_voice voices[AUDIO_VOICES]={0};unsigned count=0;
-    audio_add_voice(voices,&count,(struct audio_command){pcm,1,48000,2,35});
+    audio_add_voice(voices,&count,(struct audio_command){pcm,1,48000,2,35,0,false,false});
     audio_mix(voices,&count,output,1);
     assert(get_sample(output,0)==7000 && get_sample(output,1)==-4200 && !count);
     struct audio_mixer m={0};
@@ -237,7 +243,7 @@ static void test_repeated_sound(void)
     unsigned char pcm[16],other[4],output[16];
     for(unsigned i=0;i<8;i++)put_sample(pcm,i,1000+(int)i*100);
     put_sample(other,0,200);put_sample(other,1,-200);
-    struct audio_command sample={pcm,4,48000,2,100};
+    struct audio_command sample={pcm,4,48000,2,100,0,false,false};
     struct audio_voice voices[AUDIO_VOICES]={0};unsigned count=0;
     for(unsigned i=0;i<32;i++)audio_add_voice(voices,&count,sample);
     assert(count==1);
@@ -245,7 +251,7 @@ static void test_repeated_sound(void)
     assert(get_sample(output,0)==1000 && get_sample(output,1)==1100);
     for(unsigned i=0;i<32;i++)audio_add_voice(voices,&count,sample);
     assert(count==1 && voices[0].frame==1);
-    audio_add_voice(voices,&count,(struct audio_command){other,1,48000,2,100});
+    audio_add_voice(voices,&count,(struct audio_command){other,1,48000,2,100,0,false,false});
     assert(count==2);
     audio_mix(voices,&count,output,3);
     assert(get_sample(output,0)==1400 && get_sample(output,1)==1100);
@@ -264,7 +270,7 @@ static void test_rates(void)
     for (unsigned r = 0; r < sizeof(rates) / sizeof(rates[0]); ++r) {
         struct audio_voice voices[AUDIO_VOICES] = {0};
         unsigned count = 0, rendered = 0;
-        audio_add_voice(voices, &count, (struct audio_command){pcm, 1000, rates[r], 1,100});
+        audio_add_voice(voices, &count, (struct audio_command){pcm, 1000, rates[r], 1,100,0,false,false});
         for (unsigned block = 0; block < 16; ++block) {
             audio_mix(voices, &count, output, 137);
             for (unsigned f = 0; f < 137; ++f, ++rendered) {
@@ -290,13 +296,92 @@ static void test_voice_bounds(void)
     unsigned count = 0;
     for (unsigned i = 0; i < 10; ++i) {
         put_sample(pcm[i], 0, (int)i + 1);
-        audio_add_voice(voices, &count, (struct audio_command){pcm[i], 1, 48000, 1,100});
+        audio_add_voice(voices, &count, (struct audio_command){pcm[i], 1, 48000, 1,100,0,false,false});
         assert(count <= AUDIO_VOICES);
     }
     assert(count == 8 && voices[0].sample.data == pcm[2]);
     audio_mix(voices, &count, output, 1);
     assert(get_sample(output, 0) == 52 && get_sample(output, 1) == 52 && count == 0);
     for (unsigned i = 0; i < 8; ++i) assert(!voices[i].sample.data);
+}
+
+static int16_t *owned_samples(size_t frames, int value)
+{
+    int16_t *samples = malloc(frames * sizeof(*samples));
+    assert(samples);
+    for (size_t i = 0; i < frames; ++i) samples[i] = (int16_t)value;
+    return samples;
+}
+
+/* Samples the mixer owns are freed once, however their voice ends, and a
+   cancelled voice fades over 5 ms instead of stopping dead. */
+static void test_owned(void)
+{
+    unsigned char output[AUDIO_FADE * 4];
+    struct audio_voice voices[AUDIO_VOICES] = {0};
+    unsigned count = 0;
+    int before = atomic_load(&frees);
+
+    /* Played to its end. */
+    audio_add_voice(voices, &count, (struct audio_command){.data = (unsigned char *)owned_samples(4, 100),
+        .frames = 4, .rate = 48000, .channels = 1, .volume_percent = 100, .id = 1, .owned = true});
+    audio_mix(voices, &count, output, 8);
+    assert(get_sample(output, 0) == 100 && get_sample(output, 8) == 0 && !count);
+    assert(atomic_load(&frees) == before + 1);
+
+    /* Cancelled: full level, then a straight fade to nothing, then gone. A
+       cancel for another voice, or a second one for this, changes nothing. */
+    audio_add_voice(voices, &count, (struct audio_command){.data = (unsigned char *)owned_samples(2000, 24000),
+        .frames = 2000, .rate = 48000, .channels = 1, .volume_percent = 100, .id = 2, .owned = true});
+    audio_add_voice(voices, &count, (struct audio_command){.id = 9, .cancel = true});
+    audio_mix(voices, &count, output, 10);
+    assert(get_sample(output, 18) == 24000 && count == 1);
+    audio_add_voice(voices, &count, (struct audio_command){.id = 2, .cancel = true});
+    audio_mix(voices, &count, output, 100);
+    assert(get_sample(output, 0) == 24000 && get_sample(output, 2) == 23900 && get_sample(output, 198) == 14100);
+    audio_add_voice(voices, &count, (struct audio_command){.id = 2, .cancel = true});
+    audio_mix(voices, &count, output, 140);
+    assert(get_sample(output, 0) == 14000 && get_sample(output, 278) == 100 && count == 1);
+    audio_mix(voices, &count, output, 2);
+    assert(get_sample(output, 0) == 0 && get_sample(output, 2) == 0 && !count);
+    assert(atomic_load(&frees) == before + 2);
+
+    /* Two requests with equal contents are two voices; the ninth voice steals
+       the oldest, whose samples are freed then. */
+    for (unsigned i = 0; i < AUDIO_VOICES + 1; ++i)
+        audio_add_voice(voices, &count, (struct audio_command){.data = (unsigned char *)owned_samples(8, 10),
+            .frames = 8, .rate = 48000, .channels = 1, .volume_percent = 100, .id = 10 + i, .owned = true});
+    assert(count == AUDIO_VOICES && voices[0].sample.id == 11 && atomic_load(&frees) == before + 3);
+    audio_mix(voices, &count, output, 1);
+    assert(get_sample(output, 0) == 80);
+    audio_mix(voices, &count, output, 8);
+    assert(!count && atomic_load(&frees) == before + 3 + (int)AUDIO_VOICES);
+
+    /* Refused requests and discarded queues free too. */
+    before = atomic_load(&frees);
+    struct audio_mixer m = {.started = true, .alive = true};
+    assert(!pthread_mutex_init(&m.mutex, NULL));
+    assert(!pthread_cond_init(&m.wake, NULL));
+    assert(!audio_mixer_play_owned(NULL, owned_samples(4, 1), 4, 48000, 100, 1));
+    assert(!audio_mixer_play_owned(&m, owned_samples(4, 1), 0, 48000, 100, 1));
+    assert(!audio_mixer_play_owned(&m, owned_samples(4, 1), 4, 0, 100, 1));
+    assert(!audio_mixer_play_owned(&m, owned_samples(4, 1), 4, 48000, 0, 1));
+    assert(!audio_mixer_play_owned(&m, owned_samples(4, 1), 4, 48000, 100, 0));
+    assert(atomic_load(&frees) == before + 5 && !m.count);
+    assert(!audio_mixer_cancel(NULL, 1) && !audio_mixer_cancel(&m, 0));
+    assert(audio_mixer_play_owned(&m, owned_samples(4, 1), 4, 48000, 150, 5));
+    assert(m.commands[0].owned && m.commands[0].id == 5 && m.commands[0].volume_percent == 100 &&
+           m.commands[0].channels == 1 && m.commands[0].frames == 4);
+    assert(audio_mixer_cancel(&m, 5) && m.commands[1].cancel && m.commands[1].id == 5 && m.count == 2);
+    for (unsigned i = 2; i < AUDIO_COMMANDS; ++i)
+        assert(audio_mixer_play_owned(&m, owned_samples(4, 1), 4, 48000, 100, 6));
+    assert(!audio_mixer_play_owned(&m, owned_samples(4, 1), 4, 48000, 100, 6));
+    assert(!audio_mixer_cancel(&m, 5));
+    assert(atomic_load(&frees) == before + 6);
+    audio_clear_commands(&m);
+    assert(atomic_load(&frees) == before + 6 + (int)AUDIO_COMMANDS - 1 && !m.count);
+    pthread_cond_destroy(&m.wake);
+    pthread_mutex_destroy(&m.mutex);
 }
 
 static void test_queue(void)
@@ -533,6 +618,37 @@ static void test_reset_lifetime(void)
     assert(atomic_load(&closed) == 1);
 }
 
+/* The worker frees what it owns at a reset and when it stops, and a cancel
+   ends a playing voice. */
+static void test_owned_worker(void)
+{
+    clear_fake();
+    atomic_store(&mode, AGAIN);
+    struct audio_mixer *m = start_ready("fake");
+    assert(m);
+    int before = atomic_load(&frees), written = atomic_load(&writes);
+    while (!audio_mixer_play_owned(m, owned_samples(48000, 1000), 48000, 48000, 100, 1)) pause_test();
+    wait_for(&writes, written + 1);
+    for (unsigned i = 0; i < 4; ++i)
+        while (!audio_mixer_play_owned(m, owned_samples(48000, 1000), 48000, 48000, 100, 2 + i)) pause_test();
+    audio_mixer_reset(m);
+    assert(atomic_load(&frees) == before + 5);
+
+    atomic_store(&mode, NORMAL);
+    while (!audio_mixer_play_owned(m, owned_samples(480000, 1000), 480000, 48000, 100, 9)) pause_test();
+    written = atomic_load(&writes);
+    wait_for(&writes, written + 2);
+    while (!audio_mixer_cancel(m, 9)) pause_test();
+    uint64_t start = audio_milliseconds();
+    while (atomic_load(&frees) < before + 6) { assert(audio_milliseconds() - start < 3000); pause_test(); }
+
+    while (!audio_mixer_play_owned(m, owned_samples(480000, 1000), 480000, 48000, 100, 10)) pause_test();
+    before = atomic_load(&frees);
+    audio_mixer_stop(m);
+    /* The samples, the device name and the mixer. */
+    assert(atomic_load(&frees) == before + 3);
+}
+
 static void test_device_failure(void)
 {
     const int modes[] = {FATAL, AGAIN, ZERO, REPEATED_XRUN};
@@ -588,11 +704,13 @@ int main(int argc, char **argv)
     test_rates();
     test_voice_bounds();
     test_queue();
+    test_owned();
     test_async_start();
     test_start_failures();
     test_worker_output();
     test_reset_acknowledgement();
     test_reset_lifetime();
+    test_owned_worker();
     test_device_failure();
     if (argc == 2 && !strcmp(argv[1], "--null")) test_null_device();
     puts("audio_mixer: all tests passed");

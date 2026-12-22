@@ -243,6 +243,29 @@ static void sound_play_volume(void *unused,chirky_asset asset,unsigned volume)
     log_sound(path,volume>100?100:volume);
 }
 static void sound_play(void *unused,chirky_asset asset) { sound_play_volume(unused,asset,100); }
+/* Samples a game made are named by their length, rate and contents (FNV-1a),
+   so a changed sound changes the log; a voice is its number in the run. */
+static unsigned sample_voice;
+static unsigned sound_play_samples(void *unused,const int16_t *samples,size_t frames,unsigned rate,unsigned volume)
+{
+    (void)unused;
+    if(!samples || !frames || frames>CHIRKY_SOUND_SAMPLES_MAX || rate<8000 || rate>48000 || !volume)return 0;
+    uint32_t hash=2166136261u;
+    for(size_t i=0;i<frames;i++) {
+        hash=(hash^((uint16_t)samples[i]&255u))*16777619u;
+        hash=(hash^((uint16_t)samples[i]>>8))*16777619u;
+    }
+    char name[96];
+    snprintf(name,sizeof(name),"samples:%u:%zu@%u:%08x",++sample_voice,frames,rate,(unsigned)hash);
+    log_sound(name,volume>100?100:volume);
+    return sample_voice;
+}
+static void sound_stop(void *unused,unsigned voice)
+{
+    (void)unused;
+    if(!voice || voice>sample_voice)return;
+    char name[32];snprintf(name,sizeof(name),"stop:%u",voice);log_sound(name,0);
+}
 
 /* The world director is reported as unavailable: games must run standalone. */
 static bool director_connect(void *unused,const char *url,const char *game,const char *world)
@@ -292,7 +315,7 @@ static void unload_service(void *unused)
     chirky_runtime_stop(&runtime);
     if(game_library){dlclose(game_library);game_library=NULL;}
     splash_free(&art);image_cache_clear(&images,&renderer);
-    asset_store_clear(assets);memset(sound_paths,0,sizeof(sound_paths));
+    asset_store_clear(assets);memset(sound_paths,0,sizeof(sound_paths));sample_voice=0;
     load_mascot();
 }
 
@@ -629,7 +652,8 @@ int main(int argc,char **argv)
     api=(struct chirky_host_api){.abi_version=CHIRKY_ABI_VERSION,
         .fill_rect=fill,.play_sound=play_sound,.draw_text=text,.button_label=label,
         .asset_request=request_asset,.asset_status=status_asset,.asset_data=data_asset,.asset_release=release_asset,
-        .draw_sprite=sprite,.sound_play=sound_play,.sound_play_volume=sound_play_volume,.draw_mesh=mesh,
+        .draw_sprite=sprite,.sound_play=sound_play,.sound_play_volume=sound_play_volume,
+        .sound_play_samples=sound_play_samples,.sound_stop=sound_stop,.draw_mesh=mesh,
         .image_create=create_image,.draw_text_outlined=outlined,.draw_sprite_projected=projected_sprite,
         .director_connect=director_connect,.director_event=director_event,.director_state=director_state,
         .save_read=save_read,.save_write=save_write,

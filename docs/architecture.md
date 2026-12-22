@@ -241,6 +241,11 @@ at game init. Both hosts use the same renderer-owned glyph atlases for 5×7 text
 and one-pixel outlines. Font atlases survive game switches; game scenery atlases
 do not. The original rectangle paths remain pixel oracles and headless fallbacks.
 
+ABI 20 adds sound a game makes itself: `sound_play_samples` plays mono
+samples the host copies, as one of the mixer's voices, and `sound_stop` ends
+one (`docs/platform-api.md`, "Sound a game makes"). No game has a mixer,
+an output device or an audio context of its own.
+
 ABI 19 adds the GPU service: `gpu_begin` and `gpu_end` lend a game the host's
 own GL context inside `render()`, and `rect_renderer_reset` restores the
 renderer's state afterwards (`docs/platform-api.md`, "GPU service"). The

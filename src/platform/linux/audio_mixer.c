@@ -16,6 +16,8 @@
 #define AUDIO_VOICES 8u
 #define AUDIO_COMMANDS 32u
 #define AUDIO_BLOCK 240u
+/* A cancelled voice's fade, in output frames: 5 ms. */
+#define AUDIO_FADE 240
 #define AUDIO_STALL_MS 500u
 
 /* ALSA's stable runtime ABI; no development headers or link-time dependency.
@@ -34,17 +36,27 @@ struct audio_alsa {
     int (*drop)(snd_pcm_t *);
 };
 
+/* id names a voice for a later cancel (0: none). owned: data came from malloc
+   and is freed when the request or its voice is dropped. cancel: not a sound
+   but the request to end voice id. */
 struct audio_command {
     const unsigned char *data;
     size_t frames;
-    unsigned rate, channels, volume_percent;
+    unsigned rate, channels, volume_percent, id;
+    bool owned, cancel;
 };
 
 struct audio_voice {
     struct audio_command sample;
     size_t frame;
     unsigned fraction;
+    /* Output frames left of a cancelled voice's fade, while fading. */
+    unsigned fade;
+    bool fading;
 };
+
+static void audio_drop(const struct audio_command *sample)
+{ if (sample->owned) free((void *)sample->data); }
 
 struct audio_mixer {
     pthread_t thread;
@@ -89,13 +101,21 @@ static int audio_sample(const struct audio_command *s, size_t frame, unsigned ch
 static void audio_add_voice(struct audio_voice voices[AUDIO_VOICES], unsigned *count,
                             struct audio_command sample)
 {
+    if (sample.cancel) {
+        for(unsigned i=0;i<*count;i++)
+            if(voices[i].sample.id==sample.id && !voices[i].fading) {
+                voices[i].fading=true;voices[i].fade=AUDIO_FADE;
+            }
+        return;
+    }
     /* Rapid repeats must not stack gain or restart a sound's attack. */
     for(unsigned i=0;i<*count;i++) {
         const struct audio_command *active=&voices[i].sample;
         if(active->data==sample.data && active->frames==sample.frames &&
-            active->rate==sample.rate && active->channels==sample.channels)return;
+            active->rate==sample.rate && active->channels==sample.channels) { audio_drop(&sample);return; }
     }
     if (*count == AUDIO_VOICES) {
+        audio_drop(&voices[0].sample);
         memmove(voices, voices + 1, (AUDIO_VOICES - 1) * sizeof(*voices));
         --*count;
     }
@@ -111,6 +131,9 @@ static void audio_mix(struct audio_voice voices[AUDIO_VOICES], unsigned *count,
             struct audio_voice *voice = &voices[v];
             const struct audio_command *s = &voice->sample;
             if (voice->frame >= s->frames) continue;
+            /* A cancelled voice fades out instead of clicking. */
+            if (voice->fading && !voice->fade) { voice->frame = s->frames; continue; }
+            int level = voice->fading ? (int)voice->fade-- : AUDIO_FADE;
             size_t next = voice->frame + (voice->frame < s->frames - 1);
             for (unsigned ch = 0; ch < 2; ++ch) {
                 unsigned source = s->channels == 1 ? 0 : ch;
@@ -118,7 +141,7 @@ static void audio_mix(struct audio_voice voices[AUDIO_VOICES], unsigned *count,
                 int second = audio_sample(s, next, source);
                 int value = first + (int)((int64_t)(second - first) *
                                            voice->fraction / AUDIO_RATE);
-                mixed[ch] += value * (int)s->volume_percent / 100;
+                mixed[ch] += value * (int)s->volume_percent / 100 * level / AUDIO_FADE;
             }
             /* Rational phase keeps rates exact without float drift or a
                whole-clip phase accumulator that can overflow on long sounds. */
@@ -140,6 +163,7 @@ static void audio_mix(struct audio_voice voices[AUDIO_VOICES], unsigned *count,
     unsigned kept = 0;
     for (unsigned v = 0; v < *count; ++v)
         if (voices[v].frame < voices[v].sample.frames) voices[kept++] = voices[v];
+        else audio_drop(&voices[v].sample);
     memset(voices + kept, 0, (AUDIO_VOICES - kept) * sizeof(*voices));
     *count = kept;
 }
@@ -175,6 +199,8 @@ static void audio_retry_wait(struct audio_mixer *m)
 
 static void audio_clear_commands(struct audio_mixer *m)
 {
+    for (unsigned i = 0; i < m->count; ++i)
+        audio_drop(&m->commands[(m->head + i) % AUDIO_COMMANDS]);
     memset(m->commands, 0, sizeof(m->commands));
     m->head = m->count = 0;
 }
@@ -217,6 +243,7 @@ static void *audio_worker(void *context)
         }
         if (m->resetting) {
             audio_clear_commands(m);
+            for (unsigned v = 0; v < voice_count; ++v) audio_drop(&voices[v].sample);
             memset(voices, 0, sizeof(voices));
             voice_count = pending = offset = 0;
             tail = 0;
@@ -267,6 +294,7 @@ static void *audio_worker(void *context)
     }
 
 done:
+    for (unsigned v = 0; v < voice_count; ++v) audio_drop(&voices[v].sample);
     memset(voices, 0, sizeof(voices));
     if (pcm) {
         a.drop(pcm);
@@ -322,6 +350,19 @@ struct audio_mixer_info audio_mixer_get_info(struct audio_mixer *m)
     return info;
 }
 
+static bool audio_enqueue(struct audio_mixer *m, struct audio_command command)
+{
+    if (pthread_mutex_trylock(&m->mutex)) return false;
+    bool accepted = (!m->started || m->alive) && !m->stopping && !m->resetting && m->count < AUDIO_COMMANDS;
+    if (accepted) {
+        m->commands[(m->head + m->count) % AUDIO_COMMANDS] = command;
+        ++m->count;
+        pthread_cond_signal(&m->wake);
+    }
+    pthread_mutex_unlock(&m->mutex);
+    return accepted;
+}
+
 bool audio_mixer_play_volume(struct audio_mixer *m, const void *data, size_t size,
                       unsigned rate, unsigned channels, unsigned volume_percent)
 {
@@ -329,17 +370,23 @@ bool audio_mixer_play_volume(struct audio_mixer *m, const void *data, size_t siz
         size % (channels * 2)) return false;
     if (!volume_percent) return true;
     if (volume_percent>100) volume_percent=100;
-    if (pthread_mutex_trylock(&m->mutex)) return false;
-    bool accepted = (!m->started || m->alive) && !m->stopping && !m->resetting && m->count < AUDIO_COMMANDS;
-    if (accepted) {
-        unsigned slot = (m->head + m->count) % AUDIO_COMMANDS;
-        m->commands[slot] = (struct audio_command){data, size / (channels * 2), rate, channels, volume_percent};
-        ++m->count;
-        pthread_cond_signal(&m->wake);
-    }
-    pthread_mutex_unlock(&m->mutex);
+    return audio_enqueue(m, (struct audio_command){.data=data, .frames=size / (channels * 2),
+        .rate=rate, .channels=channels, .volume_percent=volume_percent});
+}
+
+bool audio_mixer_play_owned(struct audio_mixer *m, int16_t *samples, size_t frames,
+                      unsigned rate, unsigned volume_percent, unsigned id)
+{
+    if (volume_percent>100) volume_percent=100;
+    bool accepted = m && samples && frames && rate && volume_percent && id &&
+        audio_enqueue(m, (struct audio_command){.data=(const unsigned char *)samples, .frames=frames,
+            .rate=rate, .channels=1, .volume_percent=volume_percent, .id=id, .owned=true});
+    if (!accepted) free(samples);
     return accepted;
 }
+
+bool audio_mixer_cancel(struct audio_mixer *m, unsigned id)
+{ return m && id && audio_enqueue(m, (struct audio_command){.id=id, .cancel=true}); }
 
 bool audio_mixer_play(struct audio_mixer *m, const void *data, size_t size,
                       unsigned rate, unsigned channels)

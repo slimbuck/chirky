@@ -31,7 +31,7 @@ int main(void)
         size_t frames=pcm.size/4;
         unsigned char *output=calloc(frames+1,4);assert(output);
         struct audio_voice voices[AUDIO_VOICES]={0};unsigned count=0;
-        struct audio_command sample={pcm.data,frames,pcm.rate,pcm.channels,100};
+        struct audio_command sample={pcm.data,frames,pcm.rate,pcm.channels,100,0,false,false};
         for(size_t frame=0;frame<frames;frame++) {
             if(frame%240==0)for(unsigned repeat=0;repeat<8;repeat++)audio_add_voice(voices,&count,sample);
             assert(count==1);
@@ -51,7 +51,7 @@ int main(void)
         size_t frames=pcm.size/2;
         unsigned char *output=calloc(frames*2+1,4);assert(output);
         struct audio_voice voices[AUDIO_VOICES]={0};unsigned count=0;
-        struct audio_command sample={pcm.data,frames,pcm.rate,pcm.channels,70};
+        struct audio_command sample={pcm.data,frames,pcm.rate,pcm.channels,70,0,false,false};
         audio_add_voice(voices,&count,sample);audio_mix(voices,&count,output,(unsigned)(frames*2+1));
         assert(!count);
         for(size_t f=0;f<frames;f++) {

@@ -315,6 +315,8 @@ struct host {
     bool audio_reported;
     chirky_asset sound_pins[ASSET_STORE_SLOTS];
     size_t sound_pin_count;
+    /* The last voice sound_play_samples gave out. */
+    unsigned sound_voice;
     struct image_cache images;
     struct ui_gpu ui;
     const struct game_record *pending_game;
@@ -420,6 +422,33 @@ static void sound_play_volume(void *context,chirky_asset sound,unsigned volume_p
 
 static void sound_play(void *context,chirky_asset sound)
 { sound_play_volume(context,sound,100); }
+
+static unsigned sound_play_samples(void *context,const int16_t *samples,size_t frames,
+                                   unsigned rate,unsigned volume_percent)
+{
+    struct host *host=context;
+    if(!host->audio || !samples || !frames || frames>CHIRKY_SOUND_SAMPLES_MAX ||
+        rate<8000 || rate>48000 || !volume_percent)return 0;
+    chirky_scope(&host->api,"audio.enqueue",true);
+    /* The mixer's worker reads the samples long after this returns, so it
+       gets a copy of its own, which it frees. */
+    int16_t *copy=malloc(frames*sizeof(*copy));
+    unsigned voice=0;
+    if(copy) {
+        memcpy(copy,samples,frames*sizeof(*copy));
+        voice=++host->sound_voice;
+        if(!voice)voice=++host->sound_voice;
+        if(!audio_mixer_play_owned(host->audio,copy,frames,rate,volume_percent,voice))voice=0;
+    }
+    chirky_scope(&host->api,"audio.enqueue",false);
+    return voice;
+}
+
+static void sound_stop(void *context,unsigned voice)
+{
+    struct host *host=context;
+    if(voice)audio_mixer_cancel(host->audio,voice);
+}
 
 static bool director_connect_api(void *context, const char *url,
                                  const char *game, const char *world)
@@ -2242,7 +2271,8 @@ int main(void)
         .context=&host,.fill_rect=fill_rect,.play_sound=play_sound,
         .draw_text=draw_text,.button_label=button_label,.asset_request=request_asset,
         .asset_status=status_asset,.asset_data=data_asset,.asset_release=release_asset,
-        .draw_sprite=draw_sprite,.sound_play=sound_play,.sound_play_volume=sound_play_volume,.draw_mesh=draw_mesh,.image_create=create_image,.draw_text_outlined=draw_text_outlined,
+        .draw_sprite=draw_sprite,.sound_play=sound_play,.sound_play_volume=sound_play_volume,
+        .sound_play_samples=sound_play_samples,.sound_stop=sound_stop,.draw_mesh=draw_mesh,.image_create=create_image,.draw_text_outlined=draw_text_outlined,
         .draw_sprite_projected=projected_sprite,
         .ui_text=ui_text_api,.ui_panel=ui_panel_api,.ui_button_cap=ui_button_cap_api,
         .gpu_begin=gpu_begin_api,.gpu_end=gpu_end_api,

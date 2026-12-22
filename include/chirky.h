@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define CHIRKY_ABI_VERSION 19
+#define CHIRKY_ABI_VERSION 20
 
 /* Unindexed triangle list in logical pixels; z is [-1,1], larger is nearer.
    Normals are in screen axes (+x right, +y up, +z toward viewer).
@@ -45,6 +45,8 @@ struct chirky_gpu_frame {
 
 typedef uint32_t chirky_asset;
 enum chirky_asset_type { CHIRKY_ASSET_BLOB, CHIRKY_ASSET_IMAGE, CHIRKY_ASSET_SOUND };
+/* The longest sound_play_samples plays: 40 seconds at 48 kHz. */
+#define CHIRKY_SOUND_SAMPLES_MAX 1920000u
 enum chirky_asset_state { CHIRKY_ASSET_FAILED, CHIRKY_ASSET_LOADING, CHIRKY_ASSET_READY };
 /* Immutable until the owning handle is released. Images are top-down RGBA8;
    sounds are interleaved signed PCM16; blobs include an extra NUL terminator. */
@@ -204,6 +206,27 @@ struct chirky_host_api {
        picture. A render() that returns without it is ended by the host. */
     bool (*gpu_begin)(void *context,struct chirky_gpu_frame *frame);
     void (*gpu_end)(void *context);
+    /* Sound a game makes itself (ABI 20), for what is not a file: a tone it
+       synthesises, a slice of a larger recording. Optional as a pair; test
+       both for NULL.
+
+       sound_play_samples plays mono signed 16-bit samples at `rate` frames a
+       second (8000 to 48000), at sound_play_volume's gain, mixed with every
+       other sound. The host copies them before it returns: the memory is the
+       caller's again at once. At most CHIRKY_SOUND_SAMPLES_MAX frames. Every
+       call is a voice of its own, so two calls with the same samples sound
+       twice; the host's voice limit is shared with sound_play. Returns the
+       voice, for sound_stop, or 0 when nothing will sound (no output, muted,
+       an argument out of range, too many requests at once).
+
+       sound_stop ends that voice within a few milliseconds, faded so that it
+       does not click. A voice that has ended, an unknown one and 0 are
+       ignored. Voice numbers are not reused while a game is loaded, and
+       every voice ends when it is unloaded. Call both from update() or
+       render(). */
+    unsigned (*sound_play_samples)(void *context,const int16_t *samples,size_t frames,
+                                   unsigned rate,unsigned volume_percent);
+    void (*sound_stop)(void *context,unsigned voice);
 };
 
 static inline void chirky_scope(const struct chirky_host_api *api,const char *name,bool begin)

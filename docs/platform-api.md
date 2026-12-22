@@ -1,7 +1,7 @@
-# Platform API 19
+# Platform API 20
 
 `include/chirky.h` defines the shared native/browser contract. Both host and
-game report `CHIRKY_ABI_VERSION == 19`. Native games export
+game report `CHIRKY_ABI_VERSION == 20`. Native games export
 `chirky_game_entry()` from a shared library; browser builds link the same game
 entry point into a WASM side module loaded by the persistent Emscripten host.
 `src/runtime.c` owns the same lifecycle on both platforms; `src/console.c` owns
@@ -125,6 +125,8 @@ Relative paths resolve from the repository root in the normal host setup.
 | `draw_sprite_projected(context, image, x, y, scale, sx, sy, sw, sh, r, g, b, a, flip_x)` | Draws with rounded camera-projected texel edges; retains fractional camera coordinates until sampling. |
 | `sound_play(context, sound)` | Plays a preloaded SOUND handle. There is no device/path argument or playback-completion result. Unavailable sound may be skipped. |
 | `sound_play_volume(context, sound, volume_percent)` | Optional ABI 17 per-play linear gain: 0 skips playback, 100 is unity, values above 100 clamp. Same preload, lifetime, duplicate suppression and voice limits as `sound_play`. |
+| `sound_play_samples(context, samples, frames, rate, volume_percent)` | Optional ABI 20. Plays mono PCM16 the game made itself; the host copies it. Returns a voice, or 0. See [Sound a game makes](#sound-a-game-makes-abi-20). |
+| `sound_stop(context, voice)` | Optional ABI 20. Ends a voice from `sound_play_samples`, faded over 5 ms. |
 | `ui_text(context, font, x, baseline, text, colour)` | Optional ABI 18. Draws UTF-8 text in the proportional anti-aliased interface font and returns the pen's x after it. `colour.a == 0` only measures. |
 | `ui_panel(context, panel)` | Optional ABI 18. Draws a rounded panel with an optional ring and drop shadow. |
 | `ui_button_cap(context, action, x, y, colour)` | Optional ABI 18. Draws a round cap printed with the current label of a logical button and returns its width. `colour.a == 0` only measures. |
@@ -234,7 +236,7 @@ sample is not restarted or changed by another request, even at a different level
 The native mixer scales each interpolated voice before mixing; the browser uses
 a per-source GainNode. Neither path edits the cached sample. Hosts without the
 optional callback leave these cues silent. Audio may be unavailable without
-preventing gameplay. Rebuild the host and every game module together for ABI 19.
+preventing gameplay. Rebuild the host and every game module together for ABI 20.
 
 ## Interface service (ABI 18)
 
@@ -264,7 +266,7 @@ atlas (`src/ui_atlas.h`). The atlas persists across game switches. Rosey Chop's
 title and result screens are the first consumer. `draw_text` and its 5x7 font
 are unchanged. The full contract, the atlas build command and its manifest,
 and the tests are in [`ui-service.md`](ui-service.md). Rebuild the host and
-every game module together for ABI 19.
+every game module together for ABI 20.
 
 ## GPU service (ABI 19)
 
@@ -354,13 +356,53 @@ Down (or `load=` in its `game.conf`) add GPU work the frame has to wait for,
 which is how the presentation above is measured: the host's log reports
 frames, updates and missed refreshes every 300 frames.
 `tests/texture_renderer.c` asserts the same reset pixel for pixel on both
-hosts' GL. Rebuild the host and every game module together for ABI 19.
+hosts' GL. Rebuild the host and every game module together for ABI 20.
+
+## Sound a game makes (ABI 20)
+
+`sound_play` plays a file. A game whose sound is not a file, a tone it
+synthesises or one line out of a long recording, hands the host the samples:
+
+```c
+unsigned voice = api->sound_play_samples(api->context, samples, frames, 22050, 80);
+...
+api->sound_stop(api->context, voice);
+```
+
+- Mono signed 16-bit samples at 8000 to 48000 frames a second, at most
+  `CHIRKY_SOUND_SAMPLES_MAX` frames (40 seconds at 48 kHz), at
+  `sound_play_volume`'s gain.
+- The host copies the samples before it returns. The memory is the game's
+  again at once: a buffer on the stack, or one reused for the next sound, is
+  correct.
+- Every call is a voice of its own. Two calls with the same samples sound
+  twice, unlike `sound_play`, whose repeats of a playing file are ignored.
+  The voices are the host's eight, shared with `sound_play`; a ninth replaces
+  the oldest.
+- The result names the voice for `sound_stop`, and is 0 when nothing will
+  sound: no output, the player muted or paused in a browser, an argument out
+  of range, or the host's queue full. A game does not need to treat 0 as a
+  failure.
+- `sound_stop` ends the voice within a few milliseconds, faded so that it
+  does not click. An ended or unknown voice and 0 are ignored. Voice numbers
+  are not reused while the game is loaded; every voice ends when it is
+  unloaded.
+- Both calls are optional as a pair: test both for NULL. Call them from
+  `update()` or `render()`, not from a thread of the game's own.
+
+Buttonbrook is the consumer: the tones a step asks for are made into one run
+of samples and played as one voice, and a spoken line is a slice of its
+`voices.pak` asset. The scripted-play host writes each call to `sounds.txt`
+(`docs/scripted-play.md`).
 
 ## Native audio and unload
 
 The host resolves SOUND handles and pins each distinct sound used for playback.
 The mixer copies a PCM pointer and metadata into a bounded 32-command queue;
-it does not own or copy the sample allocation. `audio_mixer_play` uses try-lock
+it does not own or copy a file's sample allocation. Samples from
+`sound_play_samples` are the exception: the host copies them and the mixer
+owns the copy (`audio_mixer_play_owned`), freeing it when its voice ends, is
+cancelled or replaced, and at reset. `audio_mixer_play` uses try-lock
 enqueue without allocation, file reads, or process creation. Busy/full queues
 can drop requests. One persistent audio worker owns ALSA and up to eight voices,
 replacing the oldest voice on overload. Repeats of an active sample are ignored,
@@ -518,7 +560,7 @@ or invalid; hosts do not rasterize triangles in software.
 
 Phosphor Run evaluates its small rigid skeleton on the CPU and submits the actor
 once. Lighting, triangle coverage and depth resolution run on the GPU. All hosts
-and game modules must be rebuilt together for ABI 19.
+and game modules must be rebuilt together for ABI 20.
 
 ## Load-time images and atlas text (ABI 15)
 
@@ -571,7 +613,7 @@ games; P2 adds only its Start/Menu bindings to combined input. Start/Menu may sh
 No network service is introduced.
 
 Player assignment, joining and disconnect policy belong to the consuming game.
-Rebuild the host and all modules together for ABI 19.
+Rebuild the host and all modules together for ABI 20.
 
 Circuit Clash claims devices only after a neutral observation followed by a
 Primary or Secondary press. A device cannot own both slots. Disconnect freezes the local

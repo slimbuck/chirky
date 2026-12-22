@@ -193,21 +193,26 @@ Mesa than its packages until the build is redone from newer source.
 
 ## 5. Sound
 
-One new host call, for sound that is not a file:
+Done (ABI 20). One host call for sound that is not a file, and one to end it:
 
 ```c
-/* Plays mono signed 16-bit samples from memory at `rate`. The memory must
-   stay valid until the voice ends or is stopped. Returns a voice, 0 if none. */
+/* Plays mono signed 16-bit samples at `rate`. The host copies them.
+   Returns a voice, 0 if none. */
 unsigned (*sound_play_samples)(void *context, const int16_t *samples, size_t frames,
                                unsigned rate, unsigned volume_percent);
 void (*sound_stop)(void *context, unsigned voice);
 ```
 
-Buttonbrook's voices are slices of one loaded blob (`voices.pak`), and its
-tones and jingles are rendered into a buffer when asked for and played the
-same way. Its own mixer thread, its ALSA stream and the browser's oscillator
-code are deleted. The console's sound output setting then applies to it like
-to any game.
+The first draft of this section had the game keep the samples alive until
+the voice ended. The host copies them instead: a game then has no lifetime
+to get wrong, and the copy is small beside a frame (a spoken line is about
+100 KB).
+
+Buttonbrook's voices are slices of one loaded blob (`voices.pak`), and the
+tones a step asks for are rendered into one buffer and played the same way.
+Its own mixer thread and its ALSA stream are gone from the Pi build; the
+browser's oscillator code goes with the browser program (section 9). The
+console's sound output setting applies to it like to any game.
 
 ## 6. Files, saved data, buttons
 

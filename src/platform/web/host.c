@@ -48,6 +48,9 @@ EM_JS(void, prepare_sound, (unsigned handle,const void *data,unsigned size,unsig
     Module.onAssetReady(handle,data,size,rate,channels);
 });
 EM_JS(void, play_asset_sound, (unsigned handle,unsigned volume), { Module.onAssetSound(handle,volume); });
+EM_JS(unsigned, play_samples, (const int16_t *samples,unsigned frames,unsigned rate,unsigned volume), {
+    return Module.onSamples(samples,frames,rate,volume); });
+EM_JS(void, stop_voice, (unsigned voice), { Module.onVoiceStop(voice); });
 EM_JS(int, connect_director, (const char *url,const char *game,const char *world), {
     return Module.onDirectorConnect(UTF8ToString(url),UTF8ToString(game),UTF8ToString(world)) ? 1 : 0;
 });
@@ -92,6 +95,13 @@ static void sound_play(void *unused,chirky_asset asset)
 { (void)unused;play_asset_sound(asset,100); }
 static void sound_play_volume(void *unused,chirky_asset asset,unsigned volume)
 { (void)unused;if(volume)play_asset_sound(asset,volume>100?100:volume); }
+static unsigned sound_play_samples(void *unused,const int16_t *samples,size_t frames,unsigned rate,unsigned volume)
+{
+    (void)unused;
+    if(!samples || !frames || frames>CHIRKY_SOUND_SAMPLES_MAX || rate<8000 || rate>48000 || !volume)return 0;
+    return play_samples(samples,(unsigned)frames,rate,volume>100?100:volume);
+}
+static void sound_stop(void *unused,unsigned voice) { (void)unused;if(voice)stop_voice(voice); }
 static void projected_sprite(void *unused,chirky_asset image,float x,float y,float scale,int sx,int sy,int sw,int sh,
     unsigned char r,unsigned char g,unsigned char b,unsigned char a,bool flip)
 {
@@ -229,7 +239,8 @@ EMSCRIPTEN_KEEPALIVE int web_init(const char *config)
         .screen_width=CHIRKY_FRAMEBUFFER_WIDTH,.screen_height=CHIRKY_FRAMEBUFFER_HEIGHT,
         .fill_rect=fill,.play_sound=play,.draw_text=text,.button_label=label,
         .asset_request=request_asset,.asset_status=status_asset,.asset_data=data_asset,.asset_release=release_asset,
-        .draw_sprite=sprite,.sound_play=sound_play,.sound_play_volume=sound_play_volume,.draw_mesh=mesh,.image_create=create_image,.draw_text_outlined=outlined,
+        .draw_sprite=sprite,.sound_play=sound_play,.sound_play_volume=sound_play_volume,
+        .sound_play_samples=sound_play_samples,.sound_stop=sound_stop,.draw_mesh=mesh,.image_create=create_image,.draw_text_outlined=outlined,
         .draw_sprite_projected=projected_sprite,
         .ui_text=ui_text_api,.ui_panel=ui_panel_api,.ui_button_cap=ui_button_cap_api,
         .gpu_begin=gpu_begin_api,.gpu_end=gpu_end_api,
