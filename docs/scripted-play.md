@@ -33,6 +33,10 @@ browser shows; `11,9` is a Pi calibrated to 298x222. The limits are the
 console's Display Area limits, 32 and 24. The captured image is always the
 whole 320x240 frame, with the picture in its middle.
 
+Each game and the console have a `whole-frame` scenario (`safe=0,0`) and a
+`calibrated` one (`safe=11,9`) beside their longer 288x216 run, so a layout
+that only works at one size fails a reference. Give a new game the same pair.
+
 `node tools/play.cjs sheet <directory>` puts every frame of a capture or a
 reference into one `sheet.png`. `node tools/play.cjs compare <A> <B>` reports
 the first differing frame of two captured runs and writes a diff image, which
@@ -141,7 +145,7 @@ and assets, which is the point.
   32-bit on a 32-bit Pi OS or in the browser. The WebAssembly run covers the
   current games; nothing forces future code to be width-independent.
 - **Undefined behaviour.** Out-of-range float-to-integer conversions and
-  uninitialised reads differ between CPUs. The five scenarios run clean under
+  uninitialised reads differ between CPUs. The first five scenarios ran clean under
   AddressSanitizer and UndefinedBehaviorSanitizer; that is not part of
   `make test`.
 - **Starting state.** A script begins at a launch. Reaching a late level means
