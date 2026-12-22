@@ -227,8 +227,8 @@ int main(void)
     }
     assert(last_zoom==1);phase=PHASE_PLAY;assert(level_intro_zoom()==1);
     /* All UI remains inside the safe viewport; the world uses its own camera. */
-    const int sizes[][2]={{288,216},{256,192}};
-    for(int i=0;i<2;i++) {
+    const int sizes[][2]={{320,240},{298,222},{288,216},{256,192}};
+    for(int i=0;i<4;i++) {
         host_api.screen_width=sizes[i][0];host_api.screen_height=sizes[i][1];
         phase=PHASE_TITLE;api->render();phase=PHASE_LEVEL_INTRO;api->render();
         phase=PHASE_PLAY;api->render();phase=PHASE_DEAD;api->render();

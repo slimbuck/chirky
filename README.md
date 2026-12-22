@@ -25,8 +25,9 @@ You can also build and play the browser version without any of that hardware.
 - A shared console with a game launcher, pause menu and remappable controls.
 - Native shared game modules on the Pi and WebAssembly side modules in the
   browser, using the same C game API.
-- A 320×240 framebuffer with a default 288×216 CRT-safe playable area.
-  The browser preserves the 4:3 display with nearest-neighbour presentation.
+- A 320×240 framebuffer. On the Pi the picture is the part of it a CRT shows:
+  288×216 by default, calibrated per television. A browser has no overscan and
+  shows the whole frame, at 4:3 with nearest-neighbour presentation.
 - Keyboard and gamepad input on both targets, plus browser touch controls and
   mobile Home Screen launch.
 - A local Node.js dashboard for editing game data, browser playtesting and
@@ -168,8 +169,9 @@ Builds discover `games/*/game.c`; adjacent `game.conf` files provide the catalog
 metadata, so there is no central game list to edit.
 
 Keep game and core code portable, with operating-system and browser APIs in
-their platform adapters. Draw within the host's reported logical viewport;
-the host owns CRT margins and offsets. See [architecture](docs/architecture.md)
+their platform adapters. Draw within the host's reported logical viewport,
+whose size differs between a browser and each calibrated Pi; the host owns CRT
+margins and offsets. See [architecture](docs/architecture.md)
 for ownership and [artwork guidance](games/ARTWORK.md) for asset requirements.
 
 ## Validate changes

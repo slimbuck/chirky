@@ -22,6 +22,44 @@ function persistentTextureCount(audit) {
   return 1+sizes.size+ui.length; // Launcher mascot, renderer font cache, interface atlas.
 }
 
+// One line of a screenshot across the frame drawn as alternating one-pixel
+// red and blue stripes: all `lines` source columns (or rows) must be on
+// screen, none blended with its neighbour, and all but the outermost the same
+// whole number of physical pixels. `origin` is where the DOM puts the first.
+// The compositor can round that differently, and the page's one-pixel screen
+// border is not a whole number of physical pixels at every density, so the
+// frame is looked for within three physical pixels of there and its first and
+// last line may be partly under that border. A games picture used to end in a
+// black margin there; in a browser it now reaches the edge.
+function wholeFrame(pixels,channels,origin,lines,step,what){
+  const band=at=>{
+    const offset=(origin+at)*channels,red=pixels[offset],green=pixels[offset+1],blue=pixels[offset+2];
+    return green===0 && blue===255-red && (red===0 || red===255)?red===255:null;
+  };
+  if(step<1){ // Too small for whole pixels: only the stripes' own colours can be asked for.
+    for(let at=3;at<Math.floor(lines*step)-3;at++){
+      const offset=(origin+at)*channels;
+      assert.equal(pixels[offset+1],0);assert.equal(pixels[offset+2],255-pixels[offset]);
+    }
+    return;
+  }
+  const size=Math.round(step);
+  let first=-3,last=lines*size+2;
+  while(first<=3 && band(first)===null)first++;
+  while(last>=lines*size-4 && band(last)===null)last--;
+  assert(first<=3 && last>=lines*size-4,`The first and last ${what} of the frame are where the page puts them`);
+  const runs=[];
+  for(let at=first;at<=last;at++){
+    const value=band(at);
+    assert.notEqual(value,null,`Integer scaling must not blend source ${what}s`);
+    if(runs.at(-1)?.band===value)runs.at(-1).size++;else runs.push({band:value,size:1});
+  }
+  assert.equal(runs.length,lines,`Every ${what} of the 320x240 frame is on screen`);
+  for(const run of runs.slice(1,-1))assert.equal(run.size,size,`Every source ${what} has the same physical size`);
+  for(const run of [runs[0],runs.at(-1)])assert(run.size<=size,`The outer ${what}s are no larger than the others`);
+  return {first,last:last-(lines*size-1),outer:[runs[0].size,runs.at(-1).size]};
+}
+
 // Decode a screenshot scanline to check the actual rasterized pixel widths.
 function pngRow(png, y, column) {
   const width=png.readUInt32BE(16), channels=png[25]===2?3:4, chunks=[];
@@ -265,33 +303,12 @@ async function main() {
         fs.writeFileSync(path.join(out,`${label}-pixels.png`),stripes);
         const {pixels,channels}=pngRow(stripes,Math.round((game.y+game.height/2)*density));
         const start=Math.round(game.x*density),step=physicalScale;
-        // Check every column of the CRT-safe game viewport. The surrounding
-        // native black border can overlap the page's decorative screen border.
-        const runs=[];
-        for(let x=Math.ceil(16*step);x<Math.floor((320-16)*step);x++){
-          const offset=(start+x)*channels,red=pixels[offset];
-          assert.equal(pixels[offset+1],0);assert.equal(pixels[offset+2],255-red);
-          if(step>=1)assert(red===0 || red===255,'Integer scaling must not blend source columns');
-          const band=red>=128;
-          if(runs.at(-1)?.band===band)runs.at(-1).width++;else runs.push({band,width:1});
-        }
-        // DOM bounds can round a physical pixel differently from the compositor;
-        // measure complete color runs, excluding only the two clipped end runs.
-        assert(runs.length>=287);
-        for(const run of runs.slice(1,-1))assert.equal(run.width,Math.round(step),'Every source column has the same physical width');
+        // A browser shows every column of the frame, with no border of its own.
+        report.columns=wholeFrame(pixels,channels,start,320,step,'column');
         await page.eval(`(()=>{const gl=document.querySelector('#screen').getContext('webgl');gl.enable(gl.SCISSOR_TEST);for(let y=0;y<240;y++){gl.scissor(0,y,320,1);gl.clearColor(y%2,0,1-y%2,1);gl.clear(gl.COLOR_BUFFER_BIT);}gl.disable(gl.SCISSOR_TEST);})()`);
         const rows=Buffer.from((await page.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})).data,'base64');
         const vertical=pngRow(rows,rows.readUInt32BE(20)-1,Math.round((game.x+game.width/2)*density));
-        const rowRuns=[],top=Math.round(game.y*density);
-        for(let y=Math.ceil(12*step);y<Math.floor((240-12)*step);y++){
-          const offset=(top+y)*vertical.channels,red=vertical.pixels[offset];
-          assert.equal(vertical.pixels[offset+1],0);assert.equal(vertical.pixels[offset+2],255-red);
-          if(step>=1)assert(red===0 || red===255,'Integer scaling must not blend source rows');
-          const band=red>=128;
-          if(rowRuns.at(-1)?.band===band)rowRuns.at(-1).height++;else rowRuns.push({band,height:1});
-        }
-        assert(rowRuns.length>=215);
-        for(const run of rowRuns.slice(1,-1))assert.equal(run.height,Math.round(step),'Every source row has the same physical height');
+        report.rows=wholeFrame(vertical.pixels,vertical.channels,Math.round(game.y*density),240,step,'row');
         report.checks.push('stable layout, native framebuffer, integer physical-pixel scaling with uniform unblended rows and columns');report.passed=true;
       }catch(error){report.failure=error.stack;console.error(`${label}: ${error.message}`);}
       finally{await page.call('Page.navigate',{url:'about:blank'}).catch(()=>{});page.close();await fetch(`${endpoint}/json/close/${target.id}`).catch(()=>{});console.log(JSON.stringify(report));}
@@ -434,8 +451,10 @@ async function main() {
         const pixels=await page.eval(`(() => {__platformProbe.runtime._web_render();const c=document.querySelector('#screen'),g=c.getContext('webgl'),p=new Uint8Array(c.width*c.height*4);g.readPixels(0,0,c.width,c.height,g.RGBA,g.UNSIGNED_BYTE,p);let hash=2166136261,lit=0;const colors=new Set();for(let i=0;i<p.length;i+=4){hash=Math.imul(hash^p[i],16777619);hash=Math.imul(hash^p[i+1],16777619);hash=Math.imul(hash^p[i+2],16777619);if(p[i]||p[i+1]||p[i+2])lit++;colors.add((p[i]<<16)|(p[i+1]<<8)|p[i+2]);}const r=c.getBoundingClientRect();return {hash:hash>>>0,lit,colors:colors.size,glError:g.getError(),rect:{x:r.x,y:r.y,width:r.width,height:r.height},overflow:document.documentElement.scrollWidth>innerWidth,touchVisible:getComputedStyle(document.querySelector('.touch')).display!=='none'};})()`);
         // The input table uses flat bitmap cells; a touch-only row has fewer
         // colours than the illustrated menus. C tests verify its labels/highlights.
+        // The plainest game screen, Circuit Clash waiting for players, is nine
+        // flat colours now that no black margin surrounds it.
         const inputTable=(await state()).screen===3;
-        assert.equal(pixels.glError,0);assert(pixels.lit>1000 && pixels.colors>(inputTable?5:10),`${name}: blank canvas`);assert(!pixels.overflow,'Horizontal page overflow');
+        assert.equal(pixels.glError,0);assert(pixels.lit>1000 && pixels.colors>(inputTable?5:7),`${name}: blank canvas (${pixels.lit} lit, ${pixels.colors} colours)`);assert(!pixels.overflow,'Horizontal page overflow');
         await page.eval('window.scrollTo(0,0)');
         const screenshot=await page.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
         fs.writeFileSync(path.join(out,`${label}-${name}.png`),Buffer.from(screenshot.data,'base64'));

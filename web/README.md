@@ -254,7 +254,7 @@ Launcher order comes from each `game.conf`'s optional `launcher_order` integer
   failures keep an in-display reload message visible. This browser bootstrap
   overlay does not replace the shared console's game-loading screen.
   While a game loads, the shared console draws a small single-scale `LOADING`
-  badge in the safe viewport's top-right corner, clear of the launcher rows.
+  badge in the picture's top-right corner, clear of the launcher rows.
   Standard and WebKit-prefixed fullscreen APIs are supported. Unsupported or
   blocked requests show a message over the player, including in landscape;
   they never replace the launcher/game title. Mobile browser checks use real
@@ -275,7 +275,8 @@ Launcher order comes from each `game.conf`'s optional `launcher_order` integer
   action buttons; the display's deliberate double-tap fullscreen shortcut remains.
   The D-pad and action/system buttons also cancel native touch-start gestures
   to suppress browser long-press feedback while pointer events handle held inputs.
-- Games still render into the normal CRT-safe logical viewport. Simulation
+- Games draw on the whole 320x240 framebuffer: a browser has no overscan, so
+  there is no CRT-safe margin, and no setting for one. Simulation
   runs at 60 ticks/second with bounded catch-up after slow frames.
 - Restarting starts a fresh run; there is no general resume/save-state feature.
   Game-owned persistent records are supported through ABI 13. Phosphor Run's

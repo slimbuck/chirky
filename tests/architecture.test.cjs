@@ -33,6 +33,19 @@ test("every platform host uses the shared lifecycle and viewport", () => {
   }
 });
 
+test("a browser's picture is the whole frame and a Pi's is the calibrated part of it", () => {
+  /* No overscan in a browser: no margin, no offset and no setting for one. */
+  const web = source("src/platform/web/host.c");
+  assert.match(web, /\.screen_width=CHIRKY_FRAMEBUFFER_WIDTH,\.screen_height=CHIRKY_FRAMEBUFFER_HEIGHT,/);
+  assert.doesNotMatch(web, /CHIRKY_SAFE_|CHIRKY_VIEWPORT_|safe_x|safe_y/);
+  assert.doesNotMatch(source("web/player.js") + source("web/shell.js"), /safe_x|safe_y|CONSOLE_CAN_DISPLAY/);
+  assert.doesNotMatch(source("src/platform/web/console_bridge.h"), /CONSOLE_CAN_DISPLAY/);
+  /* The Pi and scripted play keep the shared default margins. */
+  assert.match(source("src/viewport.h"), /CHIRKY_SAFE_X = 16,\s*CHIRKY_SAFE_Y = 12,/);
+  assert.match(source("src/platform/linux/host.c"), /host->safe_x=CHIRKY_SAFE_X; host->safe_y=CHIRKY_SAFE_Y;/);
+  assert.match(source("src/platform/headless/host.c"), /safe_x=CHIRKY_SAFE_X,safe_y=CHIRKY_SAFE_Y/);
+});
+
 test("console decisions have one portable owner and both adapters consume it",()=>{
   for(const file of ['src/platform/linux/host.c','src/platform/web/console_bridge.h']) {
     const text=source(file);
