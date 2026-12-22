@@ -166,7 +166,7 @@ test: $(GAME_TARGETS) play-test
 	/tmp/gpu-timing-test
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/director_client.c src/platform/linux/director_client.c -pthread -o /tmp/director-client-test
 	/tmp/director-client-test
-	$(NODE) --test dashboard/editors.test.js dashboard/ppm.test.js dashboard/launcher.test.js dashboard/play.test.js dashboard/robot-preview.test.js tests/robot_asset.test.cjs tests/architecture.test.cjs tests/director_server.test.mjs tests/game_catalog.test.cjs tests/player_audio.cjs tests/player_input.cjs tests/web_package.cjs
+	$(NODE) --test dashboard/editors.test.js dashboard/ppm.test.js dashboard/launcher.test.js dashboard/play.test.js dashboard/robot-preview.test.js tests/robot_asset.test.cjs tests/architecture.test.cjs tests/director_server.test.mjs tests/game_catalog.test.cjs tests/player_audio.cjs tests/player_input.cjs tests/player_program.cjs tests/web_package.cjs
 	sh tests/service_install.sh
 	python3 tests/provision.py
 	mkdir -p build

@@ -359,7 +359,7 @@ finds its own files beside itself with `import.meta.url`.
 | `save.read(key)` | The stored record as a `Uint8Array`, or `null`. Same store, names and 65,536-byte limit as `save_read` for this game id. |
 | `save.write(key, bytes)` | Replaces the record; `true` when stored. |
 | `audio()` | The player's `AudioContext`, or `null` while there is none yet, the player is muted, the console is paused, or the page is leaving. Ask each time a sound starts. |
-| `fail(error)` | Report that the program cannot continue. The console returns to the launcher. |
+| `fail(error)` | Report that the program cannot continue. The console returns to the launcher. Called before the game is on screen (inside `start`, or while its other files are still loading), it is a failed load, as a rejection is. |
 
 | Returned member | Meaning |
 | --- | --- |

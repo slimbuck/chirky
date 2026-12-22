@@ -358,17 +358,24 @@ function programFailed(error){
   stopProgram();
   setTimeout(()=>{if(!leaving && id!=="launcher" && !program){switchGame("launcher");status.textContent="The game stopped";}},0);
 }
+// A failure the program reports before the console has taken it (inside
+// start, or while the game's other files are still loading) is a failed load:
+// loadGame asks for it through failure() before it plays the program.
 async function startProgram(file,gameId){
   const {default:start}=await import("./"+file);
-  let started=null;
+  let started=null,early=null;
   started=await start({
     save:{read:key=>onSaveRead(gameId,key),write:(key,bytes)=>onSaveWrite(gameId,key,bytes)},
-    audio:()=>muted || paused || leaving?null:audio,fail:error=>{if(started && program===started)programFailed(error);}});
+    audio:()=>muted || paused || leaving?null:audio,
+    fail:error=>{
+      if(started && program===started)programFailed(error);
+      else early??=error instanceof Error?error:new Error(error?.message || "The game stopped");
+    }});
   if(!started || ["update","frame","stop"].some(name=>typeof started[name]!=="function")){
     try{started?.stop?.();}catch{}
     throw new Error("Invalid browser program");
   }
-  return started;
+  return {started,failure:()=>early};
 }
 // A program that throws is stopped; the console carries on.
 function showProgramFrame(){
@@ -638,8 +645,9 @@ async function loadGame(nextId){
   try{
     const descriptor=await gameDescriptor(nextId);
     if(descriptor.program){
-      const [started]=await Promise.all([startProgram(descriptor.program,nextId),loadFiles(runtime,nextId,()=>sequence===loadSequence)]);
+      const [{started,failure}]=await Promise.all([startProgram(descriptor.program,nextId),loadFiles(runtime,nextId,()=>sequence===loadSequence)]);
       if(sequence!==loadSequence){started.stop();return;}
+      if(failure()){try{started.stop();}catch{}throw failure();}
       program=started;
       if(!runtime.ccall("web_load_program","number",["string"],[descriptor.config])){stopProgram();throw new Error("Could not initialise the game");}
     }else{
