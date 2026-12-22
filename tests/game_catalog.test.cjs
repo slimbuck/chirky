@@ -12,10 +12,9 @@ test("game manifests are the ordered browser catalog", () => {
   assert.equal(catalog.version, 1);
   assert.deepEqual(catalog.games.map(game => game.id),
     ["phosphor-run", "rosey-chop", "bramble-hollow", "bb-town", "circuit-clash", "gpu-check"]);
-  // Buttonbrook is C++ (game.cpp) and draws with the GPU service; it is a
-  // module like the others, not a browser program.
+  // Buttonbrook is C++ (game.cpp) and draws with the GPU service: a module
+  // like the others.
   assert.deepEqual(catalog.games.filter(game => game.gpu).map(game => game.id), ["bb-town", "gpu-check"]);
-  assert(catalog.games.every(game => !game.program));
   assert.deepEqual(catalog.games.slice(0,4).map(game=>game.order),[10,20,30,40]);
   assert(catalog.games.slice(0,3).every(game=>game.icon));
   // Diagnostics sort after the games: GPU Check exercises the GPU service.
@@ -34,25 +33,19 @@ test("catalog rejects a directory and manifest id mismatch", t => {
   assert.throws(() => gameCatalog(root), /must match its directory/);
 });
 
-test("a browser program is a game without a module, once its program is installed", t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "chirky-program-"));
+test("a game is a folder with a manifest and a game.c or game.cpp", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "chirky-source-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const directory = path.join(root, "games", "own-frames");
-  fs.mkdirSync(path.join(directory, "web"), { recursive: true });
-  const base = "id=own-frames\nname=Own Frames\ndescription=Test\nmodule=build/games/own-frames.so\n";
-  const write = extra => fs.writeFileSync(path.join(directory, "game.conf"), base + extra);
-  write("browser_program=web/main.mjs\n");
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(directory, "game.conf"),
+    "id=own-frames\nname=Own Frames\ndescription=Test\nmodule=build/games/own-frames.so\ngpu=1\n");
   assert.deepEqual(gameCatalog(root).games, []);
-  fs.writeFileSync(path.join(directory, "web", "main.mjs"), "export default async () => ({})\n");
-  assert.equal(gameCatalog(root).games[0].program, "web/main.mjs");
-  for (const program of ["../main.mjs", "web/../main.mjs", "main.mjs", "web/main.js", "/web/main.mjs"]) {
-    write(`browser_program=${program}\n`);
-    assert.throws(() => gameCatalog(root), /Invalid browser program/);
-  }
-  write("");
-  assert.deepEqual(gameCatalog(root).games, []);
+  fs.writeFileSync(path.join(directory, "game.cpp"), "/* fixture */\n");
+  assert.deepEqual(gameCatalog(root).games.map(game => [game.id, game.gpu]), [["own-frames", true]]);
+  fs.rmSync(path.join(directory, "game.cpp"));
   fs.writeFileSync(path.join(directory, "game.c"), "/* fixture */\n");
-  assert.equal(gameCatalog(root).games[0].program, undefined);
+  assert.equal(gameCatalog(root).games.length, 1);
 });
 
 test("launcher metadata has safe defaults and rejects invalid order or icon paths", t => {

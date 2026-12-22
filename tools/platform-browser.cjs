@@ -125,9 +125,7 @@ const instrumentation = `(() => {
   addEventListener('pagehide',()=>__platformLifecycle('pagehide'));
   const audit = globalThis.__platformAudit = { programsCreated:0, programsDeleted:0, programs:[], texturesCreated:0, texturesDeleted:0, draws:0, uploads:[], buffers:[], starts:0, stops:0, decodes:0, contexts:[] };
   const gl = WebGL2RenderingContext.prototype; // the console's context is WebGL 2
-  // The audit is of the host's one renderer, which draws on the player's
-  // screen. A browser program's own renderer, on a surface of its own, is not
-  // the host's to account for.
+  // The audit is of the one context every game draws in: the player's screen.
   const hosts=context=>context.canvas?.id==='screen';
   for (const [name,counter] of [['createProgram','programsCreated'],['deleteProgram','programsDeleted'],['createTexture','texturesCreated'],['deleteTexture','texturesDeleted'],['drawArrays','draws']]) {
     const original=gl[name];gl[name]=function(...args){const result=original.apply(this,args);if(hosts(this))audit[counter]++;return result;};
@@ -374,15 +372,14 @@ async function main() {
         await press('KeyN','n',78);
         await waitFor(`document.querySelector('#status')?.textContent===${JSON.stringify(game.name)} && new URL(location.href).searchParams.get('game')===${JSON.stringify(game.id)}`);
         assert.equal(await page.eval('document.querySelector("#status").textContent'),game.name);
-        // A browser program has no module of its own: its descriptor names the program instead.
-        for(const file of [`${game.id}.js`,game.program?`runtime/games/${game.id}/${game.program}`:`${game.id}.wasm`])
+        for(const file of [`${game.id}.js`,`${game.id}.wasm`])
           assert.equal(responses.get(new URL(file,assetBase).href),200,file);
         await press('Enter','Enter',13);await delay(250);
         const size=await page.eval('(() => {const r=document.querySelector("#screen").getBoundingClientRect();return {width:r.width,height:r.height};})()');
         assert(Math.abs(size.height-size.width*240/320)<.001);
         const shot=await page.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
         fs.writeFileSync(path.join(out,`${label}.png`),Buffer.from(shot.data,'base64'));
-        report.checks.push('selected through catalog launcher, descriptor and module or program HTTP 200, 4:3 canvas scale');report.passed=true;
+        report.checks.push('selected through catalog launcher, descriptor and module HTTP 200, 4:3 canvas scale');report.passed=true;
       } catch(error){report.failure=error.stack;console.error(`${label}: ${error.message}`);}
       finally {
         await page.call('Page.navigate',{url:'about:blank'}).catch(()=>{});page.close();
@@ -763,8 +760,6 @@ async function main() {
             assert.equal((await state()).id,entry.id);
             rendererPrograms((await state()).audit,playingPrograms,entry.gpu);
             assert(await page.eval('__platformProbe.runtime===__platformProbe.shell && document.querySelector("#screen")===__originalCanvas'));
-            // A browser program's frames arrive when it has made them, not with the load.
-            if(entry.program)for(let i=0;i<150 && !await page.eval(`(() => {__platformProbe.runtime._web_render();const c=document.querySelector('#screen'),g=c.getContext('webgl2'),p=new Uint8Array(c.width*c.height*4);g.readPixels(0,0,c.width,c.height,g.RGBA,g.UNSIGNED_BYTE,p);let lit=0;for(let i=0;i<p.length;i+=4)if(p[i]||p[i+1]||p[i+2])lit++;return lit>1000;})()`);i++)await delay(100);
             await capture(`switch-${cycle}-${entry.id}`);
             if(entry.id==='gpu-check')await gpuService();
             await key('KeyQ','q',81);await delay(100);

@@ -183,10 +183,8 @@ script syntax, file formats and what is and is not reproducible.
   `game.cpp` for a C++ game.
   `tools/game-catalog.js` validates the adjacent `game.conf` files and generates
   the browser catalog. Do not add a hand-maintained game-id or title list.
-- A game that makes its own frames is, in the browser, a program named by
-  `browser_program=web/<name>.mjs` and kept in `games/<id>/web/`, with no
-  `game.c` required and no side module built (`docs/platform-api.md`, "Browser
-  programs"). Select that path from the generated descriptor, never by game id.
+- A game ships no browser code of its own: no `games/<id>/web/` folder and no
+  JavaScript. A game that needs its own renderer uses the GPU service below.
 - A manifest id must match its directory and provide `name`, `description`, and
   `module`. Use `role=diagnostic` for a platform diagnostic and
   `browser_level_setting=<key>` only when browser campaign links must override

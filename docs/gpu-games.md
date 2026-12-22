@@ -1,12 +1,12 @@
 # Games that draw with the GPU themselves (proposal)
 
-Status: proposal, 2026-12-22, being built in the order of section 12. Built
-so far: sections 1 to 3 (the GPU service, presentation on the Pi and the
-picture's size, except Buttonbrook's part of it), which `docs/platform-api.md`
-describes as they are, and section 4, which says here what was built. The rest
-is not implemented. The proposal replaces two existing extensions, "Browser
-programs" and "Direct frame presentation" (`docs/platform-api.md`), which
-exist only for Buttonbrook.
+Status: built, 2026-12-22, except the last step of section 12 (the renderer
+drawing the size it is given). `docs/platform-api.md` and
+`docs/architecture.md` describe the platform as it is; this file is the
+design it was built from and is kept for its reasons. Where what was built
+differs from a section, the section says so in a paragraph that starts
+"As built". The two extensions it replaced, "Browser programs" and "Direct
+frame presentation", are gone.
 
 ## The problem
 
@@ -123,6 +123,17 @@ The surface already has the buffers for it.
   interface says so: one `update` is one sixtieth of a second.
 - This is the part of the design with a performance risk. It is checked on
   the Pi before anything is deleted (step 4 of section 12).
+
+As built: one frame ahead was not enough. With the game in the host's
+process the scripted lap ran at 54.9 frames a second, because a frame's GPU
+work is just over one refresh and each frame still waited for a refresh
+before the next could be queued. The host presents a GPU game two frames
+ahead: a frame is drawn and kept, and only then does the host wait for the
+refresh that shows the frame from two draws before. The lap runs at 57.7 to
+58.2 and the still view at 60.0, against 57.7 and 60 for the old separate
+process. The cost is two refreshes between a button and the picture more
+than the ordinary loop, one more than the old game had. The surface's four
+buffers are exactly enough; `tests/host_runtime.c` holds the host to that.
 
 ## 3. The picture's size
 
@@ -337,9 +348,14 @@ Today it assumes it owns a process that runs once. Read from the code:
 5. Sound through the host. Check: the recorded soundtrack of a scripted run
    against today's.
 6. Browser as a side module. Check: 60 frames a second on the Pixel; a
-   scripted route against the Pi's reference, as today.
+   scripted route against the Pi's reference, as today. (Done except the
+   Pixel, which was not connected: the route's last picture in desktop
+   Chrome differs from the Pi's reference by 0.9 of 255 a channel on
+   average.)
 7. Delete the old paths (section 10), update `AGENTS.md`, `README.md`,
-   `docs/architecture.md` and `docs/platform-api.md`, publish.
+   `docs/architecture.md` and `docs/platform-api.md`, publish. (Deleted and
+   updated; `tests/architecture.test.cjs` keeps them deleted. Publishing is
+   the owner's step.)
 
 8. Buttonbrook's renderer draws the size it is given: the whole frame in a
    browser, the calibrated area on a Pi. Its sizes are literals today (33 in

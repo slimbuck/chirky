@@ -37,13 +37,9 @@ function readPackage(directory) {
     assert(['game', 'diagnostic'].includes(game.role), `Invalid role for ${game.id}`);
   }
   assert.equal(new Set(gameIds).size, gameIds.length, 'Duplicate catalog game id');
-  for (const game of catalog.games)
-    assert(game.program === undefined || /^web\/[a-z0-9][a-z0-9-]*\.mjs$/.test(game.program),
-      `Invalid browser program for ${game.id}`);
   for (const file of ['index.html', 'player.js', 'style.css', 'assets.json', 'configs.json', 'catalog.json',
     'launcher.js', 'launcher.wasm',
-    ...catalog.games.flatMap(game => game.program
-      ? [game.id+'.js', `runtime/games/${game.id}/${game.program}`] : [game.id+'.js', game.id+'.wasm'])])
+    ...catalog.games.flatMap(game => [game.id+'.js', game.id+'.wasm'])])
     assert(names.includes(file), `Missing package file: ${file}`);
   for (const [file, digest] of Object.entries(build.files)) {
     assert.match(digest, /^[a-f0-9]{64}$/);

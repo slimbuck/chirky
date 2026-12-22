@@ -266,62 +266,13 @@ EMSCRIPTEN_KEEPALIVE void web_render(void)
     console_render();
     rect_renderer_flush(&renderer);
 }
-/* Browser programs (docs/platform-api.md): a game that makes complete frames
-   itself, in the page, has no module to load. The host stands in for one, so
-   the shared runtime and console treat it as any other game: update passes
-   the buttons to the program and render shows its latest frame, one texel to
-   a framebuffer pixel, centred. */
-static struct rect_renderer_texture program_picture;
-static bool program_loaded;
-EM_JS(void,program_update,(unsigned held,unsigned pressed),{Module.onProgramUpdate(held,pressed);});
-EM_JS(void,program_stop,(void),{Module.onProgramStop();});
-static bool program_init(const struct chirky_host_api *host,const char *config)
-{ (void)host;(void)config;return true; }
-static void program_shutdown(void){program_stop();}
-static void program_tick(const struct chirky_input *in)
-{
-    unsigned held=0,pressed=0;
-    for(unsigned b=0;b<CHIRKY_BUTTON_COUNT;b++) {
-        if(in->buttons[b])held|=1u<<b;
-        if(in->button_pressed[b])pressed|=1u<<b;
-    }
-    program_update(held,pressed);
-}
-static void program_draw(void)
-{
-    const struct rect_renderer_texture *t=&program_picture;
-    if(t->id)rect_renderer_sprite_clipped(&renderer,t,(CHIRKY_FRAMEBUFFER_WIDTH-t->width)/2,
-        (CHIRKY_FRAMEBUFFER_HEIGHT-t->height)/2,t->width,t->height,0,0,t->width,t->height,
-        255,255,255,255,false,0,0,CHIRKY_FRAMEBUFFER_WIDTH,CHIRKY_FRAMEBUFFER_HEIGHT);
-}
-static const struct chirky_game_api program_game={CHIRKY_ABI_VERSION,program_init,program_shutdown,program_tick,program_draw};
-EMSCRIPTEN_KEEPALIVE int web_load_program(const char *config)
-{
-    program_loaded=chirky_runtime_start(&runtime,&program_game,&api,config);
-    if(program_loaded)chirky_console_loaded(&console,true);
-    return program_loaded;
-}
-/* The page writes a frame here, top-down, tightly packed RGBA8, at most the
-   framebuffer's size, then names its size. */
-static unsigned char program_pixels[CHIRKY_FRAMEBUFFER_WIDTH*CHIRKY_FRAMEBUFFER_HEIGHT*4];
-EMSCRIPTEN_KEEPALIVE void *web_program_pixels(void){return program_pixels;}
-EMSCRIPTEN_KEEPALIVE int web_program_frame(int width,int height)
-{
-    if(!program_loaded || width<1 || height<1 ||
-       width>CHIRKY_FRAMEBUFFER_WIDTH || height>CHIRKY_FRAMEBUFFER_HEIGHT)return 0;
-    emscripten_webgl_make_context_current(context);
-    rect_renderer_texture_delete(&renderer,&program_picture);
-    return rect_renderer_texture_create(&renderer,&program_picture,width,height,program_pixels,(size_t)width*height*4);
-}
 EMSCRIPTEN_KEEPALIVE void web_unload(void)
 {
     ++load_generation;
     chirky_runtime_stop(&runtime);
-    program_loaded=false;
     disconnect_director();
     if(game_library){dlclose(game_library);game_library=NULL;}
     emscripten_webgl_make_context_current(context);
-    rect_renderer_texture_delete(&renderer,&program_picture);
     splash_free(&art);image_cache_clear(&images,&renderer);
     if(assets){asset_store_clear(assets);splash_load_file_api(&art,&api,"assets/launcher/mascot.ppm");}
 }

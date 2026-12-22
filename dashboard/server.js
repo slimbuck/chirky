@@ -6,7 +6,7 @@ const path = require("path");
 const os = require("os");
 const { spawn } = require("child_process");
 const {assets: browserAssets, catalog: browserCatalog, configs: browserConfigs,
-  games: browserGames, programFiles: browserProgramFiles} = require("../tools/web-assets");
+  games: browserGames} = require("../tools/web-assets");
 
 const DASHBOARD = __dirname;
 const ROOT = path.resolve(DASHBOARD, "..");
@@ -345,7 +345,7 @@ async function handle(request, response) {
       if(relative==="catalog.json")return json(response,200,browserCatalog);
       if(relative.startsWith("runtime/")) {
         const asset=relative.slice(8);
-        if(!browserAssets().includes(asset) && !browserProgramFiles().includes(asset))return json(response,404,{error:"not found"});
+        if(!browserAssets().includes(asset))return json(response,404,{error:"not found"});
         return sendFile(response,path.join(ROOT,asset));
       }
       if(!isBrowserPlayerFile(relative))

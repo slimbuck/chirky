@@ -71,27 +71,24 @@ test("production browser plumbing contains no hand-maintained game ids", () => {
   }
 });
 
-test("direct presentation stays a Linux-only host extension", () => {
-  const header = source("src/platform/linux/chirky_scanout.h");
-  const includes = [...header.matchAll(/^\s*#\s*include\s+(\S+)/gm)].map(match => match[1]);
-  assert.deepEqual(includes, ["<stdint.h>"], "modules built elsewhere include the header on its own");
-  assert.match(header, /extern "C"/);
-  assert.match(source("src/platform/linux/host.c"), /dlsym\(host->game_library, "chirky_scanout_v1"\)/);
-
-  const portable = ["web/player.js"];
-  for (const directory of ["include", "src", "src/platform/web"])
+test("a game has one way to the screen: the host's calls, in the host's context", () => {
+  // No game presents its own frames: there is no buffer a module flips to on
+  // the Pi and no program in the page that hands the console finished frames.
+  // A game that needs more than the drawing calls uses the GPU service.
+  const hosts = ["web/player.js", "tools/game-catalog.js", "tools/web-assets.js", "tools/web-package.cjs"];
+  for (const directory of ["include", "src", "src/platform/web", "src/platform/linux", "src/platform/headless"])
     for (const name of fs.readdirSync(path.join(ROOT, directory)))
-      if (/\.[ch]$/.test(name)) portable.push(`${directory}/${name}`);
+      if (/\.[ch]$/.test(name)) hosts.push(`${directory}/${name}`);
+  for (const file of hosts)
+    assert.doesNotMatch(source(file), /chirky_scanout|web_program|browser_program|onProgram/i,
+      `${file} has a presentation path of a game's own`);
   for (const entry of fs.readdirSync(path.join(ROOT, "games"), { withFileTypes:true })) {
     if (!entry.isDirectory()) continue;
-    for (const name of fs.readdirSync(path.join(ROOT, "games", entry.name)))
-      if (/\.[ch]$/.test(name)) portable.push(`games/${entry.name}/${name}`);
+    assert(!fs.existsSync(path.join(ROOT, "games", entry.name, "web")), `games/${entry.name}/web: a game ships no browser code`);
+    assert.doesNotMatch(source(`games/${entry.name}/game.conf`), /^browser_program=/m);
   }
-  for (const file of portable)
-    assert.doesNotMatch(source(file), /chirky_scanout/i, `${file} must not depend on the Linux extension`);
-  assert.doesNotMatch(source("include/chirky.h"), /scanout/i);
 
-  // The host decides from the module's exports and its own state, never from which game is loaded.
+  // The host decides from the manifest and its own state, never from which game is loaded.
   for (const name of fs.readdirSync(path.join(ROOT, "src/platform/linux"))) {
     const text = source(`src/platform/linux/${name}`);
     for (const game of gameCatalog().games)

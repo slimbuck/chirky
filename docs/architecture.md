@@ -105,26 +105,12 @@ touch or the active gamepad and its saved mapping. Games query labels during ren
 interpret raw device identities. `include/input_labels.h` provides portable prompt
 helpers without changing the input ABI or game update logic.
 
-The host also offers one optional presentation extension to native modules,
-[direct frame presentation](platform-api.md#direct-frame-presentation-linux-host-extension).
-A module that exports `chirky_scanout_v1` renders finished frames into
-host-owned DRM buffers and names one in `update`; when the host has nothing of
-its own to draw it page-flips that buffer instead of composing. Discovery is by
-symbol name, never by game id, and a module without the export follows the
-unchanged path. The host owns the buffers, their framebuffers and the decision,
-made every frame, to fall back to normal composition for pause, loading,
-overlays, snapshots, profiling and flip failures.
-
-The module-facing header is `src/platform/linux/chirky_scanout.h`, not a file
-in `include/`, for three reasons. Its contract is DMA-BUF descriptors, DRM
-format modifiers and page flips, which only this host can implement and which
-a module can only use with Linux-specific code of its own. `include/` is the
-set both hosts implement and web side modules compile against; keeping the
-header off that path means a portable game that reaches for it fails
-`make web` instead of quietly gaining a platform dependency. And it is
-discovered by `dlsym` rather than through `chirky_host_api`, so it adds no
-field to the shared structs and no ABI revision. The browser host has no
-equivalent and does not look for the export.
+A game that draws with OpenGL ES itself does it in the host's context,
+through the [GPU service](platform-api.md#gpu-service-abi-19), on both hosts.
+The Linux host presents such a game (`gpu=1` in its manifest) two frames
+ahead, so a frame that takes longer than a refresh does not halve the frame
+rate; every other game and the console's own screens keep the shorter path.
+No module has a display buffer, a context or a flip of its own.
 
 ## Web platform
 
@@ -159,57 +145,13 @@ canvas at integer physical-pixel scales, accounting for fractional device pixel
 densities and aligning the display to avoid uneven rows or columns. Only windows
 too small for a native-size physical frame use fractional downscaling.
 
-A game with its own renderer can instead be a browser program: an ES module
-named by `browser_program` in its manifest, imported by `web/player.js` and
-given saved records, the audio context and a failure callback. `host.c` starts
-the shared runtime with a built-in game that forwards each tick's buttons to
-the program and draws its latest frame, so the console and lifecycle code have
-no second path. Platform code selects this from the generated descriptor,
-never from a game id. See `docs/platform-api.md`.
-
-Browser services own DOM keyboard codes, Gamepad API buttons/axes, localStorage,
-WebAudio, fetch and animation frames. Raw device codes are platform-specific;
-logical buttons, menus, mapping workflow, game runtime and rendering are shared.
-Controller mappings are saved per browser-reported device identity. Unrecognized
-USB adapters use the same mapping wizard as standard controllers.
-
-## Headless platform
-
-`src/platform/headless/` is a third host used only for validation.
-`host.c` builds `build/chirky-play`: the shared console, runtime, asset store
-and image cache, driven by a button script at one fixed step per frame, with
-no display, input device, clock, network or saved state. `renderer.c`
-implements `src/rect_renderer.h` in software and must keep the same pixel
-rules as `src/rect_renderer.c`. Games are compiled from the same sources into
-`build/play/games/<id>.so` with `portable_math.h` force-included, so float
-maths rounds identically under every C library. The host reads manifests for
-`id`, `name`, `role` and `launcher_order` and loads modules by id; it never
-branches on a particular game. See [scripted play](scripted-play.md).
-
-## GPU rendering
-
-Rectangles, textures and opaque meshes share `src/rect_renderer.c` on GLES2 and
-WebGL 2. The ABI 14 mesh callback preserves logical viewport ownership and drawing
-order. Host contexts provide a depth buffer; each mesh draw clears its own depth
-layer and restores 2D rendering state. Phosphor Run's robot evaluates rigid poses
-on the CPU, then submits one triangle list. Lighting and rasterization are GPU
-work; there is no CPU triangle rasterizer or conversion into pixel rectangles.
-
-The Phosphor development viewer is a separate `make robot-preview` target in
-`tools/phosphor-preview.c`, sharing the game's evaluator and production renderer.
-Its dashboard page and setting writes are local development tools, outside the
-public browser package. Game camera transforms belong in the game; the host
-continues to apply only the calibrated logical viewport offset.
-
-## Game catalog
-
-Every game is declared once by `games/<id>/game.conf` beside its `game.c`.
+Every game is declared once by `games/<id>/game.conf` beside its `game.c`
+(`game.cpp` for a C++ game).
 `id`, `name`, `description`, and `module` are required, and `id` must match the
 directory. `role=diagnostic` marks a platform diagnostic instead of a normal
 playable game. `browser_level_setting=<config-key>` optionally maps the browser
-`level` query parameter to a game setting. `browser_program=web/<name>.mjs`
-declares a browser program; with its program installed, such a game is in the
-browser catalog without a `game.c`.
+`level` query parameter to a game setting. `gpu=1` declares a game that draws
+with the GPU service.
 
 The native host reads these manifests directly. `tools/game-catalog.js`
 validates the same manifests and generates `build/web/catalog.json`, which is
@@ -227,11 +169,10 @@ through the headless host and compares every frame and sound event with
 approved references. Browser checks and a real Pi deployment remain
 required for platform rendering, DRM, input-device, and audio behavior.
 
-Direct presentation is covered without a Pi by `tests/host_runtime.c`, which
-runs the host's real frame loop against a scripted GBM surface and DRM page
-flips with two builds of one fixture module (`tests/scanout_module.c`), with
-and without the export. `tests/scanout_header.c` compiles the extension header
-on its own as C and as C++ and pins the version 1 struct layout. Whether a
+Presentation is covered without a Pi by `tests/host_runtime.c`, which runs
+the host's real frame loop against a scripted four-buffer GBM surface and DRM
+page flips with a fixture module (`tests/frame_module.c`): the ordinary loop,
+the two-ahead loop of a GPU game, and the changes between them. Whether a
 real buffer reaches the CRT intact is still a Pi check.
 
 ABI 15 adds load-time RGBA image creation and camera-projected sprite drawing.

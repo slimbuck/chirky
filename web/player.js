@@ -13,8 +13,6 @@ const assetSounds=new Map();
 let moduleLoadQueue=Promise.resolve(),loadCompletion=null;
 let fullscreenQueued=false,fullscreenBusy=false,lastScreenTap=null,screenContact=null,lastTouchFullscreen=-Infinity;
 let director=null;
-// A game presented by its own browser program (docs/platform-api.md).
-let program=null;
 function saveKey(game,key){
   if(!/^[A-Za-z0-9_-]{1,95}$/.test(game) || !/^[A-Za-z0-9_-]{1,95}$/.test(key))throw Error("Invalid save name");
   return `chirky.save.v1.${game}.${key}`;
@@ -376,51 +374,13 @@ async function playSound(path){
     sources.add(source);source.onended=()=>sources.delete(source);source.start();
   }catch(error){console.warn("Sound unavailable",path,error);}
 }
-function stopProgram(){const stopping=program;program=null;try{stopping?.stop();}catch(error){console.error(error);}}
-// The program is stopped at once; the console leaves the game after the
-// current host call has returned.
-function programFailed(error){
-  console.error(error);if(!program || leaving)return;
-  stopProgram();
-  setTimeout(()=>{if(!leaving && id!=="launcher" && !program){switchGame("launcher");status.textContent="The game stopped";}},0);
-}
-// A failure the program reports before the console has taken it (inside
-// start, or while the game's other files are still loading) is a failed load:
-// loadGame asks for it through failure() before it plays the program.
-async function startProgram(file,gameId){
-  const {default:start}=await import("./"+file);
-  let started=null,early=null;
-  started=await start({
-    save:{read:key=>onSaveRead(gameId,key),write:(key,bytes)=>onSaveWrite(gameId,key,bytes)},
-    audio:()=>muted || paused || leaving?null:audio,
-    fail:error=>{
-      if(started && program===started)programFailed(error);
-      else early??=error instanceof Error?error:new Error(error?.message || "The game stopped");
-    }});
-  if(!started || ["update","frame","stop"].some(name=>typeof started[name]!=="function")){
-    try{started?.stop?.();}catch{}
-    throw new Error("Invalid browser program");
-  }
-  return {started,failure:()=>early};
-}
-// A program that throws is stopped; the console carries on.
-function showProgramFrame(){
-  try{
-    const picture=program.frame();if(!picture)return;
-    const {pixels,width,height}=picture;
-    if(!(pixels instanceof Uint8Array) || !(width>0 && width<=320 && height>0 && height<=240) || pixels.length!==width*height*4)
-      throw new Error("Invalid program frame");
-    runtime.HEAPU8.set(pixels,runtime._web_program_pixels());runtime._web_program_frame(width,height);
-  }catch(error){programFailed(error);}
-}
-function updateProgram(held,pressed){try{program?.update(held,pressed);}catch(error){programFailed(error);}}
 function setPaused(value){
   localKeyPending.fill(0);localTouchPending=0;
   paused=value;keys.clear();touch.clear();dpadPointer=null;dpadBounds=null;dpadPending=0;fullscreenQueued=false;refreshTouchFeedback();pending=0;last=0;accumulator=0;
   refreshKeyFeedback();
-  if(value){shell?._web_console_pause();stopSounds();program?.silence?.();}
+  if(value){shell?._web_console_pause();stopSounds();}
 }
-function toggleMute(){muted=!muted;if(muted){stopSounds();program?.silence?.();}}
+function toggleMute(){muted=!muted;if(muted)stopSounds();}
 function fullscreenUnavailable(blocked=false){
   const appleMobile=/iPad|iPhone|iPod/.test(navigator.userAgent || "") ||
     (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
@@ -584,8 +544,7 @@ function frame(now){
     if(returnNavigation && location.search){const url=new URL(location.href);url.search="";history.pushState(null,"",url);}
     returnNavigation=null;
   }
-  if(nextPaused && !paused){stopSounds();program?.silence?.();}paused=nextPaused;
-  if(program)showProgramFrame();
+  if(nextPaused && !paused)stopSounds();paused=nextPaused;
   runtime._web_render();
   last=now;requestAnimationFrame(frame);
 }
@@ -633,7 +592,6 @@ async function createModule({default:create},wasmBinary){
     onLauncherCount:()=>ids.length,onLauncherName:index=>titles[ids[index]],onLauncherId:index=>ids[index],
     onDiagnostic:index=>catalog[index].role==="diagnostic",
     onLaunch:index=>loadGame(ids[index]),onStopped:gameStopped,onLoaded:onModuleLoaded,
-    onProgramUpdate:updateProgram,onProgramStop:stopProgram,
     onOption:option=>{if(option===-6)requestConsoleFullscreen();else if(option===-7)toggleMute();},
     onButtonLabel,onDeviceLabel,onSaveKeyboard,onKeyboardConflict,onControllerInfo,onSaveController,onSaveRead,onSaveWrite,printErr:message=>console.warn(message)});
 }
@@ -685,13 +643,7 @@ async function loadGame(nextId){
   navigation={push:true,level:null};returnNavigation=null;loading=true;status.textContent=`Loading ${game.name}…`;
   try{
     const descriptor=await gameDescriptor(nextId);
-    if(descriptor.program){
-      const [{started,failure}]=await Promise.all([startProgram(descriptor.program,nextId),loadFiles(runtime,nextId,()=>sequence===loadSequence)]);
-      if(sequence!==loadSequence){started.stop();return;}
-      if(failure()){try{started.stop();}catch{}throw failure();}
-      program=started;
-      if(!runtime.ccall("web_load_program","number",["string"],[descriptor.config])){stopProgram();throw new Error("Could not initialise the game");}
-    }else{
+    {
       const later=Array.isArray(descriptor.background)?descriptor.background:[];
       const [bytes,loadedSounds]=await Promise.all([
         checked(descriptor.module).then(response=>response.arrayBuffer()),
@@ -709,7 +661,7 @@ async function loadGame(nextId){
       if(sequence!==loadSequence)return;
       if(!ok)throw new Error("Could not initialise the game");
     }
-    // One checkpoint for modules and programs: tools/platform-browser.cjs attaches its probe here.
+    // The checkpoint tools/platform-browser.cjs attaches its probe to.
     id=nextId;
     if(options.push){const url=new URL(location.href);url.search=`?game=${nextId}`;history.pushState(null,"",url);}
     status.textContent=titles[id];
@@ -737,7 +689,7 @@ function initializeModule(module,config,sequence){
   moduleLoadQueue=work.catch(()=>{});return work;
 }
 window.addEventListener("popstate",()=>{const query=new URLSearchParams(location.search);switchGame(query.get("game") || "launcher",false,query.get("level"));});
-window.addEventListener("pagehide",()=>{leaving=true;++loadSequence;stopSounds();stopProgram();if(ready)shell._web_destroy();audio?.close();});
+window.addEventListener("pagehide",()=>{leaving=true;++loadSequence;stopSounds();if(ready)shell._web_destroy();audio?.close();});
 window.addEventListener("pageshow",event=>{if(event.persisted)location.reload();});
 canvas.addEventListener("webglcontextlost",event=>{event.preventDefault();leaving=true;stopSounds();status.textContent="Display connection lost. Reload to continue.";});
 start().catch(startupFailed);

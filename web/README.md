@@ -71,12 +71,6 @@ launcher, and check that both `<game>.js` and `<game>.wasm` return HTTP 200.
 A direct `?game=<id>` load only verifies the game route, not launcher
 registration.
 
-A game that renders its own frames is added differently: its manifest names
-a `browser_program`, its files live in `games/<id>/web/`, and there is no
-`<game>.wasm`. Check instead that the program and the files it fetches under
-`runtime/games/<id>/web/` return HTTP 200. The contract is in
-`docs/platform-api.md` under "Browser programs".
-
 Run these focused checks before the full suite:
 
 ```sh

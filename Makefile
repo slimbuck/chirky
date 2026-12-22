@@ -193,7 +193,7 @@ test: $(GAME_TARGETS) play-test
 	/tmp/gpu-timing-test
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/director_client.c src/platform/linux/director_client.c -pthread -o /tmp/director-client-test
 	/tmp/director-client-test
-	$(NODE) --test dashboard/editors.test.js dashboard/ppm.test.js dashboard/launcher.test.js dashboard/play.test.js dashboard/robot-preview.test.js tests/robot_asset.test.cjs tests/architecture.test.cjs tests/director_server.test.mjs tests/game_catalog.test.cjs tests/player_audio.cjs tests/player_input.cjs tests/player_program.cjs tests/web_package.cjs
+	$(NODE) --test dashboard/editors.test.js dashboard/ppm.test.js dashboard/launcher.test.js dashboard/play.test.js dashboard/robot-preview.test.js tests/robot_asset.test.cjs tests/architecture.test.cjs tests/director_server.test.mjs tests/game_catalog.test.cjs tests/player_audio.cjs tests/player_input.cjs tests/web_package.cjs
 	sh tests/service_install.sh
 	python3 tests/provision.py
 	mkdir -p build
@@ -201,11 +201,8 @@ test: $(GAME_TARGETS) play-test
 	/tmp/splash-runtime-test
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/launcher_runtime.c -o /tmp/launcher-runtime-test
 	/tmp/launcher-runtime-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) -Werror -fsyntax-only tests/scanout_header.c
-	$(CXX) -Isrc/platform/linux -std=c++11 -Wall -Wextra -Wpedantic -Werror -fsyntax-only -x c++ tests/scanout_header.c
 	mkdir -p build/tests
-	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared tests/scanout_module.c -o build/tests/scanout-module.so
-	$(CC) $(CPPFLAGS) $(CFLAGS) -DSCANOUT_FIXTURE_PLAIN -fPIC -shared tests/scanout_module.c -o build/tests/plain-module.so
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared tests/frame_module.c -o build/tests/frame-module.so
 	$(CC) $(CPPFLAGS) $(CFLAGS) -ffunction-sections -fdata-sections tests/host_runtime.c src/platform/linux/input_bindings.c src/rect_renderer.c $(CORE_SOURCES) $(PLATFORM_SOURCES) -pthread -Wl,--gc-sections -ldl -l:libGLESv2.so.2 -o /tmp/host-runtime-test
 	/tmp/host-runtime-test $(CURDIR)/build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -Igames/phosphor-run tests/phosphor_runtime.c games/phosphor-run/*.c -lm -o /tmp/phosphor-runtime-test
