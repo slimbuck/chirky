@@ -136,6 +136,19 @@ logical buttons, menus, mapping workflow, game runtime and rendering are shared.
 Controller mappings are saved per browser-reported device identity. Unrecognized
 USB adapters use the same mapping wizard as standard controllers.
 
+## Headless platform
+
+`src/platform/headless/` is a third host used only for validation.
+`host.c` builds `build/chirky-play`: the shared console, runtime, asset store
+and image cache, driven by a button script at one fixed step per frame, with
+no display, input device, clock, network or saved state. `renderer.c`
+implements `src/rect_renderer.h` in software and must keep the same pixel
+rules as `src/rect_renderer.c`. Games are compiled from the same sources into
+`build/play/games/<id>.so` with `portable_math.h` force-included, so float
+maths rounds identically under every C library. The host reads manifests for
+`id`, `name`, `role` and `launcher_order` and loads modules by id; it never
+branches on a particular game. See [scripted play](scripted-play.md).
+
 ## GPU rendering
 
 Rectangles, textures and opaque meshes share `src/rect_renderer.c` on GLES2 and
@@ -172,7 +185,9 @@ export. Do not add another hand-maintained game-id list.
 then covers the portable runtime, real game modules, Linux host behavior,
 catalog generation, dashboard serving, and package validation. `make web`
 builds one web host and a side module for each `games/*/game.c`, then generates the
-catalog and asset package. Browser checks and a real Pi deployment remain
+catalog and asset package. It also plays the scripted scenarios in `tests/play/`
+through the headless host and compares every frame and sound event with
+approved references. Browser checks and a real Pi deployment remain
 required for platform rendering, DRM, input-device, and audio behavior.
 
 ABI 15 adds load-time RGBA image creation and camera-projected sprite drawing.

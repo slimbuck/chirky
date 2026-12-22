@@ -185,6 +185,11 @@ and browser packaging without requiring a live Pi or access to DRM/input
 devices. It includes Linux-specific tests, so the full suite is not a native
 macOS test command.
 
+`make play-test` is the part that runs anywhere, macOS included: it plays
+button scripts against every game with no display or controller and compares
+each frame with approved references. `make play GAME=<id> INPUT=...` captures
+frames to look at. See [scripted play](docs/scripted-play.md).
+
 For rendering or catalog changes, also select the affected games through the
 launcher and inspect them in the browser; a successful build alone does not
 verify appearance or integration. The [browser guide](web/README.md#test-and-publish)
