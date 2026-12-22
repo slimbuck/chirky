@@ -26,14 +26,14 @@ function gameCatalog(root = ROOT) {
       const manifest = path.join(directory, entry.name, "game.conf");
       if (!fs.existsSync(manifest)) return null;
       const values = parseManifest(fs.readFileSync(manifest, "utf8"));
-      // A game is a module built from game.c, or in the browser a program
+      // A game is a module built from game.c or game.cpp, or in the browser a program
       // that presents its own frames (docs/platform-api.md). A manifest
       // naming a program that is not installed describes no browser game.
       const program = values.browser_program || "";
       if (program && !PROGRAM.test(program))
         throw new Error(`Invalid browser program for ${entry.name}`);
       const installed = program && fs.existsSync(path.join(directory, entry.name, program));
-      if (!installed && !fs.existsSync(path.join(directory, entry.name, "game.c"))) return null;
+      if (!installed && !["game.c", "game.cpp"].some(source => fs.existsSync(path.join(directory, entry.name, source)))) return null;
       if (!ID.test(values.id || "") || values.id !== entry.name)
         throw new Error(`Game id must match its directory: ${entry.name}`);
       if (!values.name || !values.description || !values.module)

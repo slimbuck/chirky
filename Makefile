@@ -29,7 +29,8 @@ EMCC ?= $(if $(wildcard $(EMSDK)/upstream/emscripten/emcc),$(EMSDK)/upstream/ems
 WEB_FLAGS = -D_GNU_SOURCE -Iinclude -Isrc -std=c11 -O2 -Wall -Wextra -sGL_PREINITIALIZED_CONTEXT=1 -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sFORCE_FILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=FS,ccall,HEAPU8 --no-entry
 WEB_COMMON = src/platform/web/host.c src/platform/web/asset_platform.c src/rect_renderer.c $(CORE_SOURCES)
 WEB_HEADERS = $(wildcard include/*.h src/*.h src/platform/web/*.h)
-WEB_TARGETS = $(patsubst games/%/game.c,build/web/%.wasm,$(wildcard games/*/game.c))
+WEB_TARGETS = $(patsubst games/%/game.c,build/web/%.wasm,$(wildcard games/*/game.c)) $(patsubst games/%/game.cpp,build/web/%.wasm,$(wildcard games/*/game.cpp))
+EMXX ?= $(patsubst %emcc,%em++,$(EMCC))
 .SECONDEXPANSION:
 
 web: build/web/launcher.js $(WEB_TARGETS)
@@ -52,6 +53,12 @@ build/web/launcher.js: $(WEB_COMMON) $(WEB_HEADERS) .emscripten-version
 build/web/%.wasm: games/%/game.c $$(wildcard games/$$*/*.c games/$$*/*.h) $(WEB_HEADERS) .emscripten-version
 	mkdir -p $(@D)
 	$(EMCC) -D_GNU_SOURCE -Iinclude -std=c11 -O2 -Wall -Wextra -fvisibility=hidden -sSIDE_MODULE=2 -sEXPORTED_FUNCTIONS=_chirky_game_entry $(wildcard games/$*/*.c) -o $@
+
+# A C++ game: every .cpp below its folder, as for the Pi. The browser has
+# one thread.
+build/web/%.wasm: games/%/game.cpp $$(shell find games/$$* -name '*.cpp' -o -name '*.h') $(WEB_HEADERS) .emscripten-version
+	mkdir -p $(@D)
+	$(EMXX) -D_GNU_SOURCE -Iinclude $(filter-out -pthread,$(GAME_CXXFLAGS)) -sSIDE_MODULE=2 -sEXPORTED_FUNCTIONS=_chirky_game_entry $(shell find games/$* -name '*.cpp') -o $@
 
 all: $(TARGET) $(GAME_TARGETS)
 
@@ -164,6 +171,8 @@ test: $(GAME_TARGETS) play-test
 	/tmp/save-store-test
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/asset_store.c src/asset_store.c src/platform/linux/asset_platform.c -pthread -o /tmp/asset-store-test
 	/tmp/asset-store-test
+	$(CC) $(CPPFLAGS) $(CFLAGS) tests/asset_awaited.c src/asset_store.c -o /tmp/asset-awaited-test
+	/tmp/asset-awaited-test
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/audio_mixer.c -pthread -ldl -o /tmp/audio-mixer-test
 	/tmp/audio-mixer-test
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/audio_samples.c src/asset_store.c src/platform/linux/asset_platform.c -pthread -ldl -o /tmp/audio-samples-test

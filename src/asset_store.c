@@ -434,7 +434,7 @@ static bool take_job(struct asset_store *s, struct asset_job *job)
     }
     for (unsigned i = 0; i < ASSET_STORE_SLOTS; i++) {
         struct asset_slot *slot = &s->slots[i];
-        if (slot->path && slot->pending) {
+        if (slot->path && slot->pending && !asset_platform_awaited(s->platform, slot->path)) {
             slot->pending = false;
             job->handle = slot_handle(s, slot);
             job->type = slot->type;
@@ -538,6 +538,8 @@ chirky_asset asset_store_request(struct asset_store *s, const char *path, enum c
 enum chirky_asset_state asset_store_state(struct asset_store *s, chirky_asset handle)
 {
     if (!s) return CHIRKY_ASSET_FAILED;
+    /* A load that waited for its file (asset_platform_awaited) is tried again. */
+    if(!asset_platform_async(s->platform))drain_jobs(s);
     lock_store(s);
     struct asset_slot *slot = find_slot(s, handle);
     enum chirky_asset_state state = slot ? slot->state : CHIRKY_ASSET_FAILED;

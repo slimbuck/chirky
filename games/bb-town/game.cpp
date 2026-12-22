@@ -27,6 +27,7 @@
 #include <condition_variable>
 #include <mutex>
 #include <random>
+#include <sys/stat.h>
 #ifndef __EMSCRIPTEN__
 #include <thread>
 #endif
@@ -68,6 +69,9 @@ std::vector<uint8_t> readFile(const Text &name) {
 }
 // Lab only: the pictures a scripted run keeps.
 void writeFile(const Text &name, const void *data, size_t bytes) {
+  // Its folder (play/frame.h) may not be there yet: a browser's never is.
+  const size_t slash = name.rfind('/');
+  if (slash != Text::npos && slash > 0) mkdir(name.substr(0, slash).c_str(), 0755);
   FILE *f = fopen(name.c_str(), "wb");
   if (!f || fwrite(data, 1, bytes, f) != bytes) fail("Cannot write " + name);
   if (f) fclose(f);

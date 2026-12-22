@@ -16,10 +16,10 @@ both for a game that makes complete frames in a context of its own:
 [direct frame presentation](#direct-frame-presentation-linux-host-extension)
 on the Linux host, for native modules, and
 [browser programs](#browser-programs-browser-host-extension) in the browser.
-Buttonbrook was their only user. On the Pi it now draws through the GPU
-service and nothing uses direct frame presentation; in the browser it is
-still a browser program. [`gpu-games.md`](gpu-games.md) is the plan that
-removes both; do not build a new game on them.
+Buttonbrook was their only user and now draws through the GPU service on
+both hosts, a native module on the Pi and a side module in the browser.
+Nothing uses either extension; [`gpu-games.md`](gpu-games.md) is the plan
+that removes them. Do not build a new game on them.
 
 ## Game callbacks
 
@@ -445,6 +445,15 @@ through `web_load` after its downloads finish. The browser asset-store implement
 then performs prefetch, reads, and PPM/WAV decoding synchronously against MEMFS
 on the browser main thread. There is no browser asset worker. Game init/parsing
 and WebGL texture uploads also run on that thread, with uploads lazy as above.
+
+A game's files larger than 4 MB are not waited for. `tools/web-assets.js`
+names them in the game's descriptor (`background`), and the page fetches them
+once the game has started. Until one arrives its asset is
+`CHIRKY_ASSET_LOADING` (`asset_platform_awaited`), which a game already has
+to expect because every asset loads in the background on a Pi; it becomes
+ready, or failed, the next time the game reads its state. A file that has
+arrived stays for the next launch. Buttonbrook's 20 MB of recorded voices
+load this way.
 
 When the browser host requests a ready SOUND, it calls the JavaScript
 `onAssetReady` bridge. JavaScript copies the interleaved PCM16 into an

@@ -628,7 +628,7 @@ async function start(){
 async function createModule({default:create},wasmBinary){
   await startupPaint();
   return create({canvas,wasmBinary,preinitializedWebGLContext:displayContext,
-    onSound:playSound,onAssetReady:prepareAssetSound,onAssetSound:playAssetSound,onSamples:playSamples,onVoiceStop:stopVoice,
+    onSound:playSound,onAssetReady:prepareAssetSound,onAssetSound:playAssetSound,onSamples:playSamples,onVoiceStop:stopVoice,onAssetAwaited:file=>awaited.has(file),
     onDirectorConnect,onDirectorDisconnect,onDirectorEvent,onDirectorState,
     onLauncherCount:()=>ids.length,onLauncherName:index=>titles[ids[index]],onLauncherId:index=>ids[index],
     onDiagnostic:index=>catalog[index].role==="diagnostic",
@@ -637,9 +637,24 @@ async function createModule({default:create},wasmBinary){
     onOption:option=>{if(option===-6)requestConsoleFullscreen();else if(option===-7)toggleMute();},
     onButtonLabel,onDeviceLabel,onSaveKeyboard,onKeyboardConflict,onControllerInfo,onSaveController,onSaveRead,onSaveWrite,printErr:message=>console.warn(message)});
 }
-async function loadFiles(module,gameId,isCurrent=()=>true,onProgress=()=>{}){
+// A game's large files (its descriptor's `background`) are fetched after it
+// has started. While one is on its way the asset store sees it as loading
+// (asset_platform_awaited); once here it stays for the next launch.
+const awaited=new Set(),arrived=new Set();
+function fetchLater(list){
+  for(const file of list){
+    if(arrived.has(file) || awaited.has(file) || !files.includes(file))continue;
+    awaited.add(file);
+    checked("runtime/"+file).then(response=>response.arrayBuffer()).then(buffer=>{
+      runtime.FS.mkdirTree("/"+file.slice(0,file.lastIndexOf("/")));runtime.FS.writeFile("/"+file,new Uint8Array(buffer));
+      arrived.add(file);
+    }).catch(error=>console.warn("Could not load",file,error)).finally(()=>awaited.delete(file));
+  }
+}
+async function loadFiles(module,gameId,isCurrent=()=>true,onProgress=()=>{},later=[]){
   const loadedSounds=new Map();
-  const selected=files.filter(file=>gameId==="launcher"?file.startsWith("assets/launcher/"):file.startsWith(`games/${gameId}/`));let completed=0;
+  const selected=files.filter(file=>!later.includes(file) &&
+    (gameId==="launcher"?file.startsWith("assets/launcher/"):file.startsWith(`games/${gameId}/`)));let completed=0;
   await Promise.all(selected.map(async file=>{
     let bytes;
     if(file.endsWith(".conf")){
@@ -677,9 +692,12 @@ async function loadGame(nextId){
       program=started;
       if(!runtime.ccall("web_load_program","number",["string"],[descriptor.config])){stopProgram();throw new Error("Could not initialise the game");}
     }else{
+      const later=Array.isArray(descriptor.background)?descriptor.background:[];
       const [bytes,loadedSounds]=await Promise.all([
-        checked(descriptor.module).then(response=>response.arrayBuffer()),loadFiles(runtime,nextId,()=>sequence===loadSequence)]);
+        checked(descriptor.module).then(response=>response.arrayBuffer()),
+        loadFiles(runtime,nextId,()=>sequence===loadSequence,()=>{},later)]);
       if(sequence!==loadSequence)return;
+      fetchLater(later);
       runtime.FS.writeFile("/"+descriptor.module,new Uint8Array(bytes));
       for(const [path,data] of loadedSounds)sounds.set(path,data);
       const config=descriptor.config;

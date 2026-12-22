@@ -20,7 +20,6 @@ history: the experiments and older copies of the game stay there.
 | `assets/` | The town as the game loads it: `town.json`, `town.poses`, `town.vox`. The game layer writes them itself and `tests/bb-town/check.sh` holds them to that. |
 | `assets/voices.pak` | Every recorded line, one after another: mono 16-bit samples. `play/data.h` has where each begins. |
 | `licenses/` | For the interface font, the pronunciation list and the matrix arithmetic the game layer carries. |
-| `web/` | The browser program published on chirky.org today, built from the old repository. It goes when the browser build is a side module like every other game's. |
 
 `play/seam.h` is the whole interface between the halves and the module's
 entry: every function in it is named `bb_...`, and they are the only names
@@ -36,7 +35,8 @@ On a Pi the game layer has a thread of its own (`play()` in `game.cpp`). It
 prepares frame N+1 while the console's thread, in `render`, uploads and draws
 frame N (`engine/pipeline.h`). Every GL call is made on the console's thread.
 A browser has one thread, and so has a scripted run: there `render` calls the
-game layer itself.
+game layer itself. The browser build is a side module of the console's page
+(`make web`), with the same source and the same entry.
 
 The picture is 298 x 222 whatever the console's picture area is: centred in a
 larger one (a browser), its middle shown in a smaller one. Inside the renderer

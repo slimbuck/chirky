@@ -226,9 +226,15 @@ static Made made;
 // or everywhere when the passes are being timed.
 #ifdef __EMSCRIPTEN__
 static bool errorNow = false;
-static const Kept keptErrors{errorNow};
+// In a browser a read of the error flag waits for the GPU's process to
+// finish everything sent so far: the frame is no longer made while the page
+// goes on. So a frame is asked about only now and then: the first few, where
+// a mistake in a pass shows, and one in every 120 after.
+static bool asking = false;
+static unsigned framesAsked = 0;
+static const Kept keptErrors{errorNow, asking, framesAsked};
 #else
-static const bool errorNow = true;
+static const bool errorNow = true, asking = true;
 #endif
 void error(const char *pass) {
   if (!errorNow && !profile) return;
@@ -273,9 +279,15 @@ static void baseline() {
   glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
   glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
 #endif
-  // The console may leave an error unread (rule 1).
-  for (int i = 0; i < 16 && glGetError() != GL_NO_ERROR; i++) {
-  }
+  // The console may leave an error unread (rule 1). It is read here only
+  // in a frame that is going to be asked about its own.
+#ifdef __EMSCRIPTEN__
+  asking = framesAsked < 4 || framesAsked % 120 == 0;
+  framesAsked++;
+#endif
+  if (asking || profile)
+    for (int i = 0; i < 16 && glGetError() != GL_NO_ERROR; i++) {
+    }
 }
 // The passes need only what the Pi's driver offers, but WebGL 1 does not
 // promise all of that: a phone's has depth textures and no way for a pass to

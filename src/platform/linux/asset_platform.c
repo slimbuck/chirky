@@ -32,6 +32,8 @@ bool asset_platform_start(struct asset_platform *platform,
 
 bool asset_platform_async(const struct asset_platform *platform)
 { return platform!=NULL; }
+bool asset_platform_awaited(const struct asset_platform *platform,const char *path)
+{ (void)platform;(void)path;return false; }
 void asset_platform_lock(struct asset_platform *platform)
 { pthread_mutex_lock(&platform->mutex); }
 void asset_platform_unlock(struct asset_platform *platform)

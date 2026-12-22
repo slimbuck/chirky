@@ -230,11 +230,12 @@ int submit(int refresh, unsigned char *dest, double *times) {
   }
   stamp(6);
 #ifdef __EMSCRIPTEN__
-  // The browser's one question a frame (see error in video.cpp), asked where
-  // the readback has already waited for the frame.
-  errorNow = true;
-  error("frame");
-  errorNow = false;
+  // The browser's question about a frame (see `asking` in video.cpp).
+  if (asking) {
+    errorNow = true;
+    error("frame");
+    errorNow = false;
+  }
 #endif
   return 1;
 }

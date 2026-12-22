@@ -16,10 +16,9 @@ A fifth game, Buttonbrook (`games/bb-town`), is a 3D town in C++ that draws
 with OpenGL ES in the console's context through the GPU service. Its source
 is here: `games/bb-town/README.md` has its layout, its rules and its two
 checks (`tests/bb-town/check.sh` for the game layer, on any machine;
-`tools/bb-town/capture.sh` for the renderer, on a Pi). On a Pi it is built
-from that source. In the browser it is still the program in
-`games/bb-town/web/`, built from the game's old repository: do not edit that
-folder, which goes when the browser build becomes a side module.
+`tools/bb-town/capture.sh` for the renderer, on a Pi). Both targets build it
+from that source: a native module on the Pi, a WebAssembly side module in the
+browser, like every other game.
 
 The local Node dashboard edits working-tree game data and controls one
 configured Pi at a time over SSH/SCP, normally at `chirky.local` with DHCP.
@@ -180,7 +179,8 @@ script syntax, file formats and what is and is not reproducible.
 
 ## Browser Game Registration
 
-- Native and WebAssembly modules are discovered from `games/*/game.c`.
+- Native and WebAssembly modules are discovered from `games/*/game.c`, or
+  `game.cpp` for a C++ game.
   `tools/game-catalog.js` validates the adjacent `game.conf` files and generates
   the browser catalog. Do not add a hand-maintained game-id or title list.
 - A game that makes its own frames is, in the browser, a program named by

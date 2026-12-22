@@ -10,15 +10,16 @@ const { gameCatalog } = require("../tools/game-catalog");
 test("game manifests are the ordered browser catalog", () => {
   const catalog = gameCatalog();
   assert.equal(catalog.version, 1);
-  // A browser program installed from another repository is listed with the
-  // repository's own games; it is that repository's to test.
-  catalog.games = catalog.games.filter(game => !game.program);
   assert.deepEqual(catalog.games.map(game => game.id),
-    ["phosphor-run", "rosey-chop", "bramble-hollow", "circuit-clash", "gpu-check"]);
-  assert.deepEqual(catalog.games.slice(0,3).map(game=>game.order),[10,20,30]);
+    ["phosphor-run", "rosey-chop", "bramble-hollow", "bb-town", "circuit-clash", "gpu-check"]);
+  // Buttonbrook is C++ (game.cpp) and draws with the GPU service; it is a
+  // module like the others, not a browser program.
+  assert.deepEqual(catalog.games.filter(game => game.gpu).map(game => game.id), ["bb-town", "gpu-check"]);
+  assert(catalog.games.every(game => !game.program));
+  assert.deepEqual(catalog.games.slice(0,4).map(game=>game.order),[10,20,30,40]);
   assert(catalog.games.slice(0,3).every(game=>game.icon));
   // Diagnostics sort after the games: GPU Check exercises the GPU service.
-  assert.deepEqual(catalog.games.map(game=>game.role),["game","game","game","game","diagnostic"]);
+  assert.deepEqual(catalog.games.map(game=>game.role),["game","game","game","game","game","diagnostic"]);
   assert.equal(catalog.games.find(game => game.id === "phosphor-run").levelSetting,
     "start_level");
 });
