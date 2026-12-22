@@ -642,24 +642,22 @@ async function loadGame(nextId){
       if(sequence!==loadSequence){started.stop();return;}
       program=started;
       if(!runtime.ccall("web_load_program","number",["string"],[descriptor.config])){stopProgram();throw new Error("Could not initialise the game");}
-      id=nextId;
-      if(options.push){const url=new URL(location.href);url.search=`?game=${nextId}`;history.pushState(null,"",url);}
-      status.textContent=titles[id];
-      return;
+    }else{
+      const [bytes,loadedSounds]=await Promise.all([
+        checked(descriptor.module).then(response=>response.arrayBuffer()),loadFiles(runtime,nextId,()=>sequence===loadSequence)]);
+      if(sequence!==loadSequence)return;
+      runtime.FS.writeFile("/"+descriptor.module,new Uint8Array(bytes));
+      for(const [path,data] of loadedSounds)sounds.set(path,data);
+      const config=descriptor.config;
+      if(game.levelSetting && options.level && /^\d+$/.test(options.level)){
+        const text=runtime.FS.readFile(config,{encoding:"utf8"}),setting=game.levelSetting;
+        runtime.FS.writeFile(config,text.replace(new RegExp(`^${setting}=.*$`,"m"),"")+`\n${setting}=${Number(options.level)}\n`);
+      }
+      const ok=await initializeModule(descriptor.module,config,sequence);
+      if(sequence!==loadSequence)return;
+      if(!ok)throw new Error("Could not initialise the game");
     }
-    const [bytes,loadedSounds]=await Promise.all([
-      checked(descriptor.module).then(response=>response.arrayBuffer()),loadFiles(runtime,nextId,()=>sequence===loadSequence)]);
-    if(sequence!==loadSequence)return;
-    runtime.FS.writeFile("/"+descriptor.module,new Uint8Array(bytes));
-    for(const [path,data] of loadedSounds)sounds.set(path,data);
-    const config=descriptor.config;
-    if(game.levelSetting && options.level && /^\d+$/.test(options.level)){
-      const text=runtime.FS.readFile(config,{encoding:"utf8"}),setting=game.levelSetting;
-      runtime.FS.writeFile(config,text.replace(new RegExp(`^${setting}=.*$`,"m"),"")+`\n${setting}=${Number(options.level)}\n`);
-    }
-    const ok=await initializeModule(descriptor.module,config,sequence);
-    if(sequence!==loadSequence)return;
-    if(!ok)throw new Error("Could not initialise the game");
+    // One checkpoint for modules and programs: tools/platform-browser.cjs attaches its probe here.
     id=nextId;
     if(options.push){const url=new URL(location.href);url.search=`?game=${nextId}`;history.pushState(null,"",url);}
     status.textContent=titles[id];

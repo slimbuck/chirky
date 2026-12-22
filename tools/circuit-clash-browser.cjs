@@ -62,8 +62,10 @@ async function main(){
     assert.equal(await page.eval('fighterProbe.state()'),0);
     await page.eval('document.querySelector("#screen").focus()');await delay(150);
     async function launcherKey(code) {
-      await page.call('Input.dispatchKeyEvent',{type:'keyDown',code,key:code});await delay(100);
-      await page.call('Input.dispatchKeyEvent',{type:'keyUp',code,key:code});await delay(100);
+      // Step the console on each edge: a headless browser's frames are too
+      // irregular to keep two taps of one key apart by timing alone.
+      await page.call('Input.dispatchKeyEvent',{type:'keyDown',code,key:code});await page.eval('fighterProbe.step()');await delay(100);
+      await page.call('Input.dispatchKeyEvent',{type:'keyUp',code,key:code});await page.eval('fighterProbe.step()');await delay(100);
     }
     const catalog=await(await fetch(new URL('catalog.json',assetBase))).json();
     const index=catalog.games.filter(g=>g.role==='game').findIndex(g=>g.id==='circuit-clash');assert(index>=0);
