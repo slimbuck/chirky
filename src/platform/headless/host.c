@@ -17,6 +17,7 @@
 #include "save_data.h"
 #include "viewport.h"
 #include "renderer.h"
+#include "ui_gpu.h"
 #include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -114,7 +115,14 @@ static void discover_games(void)
     while(game_count<MAX_GAMES && (entry=readdir(directory))) {
         if(entry->d_name[0]=='.')continue;
         struct game_record candidate;
-        if(load_manifest(entry->d_name,&candidate))games[game_count++]=candidate;
+        if(!load_manifest(entry->d_name,&candidate))continue;
+        /* Only games built for scripted play are listed: one installed from
+           another repository has a manifest here but no module. */
+        char module[1200];snprintf(module,sizeof(module),"%s/%s.so",modules,candidate.id);
+        FILE *built=fopen(module,"rb");
+        if(!built)continue;
+        fclose(built);
+        games[game_count++]=candidate;
     }
     closedir(directory);
     qsort(games,(size_t)game_count,sizeof(games[0]),compare_games);
@@ -189,6 +197,31 @@ static void label(void *unused,enum chirky_button button,char *out,size_t size)
 {
     (void)unused;
     if(size)snprintf(out,size,"%s",button>=0 && button<CHIRKY_BUTTON_COUNT?pad_labels[button]:"UNBOUND");
+}
+/* Interface service (ABI 18): the shared layout and atlas, drawn by the
+   software renderer as the GPU hosts draw it. */
+static struct ui_gpu ui;
+static struct ui_gpu_target ui_target(void)
+{
+    return (struct ui_gpu_target){&ui,&renderer,offset_x(),offset_y(),api.screen_width,api.screen_height};
+}
+static int ui_text_api(void *unused,enum chirky_ui_font font,int x,int baseline,const char *value,
+    struct chirky_ui_colour colour)
+{
+    (void)unused;struct ui_gpu_target target=ui_target();struct ui_sink sink=ui_gpu_sink(&target);
+    return ui_text(&sink,font,x,baseline,value,colour);
+}
+static void ui_panel_api(void *unused,const struct chirky_ui_panel *panel)
+{
+    (void)unused;struct ui_gpu_target target=ui_target();struct ui_sink sink=ui_gpu_sink(&target);
+    ui_panel(&sink,panel);
+}
+static int ui_button_cap_api(void *unused,enum chirky_button action,int x,int y,struct chirky_ui_colour colour)
+{
+    char text[CHIRKY_INPUT_LABEL_SIZE]="";
+    if((int)action>=0 && action<CHIRKY_BUTTON_COUNT)label(unused,action,text,sizeof(text));
+    struct ui_gpu_target target=ui_target();struct ui_sink sink=ui_gpu_sink(&target);
+    return ui_button_cap(&sink,text,x,y,colour);
 }
 
 /* Sound is an event log: which cue, at what gain, on which frame. */
@@ -573,7 +606,8 @@ int main(int argc,char **argv)
         .draw_sprite=sprite,.sound_play=sound_play,.sound_play_volume=sound_play_volume,.draw_mesh=mesh,
         .image_create=create_image,.draw_text_outlined=outlined,.draw_sprite_projected=projected_sprite,
         .director_connect=director_connect,.director_event=director_event,.director_state=director_state,
-        .save_read=save_read,.save_write=save_write};
+        .save_read=save_read,.save_write=save_write,
+        .ui_text=ui_text_api,.ui_panel=ui_panel_api,.ui_button_cap=ui_button_cap_api};
     console.services=(struct console_services){NULL,load_service,unload_service,save_keyboard_service,
         action_service,display_service,save_display_service,controller_info_service,save_controller_service,
         keyboard_conflict_service};
@@ -663,7 +697,7 @@ int main(int argc,char **argv)
     free(reference.lines);free(scenario_input);
     unload_service(NULL);
     splash_free(&art);image_cache_clear(&images,&renderer);
-    asset_store_destroy(assets);rect_renderer_destroy(&renderer);
+    asset_store_destroy(assets);ui_gpu_destroy(&ui,&renderer);rect_renderer_destroy(&renderer);
     for(int i=0;i<MAX_SAVES;i++)free(saves[i].data);
     free(pixels);
     return ok?status:2;
