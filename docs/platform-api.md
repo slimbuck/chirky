@@ -16,8 +16,10 @@ both for a game that makes complete frames in a context of its own:
 [direct frame presentation](#direct-frame-presentation-linux-host-extension)
 on the Linux host, for native modules, and
 [browser programs](#browser-programs-browser-host-extension) in the browser.
-Buttonbrook is their only user. [`gpu-games.md`](gpu-games.md) is the plan to
-move it to the GPU service and remove both; do not build a new game on them.
+Buttonbrook was their only user. On the Pi it now draws through the GPU
+service and nothing uses direct frame presentation; in the browser it is
+still a browser program. [`gpu-games.md`](gpu-games.md) is the plan that
+removes both; do not build a new game on them.
 
 ## Game callbacks
 

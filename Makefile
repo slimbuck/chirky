@@ -13,6 +13,14 @@ LINUX_HEADERS := $(wildcard src/platform/linux/*.h)
 SOURCES := src/platform/linux/host.c src/platform/linux/input_bindings.c src/rect_renderer.c $(CORE_SOURCES) $(PLATFORM_SOURCES)
 GAME_SOURCES := $(wildcard games/*/game.c)
 GAME_TARGETS := $(patsubst games/%/game.c,build/games/%.so,$(GAME_SOURCES))
+# A game is one module, written in C (games/<id>/game.c and the .c files
+# beside it) or in C++ (games/<id>/game.cpp and every .cpp below it).
+CXX ?= c++
+CXX_GAME_SOURCES := $(wildcard games/*/game.cpp)
+GAME_TARGETS += $(patsubst games/%/game.cpp,build/games/%.so,$(CXX_GAME_SOURCES))
+# No fused multiply-add: the same arithmetic from every compiler and target,
+# so a picture or a recorded run made with one can be compared with another's.
+GAME_CXXFLAGS := -std=c++17 -O3 -ffp-contract=off -fno-math-errno -Wall -Wextra -fvisibility=hidden -pthread
 
 .PHONY: all clean test benchmark performance-benchmark web play play-test play-test-web play-record
 
@@ -56,6 +64,12 @@ $(TARGET): $(SOURCES) $(wildcard include/*.h src/*.h) $(LINUX_HEADERS)
 build/games/%.so: games/%/game.c $$(wildcard games/$$*/*.c games/$$*/*.h) $(wildcard include/*.h)
 	mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -Iinclude -fPIC -shared $(filter %.c,$^) -lm -o $@.next
+	mv $@.next $@
+
+# One compiler run for the whole module. GL comes from the host's process.
+build/games/%.so: games/%/game.cpp $$(shell find games/$$* -name '*.cpp' -o -name '*.h') $(wildcard include/*.h)
+	mkdir -p $(@D)
+	$(CXX) -D_GNU_SOURCE -Iinclude $(GAME_CXXFLAGS) -fPIC -shared $(filter %.cpp,$^) -lm -o $@.next
 	mv $@.next $@
 
 clean:

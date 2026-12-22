@@ -35,6 +35,9 @@ function readOptionalJson(file) {
   catch { return {}; }
 }
 
+// A Pi 3 takes ten minutes to compile a C++ game (Buttonbrook) when its
+// source has changed, and seconds for everything else.
+const BUILD_TIMEOUT_MS = 1_500_000;
 function command(program, args, timeoutMs = 20_000) {
   return new Promise((resolve, reject) => {
     const child = spawn(program, args, { windowsHide: true });
@@ -271,7 +274,7 @@ const routes = {
       // scp overlays files, so explicitly retire the removed diagnostic package.
       const hasLauncher=(await ssh(`test -f ${config.remoteRoot}/config/launcher.conf && printf yes || true`)).stdout==="yes";
       if(!hasLauncher)await command("scp",[...scpArgs(),LAUNCHER_CONFIG,`${config.user}@${config.host}:${config.remoteRoot}/config/launcher.conf`]);
-      const built = await ssh(`cd ${config.remoteRoot} && rm -rf -- games/latency-test && rm -f -- build/games/latency-test.so include/frame_probe.h && make && sudo -n sh deploy/install-service.sh --user ${config.user}`, 180_000);
+      const built = await ssh(`cd ${config.remoteRoot} && rm -rf -- games/latency-test && rm -f -- build/games/latency-test.so include/frame_probe.h && make && sudo -n sh deploy/install-service.sh --user ${config.user}`, BUILD_TIMEOUT_MS);
       legacyInstallation=false;
       json(response, 200, { ok: true, output: built.stdout || "Build is up to date." });
     } catch(error) { config.remoteRoot=previousRoot; throw error; }

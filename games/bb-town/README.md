@@ -1,22 +1,88 @@
-# Buttonbrook (built)
+# Buttonbrook
 
-This folder is a built product, installed here by the Buttonbrook
-repository's `Chirky-fast/build-web.sh <this checkout>`. Do not edit anything
-in it: change the game in that repository, run the script again, and commit
-what it leaves here.
+A small 3D town: Pip walks, talks, rides and counts his way round it. It is
+the one Chirky game that makes its own picture, with OpenGL ES in the
+console's context (the GPU service, `docs/platform-api.md`), where the other
+games ask the console to draw rectangles and sprites.
 
-Built from Buttonbrook commit 3b4e54a.
+It was written in its own repository and brought here as a snapshot of that
+repository's commit `f1b17a0` (branch `claude/pi-optimize`), without its
+history: the experiments and older copies of the game stay there.
 
-- `game.conf` puts Buttonbrook in the launcher. In a browser it is the
-  program in `web/` (see `docs/platform-api.md`, "Browser programs"): the
-  game and its renderer compiled to one WebAssembly program, the page's side
-  of it, the town and the recorded voices. `make web` packages the folder as
-  it is.
-- On a Pi the game is not built from this repository either. Its module
-  (`build/games/bb-town.so`), its program and its private graphics driver are
-  installed on the console by the Buttonbrook repository's `Lab/adapter.sh`,
-  `Lab/push.sh` and `Lab/promote.sh`. A console without them lists the game
-  and cannot start it.
-- The `*-LICENSE.txt` files in `web/` are the notices for the interface's
-  font, the pronunciation list and the matrix arithmetic the program
-  includes.
+## Layout
+
+| Path | What it is |
+|---|---|
+| `game.conf` | The catalog entry. `gpu=1`: the game needs the GPU service. |
+| `game.cpp` | The module's entry (`init`, `update`, `render`, `shutdown`) and the game layer's one translation unit. It stands between the console and the two halves below. |
+| `play/` | The game layer: world, characters, story, menus, interface. It decides what is in each frame and hands the renderer a list of parts, a block of numbers for the camera and lights, and the interface's quads. `play/host.h` is everything it asks of what runs it. |
+| `engine/` | The renderer: sun shadows, bounced light, the camera pass, lighting, silver, the effects, the interface. It knows nothing of the story. `engine/video.cpp` is its one translation unit. |
+| `assets/` | The town as the game loads it: `town.json`, `town.poses`, `town.vox`. The game layer writes them itself and `tests/bb-town/check.sh` holds them to that. |
+| `licenses/` | For the interface font, the pronunciation list and the matrix arithmetic the game layer carries. |
+| `web/` | The browser program published on chirky.org today, built from the old repository. It goes when the browser build is a side module like every other game's. |
+
+`play/seam.h` is the whole interface between the halves and the module's
+entry: every function in it is named `bb_...`, and they are the only names
+the halves share.
+
+## How a frame is made
+
+`update` passes on the buttons and counts one sixtieth of a second. `render`
+calls `gpu_begin`, has the renderer draw into the console's framebuffer, and
+calls `gpu_end`.
+
+On a Pi the game layer has a thread of its own (`play()` in `game.cpp`). It
+prepares frame N+1 while the console's thread, in `render`, uploads and draws
+frame N (`engine/pipeline.h`). Every GL call is made on the console's thread.
+A browser has one thread, and so has a scripted run: there `render` calls the
+game layer itself.
+
+The picture is 298 x 222 whatever the console's picture area is: centred in a
+larger one (a browser), its middle shown in a smaller one. Inside the renderer
+row zero of every image is the top of the picture; the last pass turns it
+over as it places it in the console's framebuffer (`finish`, `engine/frame.h`).
+
+## Rules for changing it
+
+- GL only inside `bb_start`, `bb_paint` (one thread) or `bb_draw` (two), all of
+  which run inside `render`'s `gpu_begin`/`gpu_end`. No context, surface,
+  swap or thread for GL of the game's own.
+- While the console's framebuffer is bound the viewport is the whole
+  framebuffer. Place with vertex positions and a scissor on draws, never a
+  second viewport and never a scissored clear: on the Pi's GPU that breaks
+  clipped geometry in every program until a reboot.
+- The console's drawing has the context between the game's frames. A pass
+  binds its own program, buffers, textures and target, and puts back any
+  enable it changes; `baseline()` (`engine/video.cpp`) sets the rest.
+- Nothing ends the process. A failure is recorded (`fail` in the renderer,
+  `fail`/`leave` in the game layer) and reported upward; the module then
+  shows why and waits for the console's menu.
+- Everything is undone by `shutdown`: every GL object is noted as it is made
+  (`Made`, `engine/video.cpp`) and every variable that can change is named in
+  a `Kept` list beside it. A new variable goes in one.
+- The game layer's arithmetic is compiled without fused multiply-add
+  (`GAME_CXXFLAGS` in the Makefile), so that every compiler and target asks
+  the renderer for the same frames.
+
+`play/data.h` (the interface atlas, the voices' index and the fallback
+pronunciations) is generated. Its generators have not been brought here yet:
+they are `ui/`, `sound/` and `play/make-data.mjs` in the old repository.
+
+## Building
+
+`make` builds `build/games/bb-town.so` with the other games. On a Pi 3 that
+compile takes minutes; `tools/bb-town/cross.sh` builds the same module on a
+Mac in seconds, given a Pi sysroot.
+
+## Checking
+
+- `tests/bb-town/check.sh` plays 61 scripted runs through the game layer with
+  a renderer that records what it is asked and draws nothing. No GPU, a few
+  seconds. A change to `play/` that is meant to change nothing leaves it at
+  "61 of 61 runs as approved"; the script says how to approve one that is
+  meant to.
+- `tools/bb-town/capture.sh` plays a scripted run inside the console on a Pi
+  and compares every frame with the approved pictures' sums
+  (`tests/bb-town/captures/`). This is the check for a change to `engine/`.
+- A line `run=<arguments>` in `game.conf` on a console plays that scripted
+  run in place of the game (`game.cpp`). `play/frame.h` has the arguments.

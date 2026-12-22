@@ -1,0 +1,417 @@
+// Buttonbrook as a Chirky game: the module's entry, and the one translation
+// unit of the game layer (play/), which it includes in order below. The
+// renderer is the other translation unit (engine/video.cpp). README.md has
+// the layout.
+//
+// What this file does is stand between the console and the two:
+//
+//   init      asks the console for the town's files and the progress record
+//   update    passes on the buttons and one sixtieth of a second, starts the
+//             game once the files have arrived, writes progress when asked
+//   render    lends the renderer the console's GL context (chirky_gpu.h) to
+//             draw the frame the game layer has prepared
+//   shutdown  stops everything, so that init can follow in the same process
+//
+// On the console the game layer runs on a thread of its own, made here, and
+// prepares one frame while the console's thread draws the one before
+// (engine/pipeline.h). A browser has one thread, and so has a scripted lab
+// run: there render() calls the game layer itself.
+//
+// Lab: a line "run=<arguments>" in game.conf plays that run in place of
+// "tv 298 222", for example "run=22 298 222 --route --stages --capture"
+// (play/frame.h has the arguments; tools/bb-town/ the scripts that use it).
+#include "chirky_gpu.h"
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <random>
+#ifndef __EMSCRIPTEN__
+#include <thread>
+#endif
+
+#include "play/js.h"
+#include "play/keep.h"
+#include "play/matrix.h"
+#include "play/meshes.h"
+#include "play/parts.h"
+#include "play/data.h"
+#include "play/host.h"
+#include "play/model.h"
+#include "play/json.h"
+#include "play/story.h"
+#include "play/armour.h"
+#include "play/faces.h"
+#include "play/speech.h"
+#include "play/figures.h"
+#include "play/scenery.h"
+#include "play/quest.h"
+#include "play/battle.h"
+#include "play/play.h"
+#include "play/interface.h"
+#include "play/frame.h"
+
+// ---- What the game layer asks of its host (play/host.h) -----------------------
+namespace bb { namespace {
+// The game's clock is the console's: one sixtieth of a second for each
+// update, added up before each step. It stops while the console's menu is
+// open, and a missed refresh does not slow the game.
+static double consoleClock = 0;
+double wallClock() { return consoleClock; }
+// The town's files, by name, as the console delivered them.
+static std::map<Text, std::vector<uint8_t>> files;
+std::vector<uint8_t> readFile(const Text &name) {
+  auto found = files.find(name);
+  if (found == files.end()) { fail("Cannot read " + name); return {}; }
+  return found->second;
+}
+// Lab only: the pictures a scripted run keeps.
+void writeFile(const Text &name, const void *data, size_t bytes) {
+  FILE *f = fopen(name.c_str(), "wb");
+  if (!f || fwrite(data, 1, bytes, f) != bytes) fail("Cannot write " + name);
+  if (f) fclose(f);
+}
+// The console's names for the two buttons, as update() last heard them.
+static std::mutex namesLock;
+static Text names[2] = {"A", "B"};
+Text buttonName(bool primary) {
+  std::lock_guard<std::mutex> hold(namesLock);
+  return names[primary ? 0 : 1];
+}
+static uint32_t randomSeed = 0;
+static bool randomSeeded = false;
+void seedRandom(uint32_t seed) { randomSeed = seed; randomSeeded = true; }
+double random() {
+  if (!randomSeeded) seedRandom(std::random_device{}() & 0x7fffffff);
+  // The script's generator multiplied as a double, losing low bits past 2^53. Keep that.
+  randomSeed = (uint32_t)toI32((double)randomSeed * 1103515245.0 + 12345.0) & 0x7fffffff;
+  return randomSeed / 2147483648.0;
+}
+
+// What stop() puts back (keep.h).
+static const Kept kept_main{consoleClock, files, randomSeed, randomSeeded};
+// The last thing loaded: everything above is as a start must find it.
+static const struct Loaded { Loaded() { remember(); } } loaded;
+} }  // namespace bb
+
+namespace {
+const struct chirky_host_api *api;
+const char *const fileNames[] = {"town.json", "town.poses", "town.vox"};
+enum { FileCount = 3, RecordLimit = 65536 };
+// Loading: the files are on their way. Playing: the game layer is running.
+// Over: it has stopped, and `said` is why.
+enum class Phase { Loading, Playing, Over };
+
+// Everything here is as it is below when the module is loaded, and
+// shutdown() puts it back: init may follow in the same process.
+struct Module {
+  Phase phase = Phase::Loading;
+  std::string said;
+  chirky_asset asked[FileCount] = {};
+  std::vector<bb::Text> run;
+  // The game layer has its own thread.
+  bool threaded = false;
+  // A scripted run has played all its frames.
+  bool finished = false;
+  // A scripted run reads back its pictures (see render).
+  bool lab = false;
+};
+Module module;
+
+// What the console's thread and the game layer's share.
+std::mutex door;
+std::condition_variable knock;
+// One byte of buttons for each update not yet read.
+std::vector<unsigned char> buttons;
+// Updates the game layer has not yet stepped through, and updates since
+// the last render.
+long owed = 0, since = 0;
+bool stopping = false;
+// The game layer's thread has ended.
+bool ended = false;
+// Progress: the record read before the game starts, and one to write.
+std::vector<unsigned char> stored, storing;
+bool storeAsked = false;
+#ifndef __EMSCRIPTEN__
+std::thread playing;
+#endif
+
+// The game layer's thread: its whole life.
+void play() {
+  bb::setup();
+  while (!bb::ending.over) {
+    long steps;
+    {
+      std::unique_lock<std::mutex> hold(door);
+      knock.wait(hold, [] { return owed > 0 || stopping; });
+      if (stopping) break;
+      steps = owed;
+      owed = 0;
+    }
+    bb::consoleClock += steps * (1000.0 / 60);
+    if (!bb::step()) break;
+  }
+  {
+    std::lock_guard<std::mutex> hold(door);
+    ended = true;
+  }
+  // Whoever is waiting for a frame from here stops waiting.
+  bb_halt();
+}
+
+// The game has stopped: by itself, because something failed, or because a
+// scripted run is done. On the console's thread.
+void over() {
+  if (module.phase == Phase::Over) return;
+#ifndef __EMSCRIPTEN__
+  if (playing.joinable()) {
+    {
+      std::lock_guard<std::mutex> hold(door);
+      stopping = true;
+    }
+    knock.notify_all();
+    bb_halt();
+    playing.join();
+  }
+#endif
+  const char *renderer = bb_error();
+  module.said = !bb::ending.why.empty() ? bb::ending.why : renderer && *renderer ? renderer : "Finished";
+  if (module.said != "Finished") fprintf(stderr, "Buttonbrook stopped: %s\n", module.said.c_str());
+  else fprintf(stderr, "Buttonbrook finished\n");
+  module.phase = Phase::Over;
+}
+
+// The arguments of this run: the console's play, or the lab's line in game.conf.
+std::vector<bb::Text> arguments(const char *config) {
+  std::string line = "tv 298 222";
+  if (FILE *f = config ? fopen(config, "r") : nullptr) {
+    char text[512];
+    while (fgets(text, sizeof text, f))
+      if (!strncmp(text, "run=", 4)) line = std::string(text + 4, strcspn(text + 4, "\r\n"));
+    fclose(f);
+  }
+  std::vector<bb::Text> words;
+  for (const bb::Text &word : bb::split(line, ' ')) if (!word.empty()) words.push_back(word);
+  return words;
+}
+
+bool init(const struct chirky_host_api *host, const char *config) {
+  api = host;
+  if (!chirky_gpu_available(api)) return false;
+  module = Module();
+  module.run = arguments(config);
+  for (int i = 0; i < FileCount; i++) {
+    module.asked[i] = api->asset_request(api->context, (std::string("games/bb-town/assets/") + fileNames[i]).c_str(), CHIRKY_ASSET_BLOB);
+    if (!module.asked[i]) return false;
+  }
+  // Progress. Before this game had its own name on the console it was kept
+  // under another: read that if there is nothing under this one.
+  stored.clear();
+  if (api->save_read && api->save_write) {
+    stored.resize(RecordLimit);
+    size_t n = api->save_read(api->context, "bb-town", "progress", stored.data(), stored.size());
+    if (!n) n = api->save_read(api->context, "bb-fast", "progress", stored.data(), stored.size());
+    stored.resize(n);
+  }
+  return true;
+}
+
+// The files have arrived: start the game.
+void begin() {
+  for (int i = 0; i < FileCount; i++) {
+    const struct chirky_asset_view view = api->asset_data(api->context, module.asked[i]);
+    const unsigned char *bytes = (const unsigned char *)view.data;
+    bb::files[fileNames[i]].assign(bytes, bytes + view.size);
+    api->asset_release(api->context, module.asked[i]);
+    module.asked[i] = 0;
+  }
+  bb::args = module.run;
+  module.lab = bb::hasArg("--stages");
+  module.phase = Phase::Playing;
+#ifndef __EMSCRIPTEN__
+  module.threaded = bb::ownThread();
+  if (module.threaded) {
+    playing = std::thread(play);
+    return;
+  }
+#endif
+  bb::setup();
+  if (bb::ending.over) over();
+}
+
+void update(const struct chirky_input *input) {
+  if (module.phase == Phase::Loading) {
+    bool ready = true;
+    for (chirky_asset one : module.asked) {
+      const enum chirky_asset_state state = api->asset_status(api->context, one);
+      if (state == CHIRKY_ASSET_FAILED) {
+        module.said = "A file of the town is missing";
+        module.phase = Phase::Over;
+        return;
+      }
+      ready &= state == CHIRKY_ASSET_READY;
+    }
+    if (!ready) return;
+    begin();
+  }
+  if (module.phase != Phase::Playing) return;
+  static const enum chirky_button order[] = {CHIRKY_BUTTON_LEFT,    CHIRKY_BUTTON_RIGHT,     CHIRKY_BUTTON_UP,   CHIRKY_BUTTON_DOWN,
+                                             CHIRKY_BUTTON_PRIMARY, CHIRKY_BUTTON_SECONDARY, CHIRKY_BUTTON_START};
+  // What the two buttons are called on the controller in use. A name too
+  // long for a cap is cut to its first letter.
+  for (int which = 0; which < 2; which++) {
+    char text[32] = "";
+    api->button_label(api->context, which ? CHIRKY_BUTTON_SECONDARY : CHIRKY_BUTTON_PRIMARY, text, sizeof text);
+    bb::Text name = text;
+    if (name.empty()) name = which ? "B" : "A";
+    if (name.size() > 2) name.resize(1);
+    std::lock_guard<std::mutex> hold(bb::namesLock);
+    bb::names[which] = name;
+  }
+  unsigned char now = 0;
+  for (int bit = 0; bit < 7; bit++)
+    if (input->buttons[order[bit]]) now |= 1u << bit;
+  std::vector<unsigned char> record;
+  {
+    std::lock_guard<std::mutex> hold(door);
+    if (buttons.size() < 255) buttons.push_back(now);
+    owed++;
+    since++;
+    if (storeAsked) record.swap(storing), storeAsked = false;
+  }
+  knock.notify_all();
+  // At most one record an update: the console syncs each to the card.
+  if (!record.empty() && api->save_write) api->save_write(api->context, "bb-town", "progress", record.data(), record.size());
+}
+
+// The console's own text, while there is no picture of the game's.
+void notice(const char *text) {
+  const int w = api->screen_width, h = api->screen_height;
+  if (api->ui_text) {
+    const struct chirky_ui_colour gold = {255, 207, 96, 255}, pale = {250, 247, 229, 255}, none = {0, 0, 0, 0};
+    const int title = api->ui_text(api->context, CHIRKY_UI_FONT_BOLD, 0, 0, "Buttonbrook", none);
+    api->ui_text(api->context, CHIRKY_UI_FONT_BOLD, (w - title) / 2, h / 2 + 6, "Buttonbrook", gold);
+    const int width = api->ui_text(api->context, CHIRKY_UI_FONT_TEXT, 0, 0, text, none);
+    api->ui_text(api->context, CHIRKY_UI_FONT_TEXT, (w - width) / 2, h / 2 - 14, text, pale);
+  } else {
+    api->draw_text(api->context, w / 2 - 66, h / 2 + 19, "BUTTONBROOK", 2, 255, 207, 96);
+    api->draw_text(api->context, 8, h / 2 - 7, text, 1, 250, 247, 229);
+  }
+}
+
+void render() {
+  // The console's border, and the ground when its picture area is larger
+  // than the game's picture.
+  api->fill_rect(api->context, 0, 0, api->screen_width, api->screen_height, 3, 5, 8);
+  bool picture = false;
+  if (module.phase == Phase::Playing) {
+    long fresh;
+    {
+      std::lock_guard<std::mutex> hold(door);
+      fresh = since;
+      since = 0;
+    }
+    struct chirky_gpu_frame frame;
+    if (api->gpu_begin(api->context, &frame)) {
+      const struct bb_place place = {frame.framebuffer, frame.width, frame.height, frame.x, frame.y, frame.picture_width, frame.picture_height};
+      bb_output(&place);
+      int drew;
+      if (module.threaded) drew = bb_draw(fresh > 0);
+      else if (fresh > 0 && !module.finished) {
+        // One thread: the game layer prepares the frame and the renderer
+        // draws it, here.
+        long steps;
+        {
+          std::lock_guard<std::mutex> hold(door);
+          steps = owed;
+          owed = 0;
+        }
+        bb::consoleClock += steps * (1000.0 / 60);
+        if (bb::step()) drew = 1;
+        else if (bb::ending.over) drew = -1;
+        else {
+          // A scripted run has played its frames: its last picture stays.
+          module.finished = true;
+          bb::endPlay();
+          fprintf(stderr, "Buttonbrook run finished\n");
+          drew = bb_draw(0);
+        }
+      } else drew = bb_draw(0);
+      api->gpu_end(api->context);
+      picture = drew > 0;
+      if (drew < 0) over();
+    }
+  }
+  if (!picture) notice(module.phase == Phase::Over ? module.said.c_str() : "Starting");
+}
+
+void shutdown() {
+#ifndef __EMSCRIPTEN__
+  if (playing.joinable()) {
+    {
+      std::lock_guard<std::mutex> hold(door);
+      stopping = true;
+    }
+    knock.notify_all();
+    bb_halt();
+    playing.join();
+  }
+#endif
+  // The renderer, everything it made on the GPU, and every variable of the
+  // game's (play/frame.h).
+  bb::stop();
+  for (chirky_asset &one : module.asked) {
+    if (one) api->asset_release(api->context, one);
+    one = 0;
+  }
+  module = Module();
+  buttons.clear();
+  owed = since = 0;
+  stopping = ended = storeAsked = false;
+  std::vector<unsigned char>().swap(stored);
+  std::vector<unsigned char>().swap(storing);
+}
+}  // namespace
+
+// ---- What the game layer calls here (play/seam.h) -----------------------------
+extern "C" {
+int bb_pollControls(unsigned char *data, unsigned capacity) {
+  std::lock_guard<std::mutex> hold(door);
+  if (stopping) return -1;
+  const unsigned n = std::min<size_t>(capacity, buttons.size());
+  memcpy(data, buttons.data(), n);
+  buttons.erase(buttons.begin(), buttons.begin() + n);
+  return (int)n;
+}
+int bb_saveLoad(unsigned char *data, unsigned capacity) {
+  if (!api->save_read || !api->save_write) return -1;
+  std::lock_guard<std::mutex> hold(door);
+  if (stored.size() > capacity) return 0;
+  memcpy(data, stored.data(), stored.size());
+  return (int)stored.size();
+}
+// The console's thread writes it, at its next update.
+int bb_saveStore(const unsigned char *data, unsigned n) {
+  if (!api->save_write || !n || n > RecordLimit) return 0;
+  std::lock_guard<std::mutex> hold(door);
+  storing.assign(data, data + n);
+  storeAsked = true;
+  return 1;
+}
+// Sound comes through the console (docs/gpu-games.md, section 5): not yet.
+int bb_soundStart(const char *, const char *) { return 0; }
+void bb_soundTone(float, float, float, float, int) {}
+void bb_soundClip(unsigned, unsigned, unsigned, float) {}
+void bb_soundStop(void) {}
+void bb_soundAdvance(double) {}
+int bb_soundState(unsigned *gaps) {
+  if (gaps) *gaps = 0;
+  return 0;
+}
+
+__attribute__((visibility("default"))) const struct chirky_game_api *chirky_game_entry(void) {
+  static const struct chirky_game_api game = {CHIRKY_ABI_VERSION, init, shutdown, update, render};
+  return &game;
+}
+}

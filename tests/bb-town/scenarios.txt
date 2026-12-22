@@ -1,0 +1,125 @@
+# label frames arguments   (see Lab/trace-all.sh)
+# The measured route: scripted camera cut, two changes of light, no interface.
+route 22 --route --stages --capture
+# The measured drive: walk, orbit, light changes and START resetting the lap.
+drive 140 --drive --stages
+# Unpredicted cuts across the town with the camera spinning.
+sweep 80 --sweep --stages --capture
+# From a fresh start: first-move hints, walking four ways, B+D-pad camera, A walks to Mum,
+# Mum's story with the pickaxe puzzle (wrong answer, counting helper, right answer), stage 0 -> 1, reward,
+# then Mum's everyday line.
+opening 636 --ui --input=12:0,6:1,4:0,6:2,4:0,8:4,4:0,8:8,6:0,10:33,10:34,8:36,8:40,4:32,4:0,3:16,12:0,3:16,66:0,3:16,6:0,3:16,2:0,3:32,36:0,3:16,6:0,3:16,34:0,3:16,74:0,2:1,3:0,2:1,3:0,2:2,3:0,2:2,3:0,2:2,3:0,2:1,3:0,2:1,3:0,3:16,79:0,3:16,66:0,3:16,41:0,3:16,21:0
+# A with nothing in reach walks to the objective across the bridge: A again stops, B stops, a D-pad press stops, then all the way to Mum.
+walk-to 165 --ui --start=0,1,10 --input=8:0,3:16,6:0,3:16,6:0,3:16,6:0,3:32,6:0,3:16,6:0,3:8,6:0,3:16,80:0
+# Stage 0 at the iron: Pip says what it is.
+inspect-iron 96 --ui --start=0,-8.87,-6.7 --input=8:0,3:16,46:0,3:16,16:0
+# Stage 1: mine the three outcrops (A and START ignored while mining, A walks to the next), stage 1 -> 2.
+mine 304 --ui --start=1,-11.12,-6.9 --input=8:0,3:16,2:0,3:16,2:0,3:64,34:0,3:16,25:0,3:16,30:0,3:16,25:0,3:16,100:0,3:64,8:0,2:2,13:0,3:64,8:0
+# Stage 2: Kit's story with the boots puzzle (counting helper, then right), stage 2 -> 3; fit three pieces at the anvil, stage 3 -> 4; Pip's two lines.
+kit-forge 588 --ui --start=2,-8.9,-11.4 --input=8:0,3:16,46:0,3:16,6:0,3:16,2:0,3:16,26:0,2:2,3:0,2:2,3:0,3:16,50:0,2:1,3:0,3:16,60:0,3:16,66:0,3:16,60:0,3:16,60:0,3:16,6:0,3:16,2:0,3:16,56:0,3:16,66:0
+# Stage 3 from down the lane: A walks to the anvil, one piece fitted, walk off wearing the boots.
+anvil-walk 161 --ui --start=3,-9,-7.5 --input=8:0,3:16,40:0,3:16,20:0,20:8,10:0,3:64,8:0,2:2,13:0,3:32,8:0
+# Stage 4 from the road: A walks through the garden gate to Rowan (the camera swings round on approach), his story, stage 4 -> 5.
+rowan-story 320 --ui --start=4,8.5,-9.6 --input=8:0,3:16,34:0,3:16,51:0,3:16,51:0,3:16,6:0,3:16,2:0,3:16,51:0,3:16,76:0
+# Stage 5: Rowan's lullaby panel: wrong note, Hear Rowan, B leaves, back in, the four notes, encore, stage 5 -> 6.
+song 378 --ui --start=5,8.56,-15.2 --input=8:0,3:16,20:0,3:16,8:0,2:2,3:0,3:16,8:0,2:1,3:0,2:1,3:0,3:16,60:0,3:32,10:0,3:16,10:0,3:16,8:0,2:2,3:0,2:2,3:0,3:16,8:0,2:1,3:0,3:16,8:0,2:2,3:0,3:16,52:0,3:16,6:0,3:16,2:0,3:16,76:0
+# Stage 6: Kit's story with the moonstone puzzle; then the stone set at the anvil, stage 6 -> 7.
+kit-sword 395 --ui --start=6,-8.9,-11.4 --input=8:0,3:16,36:0,3:16,26:0,2:2,3:0,3:16,75:0,3:16,56:0,3:16,36:0,3:16,78:0,3:64,8:0,2:2,13:0,3:64,8:0
+# Stage 8: Rowan's last story, stage 8 -> 9, the ending panel, then the happy town.
+ending 307 --ui --start=8,8.56,-15.2 --input=8:0,3:16,46:0,3:16,36:0,3:16,51:0,3:16,56:0,3:16,10:0,25:8,40:0
+# Stage 7: the lair from the road. Shield the first sneeze, dodge the second, take the third; the three echoes answered; Ember's thanks; A returns to town, stage 7 -> 8.
+battle 658 --ui --start=7,21,10 --input=8:0,3:16,30:0,3:16,20:0,3:16,68:0,2:2,3:0,3:16,60:0,12:1,60:0,3:16,12:0,2:1,3:0,3:16,60:0,6:4,70:0,3:16,120:0,3:16,78:0
+# Stage 8 at the lair: Rematch; B leaves before the fight; back in; START does nothing; run to every wall; B retreats in mid-sneeze.
+retreat 195 --ui --start=8,21,10 --input=8:0,3:16,20:0,3:32,15:0,3:16,15:0,3:64,6:0,3:16,6:0,22:1,20:4,5:2,3:32,40:0
+# Stage 9 rematch with the second set of echoes: hit by the first sneeze, counting helper, shield, dodge, win, return; nothing advances.
+rematch 673 --ui --start=9,21,10 --input=8:0,3:16,15:0,3:16,70:0,2:2,3:0,2:2,3:0,3:16,60:0,2:1,3:0,3:16,60:0,3:16,60:0,2:1,3:0,3:16,10:0,2:1,3:0,3:16,60:0,10:1,12:8,6:10,40:0,3:16,60:0,3:16,6:0,3:32,50:0,3:16,68:0
+# --enter=cave: straight into the lair on frame 5 and out again on frame 50, no buttons.
+cave-enter 75 --ui --start=7,18,9 --enter=cave,5,50
+# Poppy (cat) at stage 0: the hint line and the everyday line.
+poppy 124 --ui --start=0,20.3,-11.2 --input=8:0,3:16,30:0,3:16,36:0,3:16,21:0
+# Bean (bear, wanders) at stage 0: the hint line and the everyday line.
+bean 122 --ui --start=0,-4.6,10.4 --input=8:0,3:16,39:0,3:16,25:0,3:16,21:0
+# Gran (bun) at stage 0: the hint line and the everyday line.
+gran 137 --ui --start=0,-20,-11.8 --input=8:0,3:16,40:0,3:16,39:0,3:16,21:0
+# Fig (cat, wanders), reached by walking up at stage 0: the hint line and the everyday line.
+fig 148 --ui --start=0,10.5,9.5 --input=8:0,14:4,6:0,3:16,36:0,3:16,34:0,3:16,21:0
+# Bram (bear) at stage 0 with A and B pressed together every other frame: opens and finishes a line in one frame, a press too soon after is ignored, both lines, close.
+bram 58 --ui --start=0,-20.6,6.8 --input=8:0,1:48,1:0,1:48,1:0,1:48,1:0,1:48,1:0,1:48,21:0
+# Dot (cat, wanders) at stage 0: the hint line and the everyday line.
+dot 136 --ui --start=0,21.6,6.9 --input=8:0,3:16,37:0,3:16,41:0,3:16,21:0
+# Kit (bear) at stage 0: the hint line and the everyday line.
+kit 133 --ui --start=0,-10.42,-10.9 --input=8:0,3:16,34:0,3:16,41:0,3:16,21:0
+# Clover (bun, wanders, faces north) at stage 0: the hint line and the everyday line.
+clover 121 --ui --start=0,9.8,11.4 --input=8:0,3:16,38:0,3:16,25:0,3:16,21:0
+# Rowan (fox) at stage 0: the hint line and the everyday line.
+rowan 142 --ui --start=0,8.56,-15.2 --input=8:0,3:16,40:0,3:16,44:0,3:16,21:0
+# Stage 2: the anvil before Kit has the iron (Pip's line), then stage 5 lines are in anvil-late.
+anvil-cave-early 81 --ui --start=1,-7.22,-11.3 --input=8:0,3:16,31:0,3:16,16:0
+# Stage 5 at the anvil: Pip's line about the helmet.
+anvil-late 90 --ui --start=5,-7.22,-11.3 --input=8:0,3:16,40:0,3:16,16:0
+# Stage 3 at the lair: the camera reveal on approach, Pip reads the warning.
+cave-warning 132 --ui --start=3,17.4,10.6 --input=8:0,8:2,10:4,6:0,3:16,58:0,3:16,16:0
+# The blue bike by the house: mount, turn beside the fence and hop off (the first landing spot is blocked, the second is used), mount again, ride a loop, hop off.
+bike 194 --ui --start=0,-7.6,7.4 --input=8:0,3:16,6:0,14:2,14:0,3:16,8:0,3:16,6:0,14:8,16:2,24:4,14:1,10:0,3:16,10:0,8:8,10:0
+# The red car on the lane: mount, drive, turn, hit the kerb, park and exit; menu map while riding refuses to walk.
+car 210 --ui --start=0,-12.9,11.9 --input=8:0,3:16,6:0,20:8,30:2,3:64,6:0,3:16,6:0,3:64,6:0,30:4,20:1,15:0,3:16,10:0,8:8,10:0
+# The east car and the east bike at stage 9: drive south past the bike shop, park, walk to the bike, ride, hop off.
+rides-east 220 --ui --start=9,15.3,-1.6 --input=8:0,3:16,6:0,20:8,15:0,3:16,10:0,10:8,2:0,3:16,6:0,20:2,20:4,30:1,15:0,3:16,26:0
+# --enter=home (home theme): walk up, A walks to the postcard, pick it up (two lines), A walks to the door, A goes outside.
+room-home 309 --ui --enter=home --input=10:0,6:4,4:0,3:16,40:0,3:16,63:0,3:16,40:0,3:16,12:0,3:16,50:0,3:16,46:0
+# --enter=bakery,4,60 (cafe theme): in on frame 4 and out on frame 60 with no buttons.
+room-bakery 85 --ui --start=0,-21,5 --enter=bakery,4,60
+# Kit's Forge (post theme) entered by A at its door at stage 2: bump every wall and the furniture; menu map indoors refuses to walk; out by A.
+room-forge 326 --ui --start=2,-9,-13.8 --input=8:0,3:16,10:0,22:1,34:4,8:8,44:2,32:8,24:2,10:1,4:0,3:64,8:0,2:8,3:0,3:16,6:0,2:2,3:0,2:8,3:0,2:8,3:0,3:16,6:0,3:32,6:0,3:16,46:0
+# --enter=book (books theme): B+D-pad tilts the camera indoors, walk to the postcard by hand, pick it up, leave it open a while, then out on frame 150.
+room-book 267 --ui --start=4,10,5 --enter=book,3,150 --input=10:0,10:36,16:40,6:33,6:34,3:0,18:4,4:0,3:16,59:0,3:16,40:0,3:16,66:0
+# --enter=bike (bike theme, with the bicycle on show) at night at stage 9: walk round, the journal's satchel with everything in it, then Start over from indoors: back outside, the first-move hints with no objective.
+room-bike 218 --ui --hour=21.4 --start=9,19,8 --enter=bike --input=10:0,10:4,20:2,10:8,10:1,3:64,8:0,2:2,13:0,2:2,3:0,2:4,3:0,3:16,8:0,3:16,68:0,10:8,10:0
+# --enter=paint (art theme): postcard picked up, then the journal lists the card.
+room-paint 162 --ui --enter=paint --input=10:0,18:4,4:0,3:16,6:0,3:16,2:0,3:16,6:0,3:16,2:0,3:16,6:0,3:64,6:0,2:2,3:0,2:4,23:0,2:4,13:0,3:32,16:0
+# START opens the map: rows by tap, held Down auto-repeats through the whole list and wraps, Up wraps back, A walks to the Story Nook over the bridge, START again stops, B and START close.
+menu-map 326 --ui --input=10:0,3:64,8:0,2:8,3:0,2:8,3:0,2:8,3:0,60:8,6:0,2:4,3:0,2:4,3:0,40:4,6:0,2:8,3:0,2:8,3:0,2:8,3:0,2:8,3:0,2:8,3:0,3:16,60:0,3:64,10:0,3:32,8:0,3:64,10:0,3:64,20:0
+# Stage 6 by Fig: a chat, then the journal: satchel (A buzzes), a friend met (heart), A walks to a friend, journal again.
+menu-journal 275 --ui --start=6,10.5,6.2 --input=8:0,3:16,34:0,3:16,6:0,3:64,8:0,2:2,13:0,3:16,6:0,2:8,3:0,2:8,3:0,2:8,3:0,2:8,3:0,2:8,13:0,20:8,6:0,2:4,3:0,2:4,3:0,3:16,40:0,3:64,8:0,2:8,3:0,2:8,13:0,3:64,18:0
+# Settings: time of day round all four, clock stopped and started, sound off and on, voices to English and back, Start over armed, disarmed by moving, then confirmed; left/right page wrap.
+menu-settings 377 --ui --start=3,-9,8 --input=8:0,10:2,3:64,8:0,2:1,3:0,3:16,8:0,3:16,8:0,3:16,8:0,3:16,8:0,2:8,3:0,3:16,8:0,3:16,8:0,2:8,3:0,3:16,8:0,3:16,14:0,2:8,3:0,3:16,40:0,3:16,40:0,2:2,3:0,2:1,3:0,2:1,3:0,2:2,3:0,2:4,3:0,3:16,8:0,2:4,3:0,2:8,3:0,3:16,8:0,3:16,68:0
+# Clock stopped and sound off from the menu at stage 1, then Mum's everyday line in silence and a silent walk.
+muted 185 --ui --start=1,-10.3,6.3 --input=8:0,3:64,8:0,2:1,3:0,2:8,3:0,3:16,6:0,2:8,3:0,3:16,6:0,3:64,8:0,3:16,40:0,3:16,6:0,20:8,20:2,10:0
+# Voices set to English, then Rowan's story at stage 4 read out in English.
+english 398 --ui --start=4,8.56,-15.2 --input=8:0,3:64,8:0,2:1,3:0,2:4,3:0,2:4,3:0,3:16,50:0,3:32,8:0,3:16,51:0,3:16,51:0,3:16,66:0,3:16,51:0,3:16,46:0
+# --silver: the finished armour as polished silver, walking at stage 0.
+silver 70 --ui --silver --input=10:0,10:1,10:8,10:2,10:0
+# --silver=sculpted at stage 1: the crafted helmet, breastplate and pick; mining with the long pick; then the bike.
+silver-sculpted 81 --ui --silver=sculpted --start=1,-11.12,-6.9 --input=8:0,3:16,30:0,10:10,10:0
+# --silver=sculpted at stage 7 on the bike, then Mum's everyday line in the crafted armour with the Songblade.
+silver-ride 84 --ui --silver=sculpted --start=7,-7.6,7.4 --input=8:0,3:16,6:0,16:1,12:0,3:16,16:0
+# --silver=grey: steel finish.
+silver-grey 50 --ui --silver=grey --input=10:0,10:4,10:0
+# --silver=sculpted,close: the look-development framing.
+silver-close 30 --silver=sculpted,close
+# --silver=mask: every silver part painted one flat colour.
+silver-mask 12 --ui --silver=mask
+# --hour=23.97: lamps lit, the clock wraps past midnight while walking.
+midnight 90 --ui --hour=23.97 --start=0,-9,6.23 --input=10:0,30:8,20:2,10:0
+# --hour=17.97 at stage 2 behind the house: the clock passes six in the evening (moon icon, night flecks) while the camera orbits once; the objective pin is on screen when Kit is on the near side and an arrow otherwise.
+dusk 106 --ui --hour=17.97 --start=2,-9,-6.6 --input=10:0,66:33,10:0
+# --hour=5.47: night into morning from the east road, the objective arrow all the way round as the camera orbits.
+dawn 130 --ui --hour=5.47 --start=4,14,-8 --input=10:0,70:34,20:4,10:0
+# Stage 2 standing at the mined iron: the map's Iron row answers You're here; then A walks to Kit and the camera swings round as he nears.
+map-here 168 --ui --start=2,-8.87,-6 --input=8:0,3:64,8:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,3:16,30:0,3:16,60:0
+# --enter=cave at stage 3 without the armour: nothing happens.
+cave-refused 20 --ui --start=3,20,10 --enter=cave,5
+# The south-west corner of town at stage 9: walk into the west and south edges and a tree.
+bounds 114 --ui --start=9,-24.7,21.3 --input=8:0,8:1,10:8,30:2,30:5,8:0
+# From a fresh start, all eleven buildings by way of the map: each is walked to over lanes and bridges, entered, its postcard picked up and left again; the last one fills the album; the journal then scrolls through every card.
+album 2659 --ui --input=10:0,3:64,4:0,2:8,1:0,3:16,16:0,3:16,8:0,16:4,3:0,3:16,4:0,3:16,2:0,3:16,6:0,3:16,2:0,3:16,6:0,3:16,26:0,3:16,8:0,3:64,4:0,2:8,1:0,2:8,1:0,3:16,80:0,3:16,8:0,16:4,3:0,3:16,4:0,3:16,2:0,3:16,6:0,3:16,2:0,3:16,6:0,3:16,26:0,3:16,8:0,3:64,4:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,3:16,68:0,3:16,8:0,16:4,3:0,3:16,4:0,3:16,2:0,3:16,6:0,3:16,2:0,3:16,6:0,3:16,26:0,3:16,8:0,3:64,4:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,3:16,80:0,3:16,8:0,16:4,3:0,3:16,4:0,3:16,2:0,3:16,6:0,3:16,2:0,3:16,6:0,3:16,26:0,3:16,8:0,3:64,4:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,3:16,142:0,3:16,8:0,16:4,3:0,3:16,4:0,3:16,2:0,3:16,6:0,3:16,2:0,3:16,6:0,3:16,26:0,3:16,8:0,3:64,4:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,3:16,82:0,3:16,8:0,16:4,3:0,3:16,4:0,3:16,2:0,3:16,6:0,3:16,2:0,3:16,6:0,3:16,26:0,3:16,8:0,3:64,4:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,3:16,68:0,3:16,8:0,16:4,3:0,3:16,4:0,3:16,2:0,3:16,6:0,3:16,2:0,3:16,6:0,3:16,26:0,3:16,8:0,3:64,4:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,3:16,72:0,3:16,8:0,16:4,3:0,3:16,4:0,3:16,2:0,3:16,6:0,3:16,2:0,3:16,6:0,3:16,26:0,3:16,8:0,3:64,4:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,3:16,182:0,3:16,8:0,16:4,3:0,3:16,4:0,3:16,2:0,3:16,6:0,3:16,2:0,3:16,6:0,3:16,26:0,3:16,8:0,3:64,4:0,2:8,1:0,2:8,1:0,2:8,1:0,3:16,204:0,3:16,8:0,16:4,3:0,3:16,4:0,3:16,2:0,3:16,6:0,3:16,2:0,3:16,6:0,3:16,26:0,3:16,8:0,3:64,4:0,2:8,1:0,2:8,1:0,2:8,1:0,2:8,1:0,3:16,78:0,3:16,8:0,16:4,3:0,3:16,4:0,3:16,2:0,3:16,6:0,3:16,2:0,3:16,6:0,3:16,26:0,3:16,8:0,3:64,6:0,2:2,3:0,60:4,20:0
+# Stored progress: a console with nothing stored yet, left idle (nothing is written).
+save-none 30 save=none --ui
+# Stored progress from stage 6 inside the bakery, with a card for a place that no longer exists: restored, the bakery
+# re-entered on the second frame, and the record written back because the room sets the camera.
+save-room 60 save=bakery --ui
+# Stored progress on the bicycle at night with the clock stopped, sound off, plain armour and out-of-range numbers.
+save-riding 40 save=riding --ui
+# Stored progress that is not a record of this game, and one cut short: both ignored.
+save-broken 20 save=broken --ui
+save-cut 20 save=cut --ui
