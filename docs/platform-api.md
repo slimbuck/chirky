@@ -1,17 +1,23 @@
-# Platform API 18
+# Platform API 19
 
 `include/chirky.h` defines the shared native/browser contract. Both host and
-game report `CHIRKY_ABI_VERSION == 18`. Native games export
+game report `CHIRKY_ABI_VERSION == 19`. Native games export
 `chirky_game_entry()` from a shared library; browser builds link the same game
 entry point into a WASM side module loaded by the persistent Emscripten host.
 `src/runtime.c` owns the same lifecycle on both platforms; `src/console.c` owns
 menus, pause and input setup outside the game ABI.
 
-Two optional extensions sit outside that header and outside the ABI version,
-both for games that make complete frames themselves:
+A game that draws its own picture with OpenGL ES uses the
+[GPU service](#gpu-service-abi-19), on both hosts, with the host's own
+context.
+
+Two older extensions sit outside that header and outside the ABI version,
+both for a game that makes complete frames in a context of its own:
 [direct frame presentation](#direct-frame-presentation-linux-host-extension)
 on the Linux host, for native modules, and
 [browser programs](#browser-programs-browser-host-extension) in the browser.
+Buttonbrook is their only user. [`gpu-games.md`](gpu-games.md) is the plan to
+move it to the GPU service and remove both; do not build a new game on them.
 
 ## Game callbacks
 
@@ -21,6 +27,15 @@ thread. `init` returns success or failure; `shutdown` releases game allocations
 and asset references, including partial initialization. Games must make
 shutdown safe to repeat. Browser side modules can remain compiled in memory, so
 `init` must explicitly reset game state on every launch. Shutdown must not enqueue new sound playback.
+
+One `update` is one sixtieth of a second of game time on every host, whatever
+the picture costs. The browser host steps a 60 Hz clock; the Pi host counts
+display refreshes, and its display is 60 Hz. When a frame misses a refresh the
+host calls `update` once for each refresh that passed before the next
+`render`, up to six, so a slow frame costs smoothness and never speed. A
+button's `button_pressed` edge is true in the first of those updates only. Do
+not count on one `render` for each `update`, and keep nothing in `render` that
+changes game state.
 
 `struct chirky_host_api` supplies an opaque `context`, viewport dimensions,
 rectangle/text drawing, button labels, an optional profiling callback, and the
@@ -210,7 +225,7 @@ sample is not restarted or changed by another request, even at a different level
 The native mixer scales each interpolated voice before mixing; the browser uses
 a per-source GainNode. Neither path edits the cached sample. Hosts without the
 optional callback leave these cues silent. Audio may be unavailable without
-preventing gameplay. Rebuild the host and every game module together for ABI 18.
+preventing gameplay. Rebuild the host and every game module together for ABI 19.
 
 ## Interface service (ABI 18)
 
@@ -240,7 +255,88 @@ atlas (`src/ui_atlas.h`). The atlas persists across game switches. Rosey Chop's
 title and result screens are the first consumer. `draw_text` and its 5x7 font
 are unchanged. The full contract, the atlas build command and its manifest,
 and the tests are in [`ui-service.md`](ui-service.md). Rebuild the host and
-every game module together for ABI 18.
+every game module together for ABI 19.
+
+## GPU service (ABI 19)
+
+A game whose picture the rectangle, sprite and mesh calls cannot make draws
+with OpenGL ES itself, in the host's context, inside `render()`. There is one
+context, one renderer and one presentation on each host; the game creates
+neither a context nor a surface and never copies a frame.
+
+```c
+#include "chirky_gpu.h"
+
+struct chirky_gpu_frame frame;
+if (host->gpu_begin(host->context, &frame)) {
+    glBindFramebuffer(GL_FRAMEBUFFER, frame.framebuffer);
+    glViewport(0, 0, frame.width, frame.height);
+    /* draw inside frame.x, frame.y, frame.picture_width, frame.picture_height */
+    host->gpu_end(host->context);
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `framebuffer` | The framebuffer the host presents. Bind it to draw to the screen. |
+| `width`, `height` | Its size in pixels; the only viewport allowed on it. |
+| `x`, `y` | Bottom-left corner of the game's picture inside it, in GL window coordinates. |
+| `picture_width`, `picture_height` | The picture's size: `screen_width` by `screen_height`. |
+
+`gpu_begin` first draws everything the game has queued through the host's
+calls, so host drawing before it lies under the game's and host drawing after
+`gpu_end` lies over it: the interface service, button caps and the console's
+pause menu all work over a game's own picture. The pair may be used more than
+once in a `render()`. `gpu_begin` returns false outside `render()` and on a
+host with no GPU; both callbacks are NULL on a host without the service
+(`chirky_gpu_available`), and such a host does not list the game.
+
+The rules, which `include/chirky_gpu.h` states in full:
+
+- **State.** After `gpu_begin` all GL state is undefined, so set what a draw
+  depends on. The game may leave any state behind; `gpu_end` restores what the
+  host uses. The error flag is shared: read it before the first call whose
+  error matters.
+- **One viewport on the screen target.** `glViewport(0, 0, width, height)` is
+  the only viewport a game may set while `framebuffer` is bound. Place the
+  picture with vertex positions or a scissor. On the Pi's GPU a second
+  viewport in one frame corrupts clipped geometry for every later program
+  until the console restarts. A target of the game's own may have any viewport.
+- **Stay inside the picture.** The area outside it is the CRT border and is
+  the host's.
+- **Objects.** Create programs, buffers, textures and targets in `init` or
+  `render`, and delete every one in `shutdown`. The context outlives the game.
+- **Thread.** GL calls are made on the thread that calls `render()`, and only
+  between `gpu_begin` and `gpu_end` (or in `init` and `shutdown`).
+- **Version.** The Pi host gives OpenGL ES 2.0 with the extensions its driver
+  lists; the browser host gives WebGL 2. Write to ES 2.0 and test for anything
+  more.
+
+**Presentation on the Pi.** A game's own picture can take the GPU most of a
+refresh. For a `gpu=1` game the Pi host therefore presents one frame ahead: it
+starts the next `update` and `render` while the last frame waits for its
+refresh, instead of after it. Measured on a Pi 3 B+ with GPU Check's load,
+that holds 60 frames a second with about 15.6 ms of GPU work in a frame, where
+the ordinary loop shows 30, and degrades smoothly beyond that (47.8 against
+30 at about 21 ms). The cost is one more frame between a button and the
+picture. Games that draw through the host's calls keep the ordinary loop. The
+browser host has one loop for every game.
+
+Declare `gpu=1` in `game.conf`. The catalog carries it as `gpu: true`; the
+scripted-play host, which has no GPU, leaves such a game out, and it has no
+scripted scenarios. On the Pi the headers come from the `libgles-dev` package,
+which `provision/install-chirky.sh` installs.
+
+GPU Check (`games/gpu-check`, a diagnostic in the Settings menu) is the
+reference consumer and the service's test: it draws into a target of its own,
+places that 1:1 in the picture with an outline exactly on the picture's edge,
+hands the context back in a deliberately hostile state with an unread error,
+and lets the host draw squares and interface text over the result. Up and
+Down (or `load=` in its `game.conf`) add GPU work the frame has to wait for,
+which is how the presentation above is measured: the host's log reports
+frames, updates and missed refreshes every 300 frames.
+`tests/texture_renderer.c` asserts the same reset pixel for pixel on both
+hosts' GL. Rebuild the host and every game module together for ABI 19.
 
 ## Native audio and unload
 
@@ -391,7 +487,7 @@ and the `AudioContext`. A program must not add its own listeners for them.
 ## GPU meshes (introduced in ABI 14)
 
 `draw_mesh(context, vertices, count, ambient)` renders an opaque, unindexed
-triangle list. Both Linux GLES2 and browser WebGL1 support it. A vertex contains
+triangle list. Both Linux GLES2 and browser WebGL 2 support it. A vertex contains
 logical pixel x/y, depth z in [-1,1] (larger is nearer), a screen-space normal,
 RGB bytes and an emissive byte (0 or 255). Count must be a multiple of three,
 from 3 through 12,288; ambient is a finite value in [0,1]. Inputs are consumed
@@ -404,7 +500,7 @@ or invalid; hosts do not rasterize triangles in software.
 
 Phosphor Run evaluates its small rigid skeleton on the CPU and submits the actor
 once. Lighting, triangle coverage and depth resolution run on the GPU. All hosts
-and game modules must be rebuilt together for ABI 18.
+and game modules must be rebuilt together for ABI 19.
 
 ## Load-time images and atlas text (ABI 15)
 
@@ -457,7 +553,7 @@ games; P2 adds only its Start/Menu bindings to combined input. Start/Menu may sh
 No network service is introduced.
 
 Player assignment, joining and disconnect policy belong to the consuming game.
-Rebuild the host and all modules together for ABI 18.
+Rebuild the host and all modules together for ABI 19.
 
 Circuit Clash claims devices only after a neutral observation followed by a
 Primary or Secondary press. A device cannot own both slots. Disconnect freezes the local

@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define CHIRKY_ABI_VERSION 18
+#define CHIRKY_ABI_VERSION 19
 
 /* Unindexed triangle list in logical pixels; z is [-1,1], larger is nearer.
    Normals are in screen axes (+x right, +y up, +z toward viewer).
@@ -28,6 +28,19 @@ struct chirky_ui_panel {
     int x,y,width,height;
     struct chirky_ui_colour fill,edge;
     unsigned char shadow;
+};
+
+/* GPU service (ABI 19): include chirky_gpu.h. Where a game that draws with the
+   GPU itself puts its picture. All values are in pixels of the screen target
+   with OpenGL's bottom-left origin. */
+struct chirky_gpu_frame {
+    /* GL name of the screen target. Bind it to draw the final picture. */
+    unsigned int framebuffer;
+    /* Size of the whole target, and the viewport while it is bound. */
+    int width,height;
+    /* The game's picture inside it: its bottom-left corner and its size,
+       which is screen_width by screen_height. */
+    int x,y,picture_width,picture_height;
 };
 
 typedef uint32_t chirky_asset;
@@ -177,6 +190,20 @@ struct chirky_host_api {
        Returns the width. colour.a==0 draws nothing and returns the same width. */
     int (*ui_button_cap)(void *context,enum chirky_button action,int x,int y,
                          struct chirky_ui_colour colour);
+    /* GPU service (ABI 19). Optional as a pair: include chirky_gpu.h, which
+       has the rules in full, and test chirky_gpu_available() once.
+
+       gpu_begin, inside render() only, draws everything the game has asked
+       the host to draw so far, fills in frame and hands the graphics context
+       to the game: until gpu_end the game issues its own GL calls and the
+       host's drawing calls must not be used. Returns false, with nothing
+       handed over, outside render() or when frame is NULL.
+
+       gpu_end hands the context back. The host restores the state its own
+       drawing needs, so drawing calls made after it appear over the game's
+       picture. A render() that returns without it is ended by the host. */
+    bool (*gpu_begin)(void *context,struct chirky_gpu_frame *frame);
+    void (*gpu_end)(void *context);
 };
 
 static inline void chirky_scope(const struct chirky_host_api *api,const char *name,bool begin)

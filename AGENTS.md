@@ -194,6 +194,24 @@ script syntax, file formats and what is and is not reproducible.
   changes, followed by
   `wsl make test NODE=node.exe` and `wsl make web NODE=node.exe` on Windows.
 
+## GPU Service
+
+- A game whose picture the rectangle, sprite and mesh calls cannot make draws
+  with OpenGL ES in the host's own context, between `gpu_begin` and `gpu_end`
+  inside `render()` (ABI 19, `include/chirky_gpu.h`, `docs/platform-api.md`
+  "GPU service"), and declares `gpu=1` in `game.conf`. GPU Check
+  (`games/gpu-check`) is the reference consumer.
+- Never give a game a GL context, surface or canvas of its own, copy a frame
+  between contexts, or present from a game. Text, panels and button caps over
+  a game's own picture come from the interface service after `gpu_end`.
+- While the host's framebuffer is bound the only viewport is the whole
+  framebuffer. On the Pi's GPU a second viewport in one frame corrupts clipped
+  geometry in every later program until the console restarts.
+- A game deletes every GL object it made in `shutdown`; the context outlives
+  it. The host owns state restoration (`rect_renderer_reset`): when the
+  renderer starts depending on new GL state, add it there and to the reset
+  case in `tests/texture_renderer.c`.
+
 ## Interface Service
 
 - For titles, dialogs, result cards and button hints, games call the host's

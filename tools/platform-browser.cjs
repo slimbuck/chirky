@@ -10,6 +10,15 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Renderer-owned font atlases survive game unload, one allocation per size.
 const uiAtlas=require('../assets/ui/manifest.json').atlas;
+// The renderer's programs are the first ones made and are never remade or
+// deleted by a game switch. Only a game drawing with the GPU service has
+// programs of its own, and only while it runs.
+function rendererPrograms(audit,count,gameHasItsOwn) {
+  assert(audit.programs.slice(0,count).every(Boolean),'Game switches must preserve the renderer');
+  const alive=audit.programs.filter(Boolean).length;
+  if(gameHasItsOwn)assert(alive>=count);
+  else assert.equal(alive,count,'Game switches must reuse every initialized renderer program, and a game must delete its own');
+}
 function persistentTextureCount(audit) {
   const fonts=audit.uploads.filter(({width,height})=>
     Array.from({length:8},(_,i)=>i+1).some(s=>width===(5*s+4)*16 && height===(7*s+4)*14));
@@ -76,8 +85,8 @@ class CDP extends EventEmitter {
 const instrumentation = `(() => {
   globalThis.__platformLifecycle = event => {const key='platform-browser-lifecycle',items=JSON.parse(sessionStorage.getItem(key)||'[]');items.push({event,url:location.href,...(event==='destroy-end'?{texturesCreated:__platformAudit.texturesCreated,texturesDeleted:__platformAudit.texturesDeleted}:{})});sessionStorage.setItem(key,JSON.stringify(items));};
   addEventListener('pagehide',()=>__platformLifecycle('pagehide'));
-  const audit = globalThis.__platformAudit = { programsCreated:0, programsDeleted:0, texturesCreated:0, texturesDeleted:0, draws:0, uploads:[], buffers:[], starts:0, stops:0, decodes:0, contexts:[] };
-  const gl = WebGLRenderingContext.prototype;
+  const audit = globalThis.__platformAudit = { programsCreated:0, programsDeleted:0, programs:[], texturesCreated:0, texturesDeleted:0, draws:0, uploads:[], buffers:[], starts:0, stops:0, decodes:0, contexts:[] };
+  const gl = WebGL2RenderingContext.prototype; // the console's context is WebGL 2
   // The audit is of the host's one renderer, which draws on the player's
   // screen. A browser program's own renderer, on a surface of its own, is not
   // the host's to account for.
@@ -85,6 +94,11 @@ const instrumentation = `(() => {
   for (const [name,counter] of [['createProgram','programsCreated'],['deleteProgram','programsDeleted'],['createTexture','texturesCreated'],['deleteTexture','texturesDeleted'],['drawArrays','draws']]) {
     const original=gl[name];gl[name]=function(...args){const result=original.apply(this,args);if(hosts(this))audit[counter]++;return result;};
   }
+  // Which programs are alive, in the order they were made: the renderer's come
+  // first and stay; a game using the GPU service makes and deletes its own.
+  const made=new WeakMap();
+  {const create=gl.createProgram;gl.createProgram=function(...args){const result=create.apply(this,args);if(hosts(this) && result){made.set(result,audit.programs.length);audit.programs.push(true);}return result;};
+   const remove=gl.deleteProgram;gl.deleteProgram=function(program){if(hosts(this) && made.has(program))audit.programs[made.get(program)]=false;return remove.call(this,program);};}
   const upload=gl.texImage2D;gl.texImage2D=function(...args){if(hosts(this))audit.uploads.push({width:args[3],height:args[4]});return upload.apply(this,args);};
   globalThis.AudioBuffer=new Proxy(AudioBuffer,{construct(target,args){const result=Reflect.construct(target,args);audit.buffers.push({length:result.length,rate:result.sampleRate,channels:result.numberOfChannels});return result;}});
   const ac=AudioContext.prototype,create=ac.createBufferSource,decode=ac.decodeAudioData;
@@ -260,7 +274,7 @@ async function main() {
         const screenshot=await page.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
         fs.writeFileSync(path.join(out,`${label}.png`),Buffer.from(screenshot.data,'base64'));
         await page.eval('window.requestAnimationFrame=()=>0');await delay(100);
-        await page.eval(`(()=>{document.querySelector('#screen').blur();const gl=document.querySelector('#screen').getContext('webgl');gl.enable(gl.SCISSOR_TEST);for(let x=0;x<320;x++){gl.scissor(x,0,1,240);gl.clearColor(x%2,0,1-x%2,1);gl.clear(gl.COLOR_BUFFER_BIT);}gl.disable(gl.SCISSOR_TEST);})()`);
+        await page.eval(`(()=>{document.querySelector('#screen').blur();const gl=document.querySelector('#screen').getContext('webgl2');gl.enable(gl.SCISSOR_TEST);for(let x=0;x<320;x++){gl.scissor(x,0,1,240);gl.clearColor(x%2,0,1-x%2,1);gl.clear(gl.COLOR_BUFFER_BIT);}gl.disable(gl.SCISSOR_TEST);})()`);
         const stripes=Buffer.from((await page.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})).data,'base64');
         fs.writeFileSync(path.join(out,`${label}-pixels.png`),stripes);
         const {pixels,channels}=pngRow(stripes,Math.round((game.y+game.height/2)*density));
@@ -279,7 +293,7 @@ async function main() {
         // measure complete color runs, excluding only the two clipped end runs.
         assert(runs.length>=287);
         for(const run of runs.slice(1,-1))assert.equal(run.width,Math.round(step),'Every source column has the same physical width');
-        await page.eval(`(()=>{const gl=document.querySelector('#screen').getContext('webgl');gl.enable(gl.SCISSOR_TEST);for(let y=0;y<240;y++){gl.scissor(0,y,320,1);gl.clearColor(y%2,0,1-y%2,1);gl.clear(gl.COLOR_BUFFER_BIT);}gl.disable(gl.SCISSOR_TEST);})()`);
+        await page.eval(`(()=>{const gl=document.querySelector('#screen').getContext('webgl2');gl.enable(gl.SCISSOR_TEST);for(let y=0;y<240;y++){gl.scissor(0,y,320,1);gl.clearColor(y%2,0,1-y%2,1);gl.clear(gl.COLOR_BUFFER_BIT);}gl.disable(gl.SCISSOR_TEST);})()`);
         const rows=Buffer.from((await page.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})).data,'base64');
         const vertical=pngRow(rows,rows.readUInt32BE(20)-1,Math.round((game.x+game.width/2)*density));
         const rowRuns=[],top=Math.round(game.y*density);
@@ -431,7 +445,12 @@ async function main() {
         assert(!(await state()).heldKeys.includes(code),`${code} must release after keyup`);
       }
       async function capture(name) {
-        const pixels=await page.eval(`(() => {__platformProbe.runtime._web_render();const c=document.querySelector('#screen'),g=c.getContext('webgl'),p=new Uint8Array(c.width*c.height*4);g.readPixels(0,0,c.width,c.height,g.RGBA,g.UNSIGNED_BYTE,p);let hash=2166136261,lit=0;const colors=new Set();for(let i=0;i<p.length;i+=4){hash=Math.imul(hash^p[i],16777619);hash=Math.imul(hash^p[i+1],16777619);hash=Math.imul(hash^p[i+2],16777619);if(p[i]||p[i+1]||p[i+2])lit++;colors.add((p[i]<<16)|(p[i+1]<<8)|p[i+2]);}const r=c.getBoundingClientRect();return {hash:hash>>>0,lit,colors:colors.size,glError:g.getError(),rect:{x:r.x,y:r.y,width:r.width,height:r.height},overflow:document.documentElement.scrollWidth>innerWidth,touchVisible:getComputedStyle(document.querySelector('.touch')).display!=='none'};})()`);
+        // A game drawing with the GPU service shares the context's error flag
+        // (include/chirky_gpu.h); what is asserted is that this frame raises none.
+        const running=(await state()).id;
+        const shared=catalog.games.find(entry=>entry.id===running)?.gpu
+          ? `{const g=document.querySelector('#screen').getContext('webgl2');for(let i=0;i<16 && g.getError();i++);}` : '';
+        const pixels=await page.eval(`(() => {${shared}__platformProbe.runtime._web_render();const c=document.querySelector('#screen'),g=c.getContext('webgl2'),p=new Uint8Array(c.width*c.height*4);g.readPixels(0,0,c.width,c.height,g.RGBA,g.UNSIGNED_BYTE,p);let hash=2166136261,lit=0;const colors=new Set();for(let i=0;i<p.length;i+=4){hash=Math.imul(hash^p[i],16777619);hash=Math.imul(hash^p[i+1],16777619);hash=Math.imul(hash^p[i+2],16777619);if(p[i]||p[i+1]||p[i+2])lit++;colors.add((p[i]<<16)|(p[i+1]<<8)|p[i+2]);}const r=c.getBoundingClientRect();return {hash:hash>>>0,lit,colors:colors.size,glError:g.getError(),rect:{x:r.x,y:r.y,width:r.width,height:r.height},overflow:document.documentElement.scrollWidth>innerWidth,touchVisible:getComputedStyle(document.querySelector('.touch')).display!=='none'};})()`);
         // The input table uses flat bitmap cells; a touch-only row has fewer
         // colours than the illustrated menus. C tests verify its labels/highlights.
         const inputTable=(await state()).screen===3;
@@ -511,7 +530,7 @@ async function main() {
         }
         await delay(200);
         assert.equal(await page.eval('document.fullscreenElement?.id'),'player');
-        const original=await page.eval('globalThis.__originalCanvas=document.querySelector("#screen");globalThis.__originalGL=__originalCanvas.getContext("webgl");true');assert(original);
+        const original=await page.eval('globalThis.__originalCanvas=document.querySelector("#screen");globalThis.__originalGL=__originalCanvas.getContext("webgl2");true');assert(original);
         if((await state()).screen===5)await key('KeyM','m',77);
         await page.eval(`globalThis.__menuPad={id:'Standard test pad',mapping:'standard',buttons:Array.from({length:16},(_,i)=>({pressed:i===8})),axes:[0,0]};Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[__menuPad]});`);await delay(130);
         await page.eval('__menuPad.buttons[8].pressed=false');await delay(130);
@@ -521,7 +540,7 @@ async function main() {
         const unloaded=await state();
         assert.equal(unloaded.audit.texturesCreated-unloaded.audit.texturesDeleted,persistentTextureCount(unloaded.audit),'Only launcher and cached font textures should remain');
         assert.equal(await page.eval('document.fullscreenElement?.id'),'player');
-        assert(await page.eval('document.querySelector("#screen")===__originalCanvas && __originalCanvas.getContext("webgl")===__originalGL'));
+        assert(await page.eval('document.querySelector("#screen")===__originalCanvas && __originalCanvas.getContext("webgl2")===__originalGL'));
         report.checks.push('in-console return keeps canvas, WebGL context and fullscreen alive');
         await key('Escape','Escape',27);assert.equal((await state()).screen,0,'Menu must not bypass the launcher Settings entry');
         const launchGames=catalog.games.filter(g=>g.role==='game');
@@ -631,7 +650,7 @@ async function main() {
         await key('KeyQ','q',81);
         for(let i=0;i<150 && (await state()).id==='launcher';i++)await delay(100);
         assert.equal((await state()).id,game);
-        assert(await page.eval('document.querySelector("#screen")===__originalCanvas && __originalCanvas.getContext("webgl")===__originalGL'));
+        assert(await page.eval('document.querySelector("#screen")===__originalCanvas && __originalCanvas.getContext("webgl2")===__originalGL'));
         assert.equal(await page.eval('document.fullscreenElement?.id'),'player');
         const full=await capture('fullscreen');assert(Math.abs(full.rect.height-full.rect.width*240/320)<.001);
         if(mobile){
@@ -680,8 +699,7 @@ async function main() {
         report.checks.push('shared keyboard/USB mapping wizard, duplicate rejection, cancel, controller navigation, fullscreen setting, mute');
         // A fresh module in the same page has its title/audio/assets restored.
         assert.equal((await state()).assetSounds,report.initial.assetSounds);
-        assert.equal((await state()).audit.programsCreated,playingPrograms,'Game switches must reuse every initialized renderer program');
-        assert.equal((await state()).audit.programsDeleted,0,'Game switches must preserve the renderer');
+        rendererPrograms((await state()).audit,playingPrograms,false);
         if(game==='phosphor-run' && !mobile) {
           const pendingGame=catalog.games.find(entry=>entry.role==='game' && entry.id!==game);
           let heldRequest;
@@ -705,11 +723,10 @@ async function main() {
             await page.eval(`__platformProbe.runtime._web_console_launch(${catalog.games.indexOf(entry)})`);
             for(let i=0;i<150 && ((await state()).loading || (await state()).id!==entry.id);i++)await delay(100);
             assert.equal((await state()).id,entry.id);
-            assert.equal((await state()).audit.programsCreated,playingPrograms);
-            assert.equal((await state()).audit.programsDeleted,0);
+            rendererPrograms((await state()).audit,playingPrograms,entry.gpu);
             assert(await page.eval('__platformProbe.runtime===__platformProbe.shell && document.querySelector("#screen")===__originalCanvas'));
             // A browser program's frames arrive when it has made them, not with the load.
-            if(entry.program)for(let i=0;i<150 && !await page.eval(`(() => {__platformProbe.runtime._web_render();const c=document.querySelector('#screen'),g=c.getContext('webgl'),p=new Uint8Array(c.width*c.height*4);g.readPixels(0,0,c.width,c.height,g.RGBA,g.UNSIGNED_BYTE,p);let lit=0;for(let i=0;i<p.length;i+=4)if(p[i]||p[i+1]||p[i+2])lit++;return lit>1000;})()`);i++)await delay(100);
+            if(entry.program)for(let i=0;i<150 && !await page.eval(`(() => {__platformProbe.runtime._web_render();const c=document.querySelector('#screen'),g=c.getContext('webgl2'),p=new Uint8Array(c.width*c.height*4);g.readPixels(0,0,c.width,c.height,g.RGBA,g.UNSIGNED_BYTE,p);let lit=0;for(let i=0;i<p.length;i+=4)if(p[i]||p[i+1]||p[i+2])lit++;return lit>1000;})()`);i++)await delay(100);
             await capture(`switch-${cycle}-${entry.id}`);
             await key('KeyQ','q',81);await delay(100);
             await key('F1','F1',112);
@@ -717,6 +734,7 @@ async function main() {
             assert.equal((await state()).screen,destination);
             assert.equal((await state()).audit.texturesCreated-(await state()).audit.texturesDeleted,persistentTextureCount((await state()).audit),
               'Game textures are released; launcher and cached fonts remain');
+            rendererPrograms((await state()).audit,playingPrograms,false);
           }
           await page.eval('__platformProbe.runtime.onDirectorConnect=__connectDirector');
           await page.eval(`__platformProbe.runtime._web_console_launch(${catalog.games.findIndex(entry=>entry.id===game)})`);

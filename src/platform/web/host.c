@@ -12,7 +12,7 @@
 #include "local_input.h"
 #include <emscripten.h>
 #include <emscripten/html5.h>
-#include <GLES2/gl2.h>
+#include <GLES3/gl3.h>
 #include <dlfcn.h>
 #include <stdlib.h>
 
@@ -187,11 +187,40 @@ static int ui_button_cap_api(void *unused,enum chirky_button action,int x,int y,
     struct ui_gpu_target target=ui_target();struct ui_sink sink=ui_gpu_sink(&target);
     return ui_button_cap(&sink,text,x,y,colour);
 }
+/* GPU service (include/chirky_gpu.h). The screen target is the canvas. */
+static bool game_rendering,gpu_lent;
+static bool gpu_begin_api(void *unused,struct chirky_gpu_frame *frame)
+{
+    (void)unused;
+    if(!frame || !game_rendering || gpu_lent)return false;
+    rect_renderer_flush(&renderer);
+    *frame=(struct chirky_gpu_frame){.framebuffer=0,
+        .width=CHIRKY_FRAMEBUFFER_WIDTH,.height=CHIRKY_FRAMEBUFFER_HEIGHT,
+        .x=CHIRKY_SAFE_X,.y=CHIRKY_SAFE_Y,
+        .picture_width=api.screen_width,.picture_height=api.screen_height};
+    gpu_lent=true;return true;
+}
+static void gpu_end_api(void *unused)
+{
+    (void)unused;if(!gpu_lent)return;
+    gpu_lent=false;
+    /* What WebGL 2 adds to the state the console's draws depend on. */
+    glBindFramebuffer(GL_FRAMEBUFFER,0);
+    glBindVertexArray(0);glBindSampler(0,0);glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH,0);glPixelStorei(GL_UNPACK_SKIP_ROWS,0);glPixelStorei(GL_UNPACK_SKIP_PIXELS,0);
+    glDisable(GL_RASTERIZER_DISCARD);
+    for(GLuint i=0;i<4;i++)glVertexAttribDivisor(i,0);
+    GLenum back=GL_BACK;glDrawBuffers(1,&back);
+    rect_renderer_reset(&renderer,0);
+}
 #include "console_bridge.h"
 EMSCRIPTEN_KEEPALIVE int web_init(const char *config)
 {
     EmscriptenWebGLContextAttributes attrs;emscripten_webgl_init_context_attributes(&attrs);
-    attrs.alpha=0;attrs.depth=1;attrs.stencil=0;attrs.antialias=0;
+    /* WebGL 2: the console's own shaders are GLSL ES 1.00, which it runs, and
+       a game using the GPU service needs it (depth textures and depth output
+       are not promised by WebGL 1). */
+    attrs.alpha=0;attrs.depth=1;attrs.stencil=0;attrs.antialias=0;attrs.majorVersion=2;attrs.minorVersion=0;
     context=emscripten_webgl_create_context("#screen",&attrs);
     if(context<=0 || emscripten_webgl_make_context_current(context)!=EMSCRIPTEN_RESULT_SUCCESS)goto failed;
     if(!rect_renderer_init(&renderer,CHIRKY_FRAMEBUFFER_WIDTH,CHIRKY_FRAMEBUFFER_HEIGHT))goto failed;
@@ -203,6 +232,7 @@ EMSCRIPTEN_KEEPALIVE int web_init(const char *config)
         .draw_sprite=sprite,.sound_play=sound_play,.sound_play_volume=sound_play_volume,.draw_mesh=mesh,.image_create=create_image,.draw_text_outlined=outlined,
         .draw_sprite_projected=projected_sprite,
         .ui_text=ui_text_api,.ui_panel=ui_panel_api,.ui_button_cap=ui_button_cap_api,
+        .gpu_begin=gpu_begin_api,.gpu_end=gpu_end_api,
         .director_connect=director_connect_api,.director_event=director_event_api,
         .director_state=director_state_api,.save_read=save_read_api,.save_write=save_write_api};
     (void)config;splash_load_file_api(&art,&api,"assets/launcher/mascot.ppm");console_init();return 1;
@@ -219,7 +249,9 @@ EMSCRIPTEN_KEEPALIVE void web_render(void)
     glViewport(0,0,CHIRKY_FRAMEBUFFER_WIDTH,CHIRKY_FRAMEBUFFER_HEIGHT);
     glDisable(GL_SCISSOR_TEST);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
     rect_renderer_begin(&renderer);
+    game_rendering=true;
     chirky_runtime_render(&runtime);
+    game_rendering=false;gpu_end_api(NULL); /* a render() that returned without it */
     console_render();
     rect_renderer_flush(&renderer);
 }

@@ -38,7 +38,7 @@ async function main() {
     assert.match(result.stdout, /<body[^>]*data-texture-tests="passed"/, result.stdout + result.stderr);
     const output = result.stdout.match(/<pre id="output">([\s\S]*?)<\/pre>/);
     console.log(output ? output[1].trim() : 'TEXTURE_TESTS_PASSED');
-    console.log('WebGL1 pixel tests passed in headless Chrome/SwiftShader.');
+    console.log('WebGL 2 pixel tests passed in headless Chrome/SwiftShader.');
   } finally {
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));

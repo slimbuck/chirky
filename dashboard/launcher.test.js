@@ -25,5 +25,5 @@ test("checked-in launcher matches the installed game catalog",()=>{
   const own=require("../tools/game-catalog").gameCatalog().games.filter(game=>!game.program);
   const items=parse(fs.readFileSync(path.join(__dirname,"../config/launcher.conf"),"utf8"),own);
   assert.deepEqual(items,defaults(own));
-  assert.deepEqual(items.filter(i=>i.section==="settings").map(i=>i.id),["input","display"]);
+  assert.deepEqual(items.filter(i=>i.section==="settings").map(i=>i.id),["input","display","gpu-check"]);
 });

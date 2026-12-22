@@ -178,7 +178,7 @@ branches on a particular game. See [scripted play](scripted-play.md).
 ## GPU rendering
 
 Rectangles, textures and opaque meshes share `src/rect_renderer.c` on GLES2 and
-WebGL1. The ABI 14 mesh callback preserves logical viewport ownership and drawing
+WebGL 2. The ABI 14 mesh callback preserves logical viewport ownership and drawing
 order. Host contexts provide a depth buffer; each mesh draw clears its own depth
 layer and restores 2D rendering state. Phosphor Run's robot evaluates rigid poses
 on the CPU, then submits one triangle list. Lighting and rasterization are GPU
@@ -229,6 +229,12 @@ textures. Phosphor Run packs its editable text grids and configured palette once
 at game init. Both hosts use the same renderer-owned glyph atlases for 5×7 text
 and one-pixel outlines. Font atlases survive game switches; game scenery atlases
 do not. The original rectangle paths remain pixel oracles and headless fallbacks.
+
+ABI 19 adds the GPU service: `gpu_begin` and `gpu_end` lend a game the host's
+own GL context inside `render()`, and `rect_renderer_reset` restores the
+renderer's state afterwards (`docs/platform-api.md`, "GPU service"). The
+browser host's context is WebGL 2 for this; the console's own renderer is
+unchanged.
 
 ABI 18 adds the interface service: `ui_text`, `ui_panel` and `ui_button_cap`.
 Layout is portable and shared, so both hosts emit identical quads; the atlas

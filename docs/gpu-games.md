@@ -189,6 +189,12 @@ Existing callbacks, no change to the interface:
   Speech is silent until it has arrived, as in the browser today.
 - Progress uses `save_read` and `save_write` (it is about 600 bytes).
 - Buttons come from `update`'s input. The game's own polling is deleted.
+- Button hints. The game draws a fixed green "A" for its main action,
+  whatever is plugged in: on the owner's SNES pad that action is the yellow
+  B. Hints take their text from the console's mapping (`button_label`, or
+  `ui_button_cap`), as the other games do. The console gives only the text
+  today, so a cap's colour stays the game's choice and must not claim to be
+  the controller's.
 
 ## 7. Source layout
 

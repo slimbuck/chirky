@@ -77,7 +77,7 @@ static bool load_manifest(const char *directory,struct game_record *game)
     if(snprintf(game->config_path,sizeof(game->config_path),"games/%s/game.conf",directory)>=(int)sizeof(game->config_path))return false;
     FILE *file=fopen(game->config_path,"r");
     if(!file)return false;
-    char line[1024];bool valid=true,has_module=false;
+    char line[1024];bool valid=true,has_module=false,gpu=false;
     while(fgets(line,sizeof(line),file)) {
         char *key=trim(line),*equals=strchr(key,'=');
         if(!*key || *key=='#' || *key==';' || !equals)continue;
@@ -92,10 +92,14 @@ static bool load_manifest(const char *directory,struct game_record *game)
         } else if(!strcmp(key,"role")) {
             if(strcmp(value,"game") && strcmp(value,"diagnostic"))valid=false;
             game->diagnostic=!strcmp(value,"diagnostic");
+        } else if(!strcmp(key,"gpu")) {
+            if(strcmp(value,"0") && strcmp(value,"1"))valid=false;
+            gpu=!strcmp(value,"1");
         }
     }
     fclose(file);
-    return valid && !strcmp(game->id,directory) && game->name[0] && has_module;
+    /* This host has no GPU service, so a game that needs it is not listed. */
+    return valid && !gpu && !strcmp(game->id,directory) && game->name[0] && has_module;
 }
 
 static int compare_games(const void *left,const void *right)

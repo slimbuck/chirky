@@ -42,6 +42,9 @@ function gameCatalog(root = ROOT) {
       if (!new Set(["game", "diagnostic"]).has(role))
         throw new Error(`Unknown game role for ${entry.name}: ${role}`);
       const levelSetting = values.browser_level_setting || "";
+      // gpu=1: the game draws with the host's GL context (include/chirky_gpu.h).
+      if (!new Set([undefined, "0", "1"]).has(values.gpu))
+        throw new Error(`Invalid gpu setting for ${entry.name}`);
       const order = values.launcher_order === undefined ? 1000 : Number(values.launcher_order);
       if (!/^\d+$/.test(values.launcher_order ?? "1000") || !Number.isSafeInteger(order) || order>1000000)
         throw new Error(`Invalid launcher order for ${entry.name}`);
@@ -53,6 +56,7 @@ function gameCatalog(root = ROOT) {
       return { id: values.id, name: values.name, description: values.description, role, order,
         ...(icon ? { icon } : {}),
         ...(levelSetting ? { levelSetting } : {}),
+        ...(values.gpu === "1" ? { gpu: true } : {}),
         ...(installed ? { program } : {}) };
     })
     .filter(Boolean);

@@ -18,7 +18,7 @@ GAME_TARGETS := $(patsubst games/%/game.c,build/games/%.so,$(GAME_SOURCES))
 
 EMSDK ?= $(HOME)/.cache/chirky/emsdk-$(shell cat .emscripten-version)
 EMCC ?= $(if $(wildcard $(EMSDK)/upstream/emscripten/emcc),$(EMSDK)/upstream/emscripten/emcc,emcc)
-WEB_FLAGS = -D_GNU_SOURCE -Iinclude -Isrc -std=c11 -O2 -Wall -Wextra -sGL_PREINITIALIZED_CONTEXT=1 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sFORCE_FILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=FS,ccall,HEAPU8 --no-entry
+WEB_FLAGS = -D_GNU_SOURCE -Iinclude -Isrc -std=c11 -O2 -Wall -Wextra -sGL_PREINITIALIZED_CONTEXT=1 -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sFORCE_FILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=FS,ccall,HEAPU8 --no-entry
 WEB_COMMON = src/platform/web/host.c src/platform/web/asset_platform.c src/rect_renderer.c $(CORE_SOURCES)
 WEB_HEADERS = $(wildcard include/*.h src/*.h src/platform/web/*.h)
 WEB_TARGETS = $(patsubst games/%/game.c,build/web/%.wasm,$(wildcard games/*/game.c))
@@ -82,7 +82,10 @@ build/performance-benchmark: tools/performance_benchmark.c $(SOURCES) $(wildcard
 PLAY := build/chirky-play
 PLAY_CFLAGS := -D_GNU_SOURCE -Iinclude -Isrc $(CFLAGS) -ffp-contract=off -funsigned-char
 PLAY_SOURCES := src/platform/headless/host.c src/platform/headless/renderer.c src/platform/web/asset_platform.c $(CORE_SOURCES)
-PLAY_MODULES := $(patsubst games/%/game.c,build/play/games/%.so,$(GAME_SOURCES))
+# A game that draws through the GPU service (gpu=1) cannot run here.
+GPU_GAMES := $(patsubst games/%/game.conf,%,$(shell grep -ls '^gpu=1' games/*/game.conf))
+PLAY_GAMES := $(filter-out $(GPU_GAMES),$(patsubst games/%/game.c,%,$(GAME_SOURCES)))
+PLAY_MODULES := $(patsubst %,build/play/games/%.so,$(PLAY_GAMES))
 $(PLAY): $(PLAY_SOURCES) $(wildcard include/*.h src/*.h src/platform/headless/*.h)
 	mkdir -p $(@D)
 	$(CC) $(PLAY_CFLAGS) $(PLAY_SOURCES) -ldl -lm -o $@
@@ -108,7 +111,7 @@ play-test: $(PLAY) $(PLAY_MODULES)
 PLAY_WEB_FLAGS = $(filter-out -Wpedantic,$(PLAY_CFLAGS))
 play-test-web: check-web-toolchain
 	mkdir -p build/play/web/games
-	@for g in $(patsubst games/%/game.c,%,$(GAME_SOURCES)); do \
+	@for g in $(PLAY_GAMES); do \
 		$(EMCC) $(PLAY_WEB_FLAGS) -include src/platform/headless/portable_math.h -fvisibility=hidden -sSIDE_MODULE=2 \
 			-sEXPORTED_FUNCTIONS=_chirky_game_entry games/$$g/*.c -o build/play/web/games/$$g.so || exit 2; done
 	$(EMCC) $(PLAY_WEB_FLAGS) -sMAIN_MODULE=1 -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=node $(PLAY_SOURCES) -o build/play/web/chirky-play.js

@@ -144,9 +144,10 @@ and assets, which is the point.
 
 ## Running the same script on the Pi (proposed)
 
-Nothing below is implemented. The native host already updates once per
-presented frame, so a missed refresh delays frame `n` but does not change it.
-It needs:
+Nothing below is implemented. The native host updates once per display
+refresh and makes up a missed one before the next frame, so a script must be
+indexed by update, and a frame after a missed refresh shows the state two
+updates on. It needs:
 
 1. **Script input.** A `script <input>` control command (the host already
    reads `run/control.fifo`) that replaces evdev-derived logical input with the

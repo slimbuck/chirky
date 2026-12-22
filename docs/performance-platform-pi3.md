@@ -119,7 +119,7 @@ at these checks. Sampling is not continuous thermal/frequency telemetry.
 - Asset ownership/cancellation and audio fake/null ALSA tests also pass on Pi.
 - Both real game modules pass three load/play/unload cycles on Pi, including
   sounds, Phosphor transitions, Rosey win/replay, and no post-prefetch asset I/O.
-- GLES2/WebGL1 pixel tests cover image orientation, clipping, alpha, batching,
+- GLES2/WebGL 2 pixel tests cover image orientation, clipping, alpha, batching,
   and exact integer scaling. Existing rectangle benchmark pixels are unchanged.
 - Both browser games pass desktop/mobile-emulation checks for rendering,
   controls, sound, pause/mute, restart and texture cleanup. Results/screenshots

@@ -41,6 +41,10 @@ extern void glTexParameteri(unsigned int target,unsigned int pname,int value);
 extern void glTexImage2D(unsigned int target,int level,int internal_format,int width,int height,int border,unsigned int format,unsigned int type,const void *pixels);
 extern void glGetIntegerv(unsigned int pname,int *value);
 extern void glPixelStorei(unsigned int pname,int value);
+extern void glBindFramebuffer(unsigned int target,unsigned int framebuffer);
+extern void glViewport(int x,int y,int width,int height);
+extern void glColorMask(unsigned char red,unsigned char green,unsigned char blue,unsigned char alpha);
+extern void glDepthRangef(float near,float far);
 extern unsigned int glGetError(void);
 extern int glGetUniformLocation(unsigned int program,const char *name);
 extern void glUniform1i(int location,int value);
@@ -153,6 +157,22 @@ bool rect_renderer_mesh(struct rect_renderer *r,const struct chirky_mesh_vertex 
 void rect_renderer_begin(struct rect_renderer *r)
 { r->count=0;r->texture_count=0;r->batch_texture=0;r->rectangles=0;r->sprites=0;r->batches=0; }
 
+/* The draws below set their own program, buffers, attribute pointers, texture
+   and blend function every batch. This is everything else they rely on. */
+void rect_renderer_reset(struct rect_renderer *r,unsigned int framebuffer)
+{
+    if(!r || !r->program)return;
+    if(!r->attributes){glGetIntegerv(0x8869,&r->attributes);if(r->attributes<4)r->attributes=4;}
+    glBindFramebuffer(0x8d40,framebuffer);glViewport(0,0,r->width,r->height);
+    glColorMask(1,1,1,1);glDepthMask(1);glDepthRangef(0,1);
+    /* depth, cull, scissor, blend, stencil, polygon offset, the two coverage modes */
+    static const unsigned int off[]={0x0b71,0x0b44,0x0c11,0x0be2,0x0b90,0x8037,0x809e,0x80a0};
+    for(unsigned i=0;i<sizeof(off)/sizeof(*off);i++)glDisable(off[i]);
+    for(int i=0;i<r->attributes;i++)glDisableVertexAttribArray((unsigned)i);
+    glBindBuffer(0x8892,0);glBindBuffer(0x8893,0);
+    glActiveTexture(0x84c0);glPixelStorei(0x0cf5,4);glUseProgram(0);
+}
+
 void rect_renderer_flush(struct rect_renderer *r)
 {
     if (r->texture_count) {
@@ -261,6 +281,9 @@ bool rect_renderer_texture_create(struct rect_renderer *r,struct rect_renderer_t
     glTexParameteri(0x0de1,0x2802,0x812f); /* NPOT-safe CLAMP_TO_EDGE */
     glTexParameteri(0x0de1,0x2803,0x812f);
     int alignment=4;glGetIntegerv(0x0cf5,&alignment);glPixelStorei(0x0cf5,1);
+    /* Only this upload's own error counts: a game using the GPU service may
+       have left one behind. */
+    for(int i=0;i<16 && glGetError();i++){}
     glTexImage2D(0x0de1,0,0x1908,width,height,0,0x1908,0x1401,rgba);
     glPixelStorei(0x0cf5,alignment);
     if (glGetError()) { glDeleteTextures(1,&id);return false; }

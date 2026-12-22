@@ -33,16 +33,16 @@ async function main(){
           if(shell._web_console_tick(m,keyboardMask(),controllerMask(),keys.size,0,0,0))runtime._web_tick(m);
           pending=dpadPending=0;}runtime._web_render();},
         devices:()=>localDevices(),label:onDeviceLabel,state:()=>shell?._web_console_state(),
-        pixels:()=>{runtime._web_render();const gl=canvas.getContext('webgl'),p=new Uint8Array(320*240*4);
+        pixels:()=>{runtime._web_render();const gl=canvas.getContext('webgl2'),p=new Uint8Array(320*240*4);
           gl.readPixels(0,0,320,240,gl.RGBA,gl.UNSIGNED_BYTE,p);return Array.from(p);},
-        health:()=>{runtime._web_render();const gl=canvas.getContext('webgl'),row=new Uint8Array(320*4);
+        health:()=>{runtime._web_render();const gl=canvas.getContext('webgl2'),row=new Uint8Array(320*4);
           gl.readPixels(0,190,320,1,gl.RGBA,gl.UNSIGNED_BYTE,row);
           let n=0;for(let x=168;x<296;x++)if(row[x*4]===255 && row[x*4+1]===121 && row[x*4+2]===92)n++;
           return n;},
-        scores:()=>{runtime._web_render();const gl=canvas.getContext('webgl'),row=new Uint8Array(320*4);
+        scores:()=>{runtime._web_render();const gl=canvas.getContext('webgl2'),row=new Uint8Array(320*4);
           gl.readPixels(0,183,320,1,gl.RGBA,gl.UNSIGNED_BYTE,row);
           return [24,168].map((x,p)=>{let n=0;for(let k=0;k<5;k++)if(row[(x+k*10)*4]===(p?255:82))n++;return n;});},
-        fighters:()=>{runtime._web_render();const gl=canvas.getContext('webgl'),pixels=new Uint8Array(320*240*4);
+        fighters:()=>{runtime._web_render();const gl=canvas.getContext('webgl2'),pixels=new Uint8Array(320*240*4);
           gl.readPixels(0,0,320,240,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
           return [[82,220,203],[255,121,92]].map(c=>{let n=0,x=0;for(let y=50;y<53;y++)for(let px=0;px<320;px++){
             const o=(y*320+px)*4;if(c.every((v,k)=>pixels[o+k]===v)){n++;x+=px;}}

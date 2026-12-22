@@ -1,4 +1,4 @@
-/* Shared pixel oracle for software EGL/GLES2 and browser WebGL1. */
+/* Shared pixel oracle for software EGL/GLES2 and browser WebGL 2. */
 #include "../src/rect_renderer.h"
 #include <GLES2/gl2.h>
 #include <assert.h>
@@ -108,6 +108,55 @@ static void font_tests(void)
         assert(!renderer.rectangles && renderer.sprites<=80);
         compare(outline?"outlined glyph atlas matches all original pixels and clipping":"plain glyph atlas matches all original pixels and clipping",0);
     }
+}
+
+/* GPU service: after a game has had the context and left it in any state,
+   rect_renderer_reset makes the renderer draw exactly as before, and an
+   unread GL error does not fail the renderer's next texture. */
+static void reset_scene(const struct rect_renderer_texture *t)
+{
+    begin();
+    rect_renderer_rect(&renderer,10,10,40,30,200,60,60);
+    rect_renderer_sprite(&renderer,t,60,20,8,8,0,0,8,8,255,255,255,200,false);
+    assert(rect_renderer_text(&renderer,100,40,"RESET",1,255,255,255,true,0,0,W,H));
+    rect_renderer_rect(&renderer,150,100,20,20,0,255,0);
+    rect_renderer_flush(&renderer);
+}
+static void reset_test(void)
+{
+    static unsigned char before[H][W][4];
+    unsigned char pixels[8*8*4];pattern(pixels,8,8);
+    struct rect_renderer_texture t={0},later={0};
+    assert(rect_renderer_texture_create(&renderer,&t,8,8,pixels,sizeof(pixels)));
+    reset_scene(&t);glReadPixels(0,0,W,H,GL_RGBA,GL_UNSIGNED_BYTE,before);
+    assert(before[20][20][0]==200 && before[105][155][1]==255);
+
+    GLuint target=0,image=0;
+    glGenTextures(1,&image);glActiveTexture(GL_TEXTURE0+3);glBindTexture(GL_TEXTURE_2D,image);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,NULL);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+    glGenFramebuffers(1,&target);glBindFramebuffer(GL_FRAMEBUFFER,target);
+    glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,image,0);
+    assert(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+    glViewport(3,5,7,11);glEnable(GL_SCISSOR_TEST);glScissor(1,1,2,2);
+    glEnable(GL_DEPTH_TEST);glDepthFunc(GL_NEVER);glDepthMask(GL_FALSE);
+    glEnable(GL_CULL_FACE);glCullFace(GL_FRONT_AND_BACK);
+    glEnable(GL_BLEND);glBlendFunc(GL_ZERO,GL_ZERO);
+    glEnable(GL_STENCIL_TEST);glStencilFunc(GL_NEVER,0,0xff);
+    glColorMask(GL_FALSE,GL_TRUE,GL_FALSE,GL_FALSE);
+    glPixelStorei(GL_UNPACK_ALIGNMENT,1);glEnableVertexAttribArray(5);
+    GLuint elements=0;glGenBuffers(1,&elements);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,elements);
+    assert(glGetError()==GL_NO_ERROR);
+    glEnable(GL_TEXTURE_2D+0x7000); /* an error the game never read */
+
+    rect_renderer_reset(&renderer,0);
+    assert(rect_renderer_texture_create(&renderer,&later,8,8,pixels,sizeof(pixels)));
+    reset_scene(&t);glReadPixels(0,0,W,H,GL_RGBA,GL_UNSIGNED_BYTE,actual);
+    assert(!memcmp(before,actual,sizeof(before)));
+    assert(!glIsEnabled(GL_DEPTH_TEST) && !glIsEnabled(GL_CULL_FACE) && !glIsEnabled(GL_STENCIL_TEST));
+    rect_renderer_texture_delete(&renderer,&t);rect_renderer_texture_delete(&renderer,&later);
+    glDeleteFramebuffers(1,&target);glDeleteTextures(1,&image);glDeleteBuffers(1,&elements);
+    assert(glGetError()==GL_NO_ERROR);puts("PASS state reset after the GPU service");
 }
 
 static void tests(void)
@@ -221,6 +270,7 @@ static void tests(void)
     assert(!glIsEnabled(GL_DEPTH_TEST) && !glIsEnabled(GL_SCISSOR_TEST));
     assert(glGetError()==GL_NO_ERROR);puts("PASS mesh depth, clipping, offset, ordering and state restoration");
     font_tests();
+    reset_test();
     rect_renderer_destroy(&renderer);rect_renderer_destroy(&renderer);
     assert(glGetError()==GL_NO_ERROR);
 }
@@ -229,7 +279,7 @@ int main(void)
 {
 #ifdef __EMSCRIPTEN__
     EmscriptenWebGLContextAttributes attrs;emscripten_webgl_init_context_attributes(&attrs);
-    attrs.depth=true;attrs.alpha=true;attrs.antialias=false;attrs.premultipliedAlpha=false;attrs.majorVersion=1;
+    attrs.depth=true;attrs.alpha=true;attrs.antialias=false;attrs.premultipliedAlpha=false;attrs.majorVersion=2;
     EMSCRIPTEN_WEBGL_CONTEXT_HANDLE context=emscripten_webgl_create_context("#canvas",&attrs);
     assert(context>0 && emscripten_webgl_make_context_current(context)==EMSCRIPTEN_RESULT_SUCCESS);
 #else

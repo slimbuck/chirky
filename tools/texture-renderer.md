@@ -1,7 +1,7 @@
 # Texture Renderer Integration
 
 The authoritative signatures are in `src/rect_renderer.h`. Texture functions
-require the renderer's current GLES2/WebGL1 context. Zero-initialize each
+require the renderer's current GLES2/WebGL 2 context. Zero-initialize each
 `struct rect_renderer_texture`; create with tightly packed top-down RGBA8 bytes
 and their byte count. Pixels use straight alpha. Caller owns each texture and
 must delete it before destroying the renderer/context. Delete flushes pending
@@ -40,7 +40,7 @@ center-aligned nearest scaling. For destination position `p`, source extent
 integer division. Horizontal flip changes it to `s-1-index`. Vertical sampling
 maps top-down decoded rows to bottom-left drawing coordinates. The shader snaps
 the selected texel to its center to avoid sampler rounding differences.
-Exact pixels are verified on Mesa GLES2 and Chrome WebGL1 at 320x240,
+Exact pixels are verified on Mesa GLES2 and Chrome WebGL 2 at 320x240,
 288x216, 256x192 and 17x13, including flip and clipping. Fragment highp is used
 when available; mediump-only devices may lose exact edge mapping precision.
 No hardware Pi validation was performed.
@@ -107,4 +107,4 @@ zero tolerance. The Phosphor oracle compares 48 complete frames including every
 zoom-out tick, both facings, scenery animation phases, normal view and camera
 clipping. It validates every generated colour/mask cell and transparent gutter,
 and asserts no image uploads during steady rendering. Both run in Mesa GLES2 and
-Chrome WebGL1; publication CI runs the same checks before uploading a release.
+Chrome WebGL 2; publication CI runs the same checks before uploading a release.

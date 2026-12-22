@@ -3,7 +3,7 @@
    and compares the framebuffer with the software compositor: exact where a
    pixel is opaque or untouched, within one step for each layer the GPU
    blended there (overlapping glyph edges blend twice).
-   Runs on software EGL/GLES2 and in browser WebGL1. */
+   Runs on software EGL/GLES2 and in browser WebGL 2. */
 #include "../src/ui_gpu.h"
 #include "../src/drawing.h"
 #include "../src/viewport.h"
@@ -120,7 +120,7 @@ int main(void)
 {
 #ifdef __EMSCRIPTEN__
     EmscriptenWebGLContextAttributes attrs;emscripten_webgl_init_context_attributes(&attrs);
-    attrs.depth=true;attrs.alpha=false;attrs.antialias=false;attrs.majorVersion=1;
+    attrs.depth=true;attrs.alpha=false;attrs.antialias=false;attrs.majorVersion=2;
     EMSCRIPTEN_WEBGL_CONTEXT_HANDLE context=emscripten_webgl_create_context("#canvas",&attrs);
     assert(context>0 && emscripten_webgl_make_context_current(context)==EMSCRIPTEN_RESULT_SUCCESS);
 #else

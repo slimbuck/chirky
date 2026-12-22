@@ -27,7 +27,8 @@ if ! id "$chirky_user" >/dev/null 2>&1; then
     exit 1
 fi
 
-packages="build-essential libdrm2 libgbm1 libegl1 libgles2 alsa-utils network-manager openssh-server avahi-daemon libnss-mdns raspi-config python3"
+# libgles-dev: the GL declarations a game includes through include/chirky_gpu.h.
+packages="build-essential libdrm2 libgbm1 libegl1 libgles2 libgles-dev alsa-utils network-manager openssh-server avahi-daemon libnss-mdns raspi-config python3"
 if [ "$chirky_offline" -eq 0 ]; then
     apt-get update
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $packages

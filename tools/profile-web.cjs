@@ -15,7 +15,7 @@ const injected=`(()=>{
  new PerformanceObserver(list=>{for(const e of list.getEntries())p.longTasks.push({start:e.startTime,duration:e.duration});}).observe({type:'longtask',buffered:true});
  for(const name of ['compile','compileStreaming','instantiate','instantiateStreaming']){const original=WebAssembly[name];WebAssembly[name]=function(...args){const entry={name,start:performance.now(),bytes:args[0]?.byteLength};p.wasm.push(entry);try{const result=original.apply(this,args);return Promise.resolve(result).then(value=>{entry.end=performance.now();return value;},error=>{entry.end=performance.now();entry.error=String(error);throw error;});}catch(error){entry.error=String(error);throw error;}};}
  const context=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(...args){const start=performance.now(),result=context.apply(this,args);if(args[0]==='webgl')p.contexts.push({start,end:performance.now()});return result;};
- const draw=WebGLRenderingContext.prototype.drawArrays;WebGLRenderingContext.prototype.drawArrays=function(...args){if(p.firstDraw===null)p.firstDraw=performance.now();return draw.apply(this,args);};
+ const draw=WebGL2RenderingContext.prototype.drawArrays;WebGL2RenderingContext.prototype.drawArrays=function(...args){if(p.firstDraw===null)p.firstDraw=performance.now();return draw.apply(this,args);};
 })();`;
 async function run(index){
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'chirky-prod-load-'));
@@ -42,7 +42,7 @@ async function run(index){
   page.on('Network.loadingFailed',e=>{const r=requests.get(e.requestId);if(r)r.error=e.errorText;});
   async function ready(status){for(let i=0;i<600;i++){if(await page.eval("!globalThis.__profileNavigating && document.querySelector('#startup')?.hidden && document.querySelector('#status')?.textContent==="+JSON.stringify(status)))return;await delay(100);}throw Error('Startup timeout '+status);}
   async function capture(label){
-   const data=await page.eval(`(()=>{const gl=document.querySelector('#screen').getContext('webgl'),ext=gl?.getExtension('WEBGL_debug_renderer_info');return {...__loadProfile,now:performance.now(),navigation:performance.getEntriesByType('navigation').map(e=>e.toJSON()),resources:performance.getEntriesByType('resource').map(e=>e.toJSON()),paints:performance.getEntriesByType('paint').map(e=>e.toJSON()),renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):null};})()`);
+   const data=await page.eval(`(()=>{const gl=document.querySelector('#screen').getContext('webgl2'),ext=gl?.getExtension('WEBGL_debug_renderer_info');return {...__loadProfile,now:performance.now(),navigation:performance.getEntriesByType('navigation').map(e=>e.toJSON()),resources:performance.getEntriesByType('resource').map(e=>e.toJSON()),paints:performance.getEntriesByType('paint').map(e=>e.toJSON()),renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):null};})()`);
    const report={label,base,conditions,...data,requests:[...requests.values()],errors};results.push(report);fs.writeFileSync(out+'/'+label+'.json',JSON.stringify(report,null,2));
    assert.equal(errors.length,0,'Browser exceptions during profiling');
    return report;

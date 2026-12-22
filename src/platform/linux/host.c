@@ -260,6 +260,7 @@ struct game_record {
     char module_path[512];
     char config_path[512];
     bool diagnostic;
+    bool gpu; /* gpu=1: draws through the GPU service */
     int launcher_order;
 };
 
@@ -281,10 +282,20 @@ struct host {
     struct chirky_console console;
     void *game_library;
     struct chirky_runtime runtime;
+    /* GPU service: inside the game's render(), and the game has the context. */
+    bool game_rendering,gpu_lent;
     const struct game_record *active_game;
     struct chirky_host_api api;
     int control_fd;
     bool flip_pending;
+    /* A game drawing with the GPU service is presented one frame ahead: its
+       next frame is drawn while the last one waits for its refresh. ahead_bo
+       is that waiting frame's buffer. */
+    struct gbm_bo *ahead_bo;
+    /* Refreshes shown since the last update: one update is one refresh, so a
+       missed refresh is made up instead of slowing the game down. */
+    unsigned owed_updates;
+    unsigned long updates_total;
     bool running;
     pid_t sound_pid;
     unsigned int snapshot_sequence;
@@ -707,6 +718,10 @@ static bool load_manifest(const char *directory, struct game_record *game)
         else if (strcmp(key, "role") == 0) {
             if (strcmp(value,"game") && strcmp(value,"diagnostic")) valid=false;
             game->diagnostic = strcmp(value, "diagnostic") == 0;
+        }
+        else if (strcmp(key, "gpu") == 0) {
+            if (strcmp(value,"0") && strcmp(value,"1")) valid=false;
+            game->gpu = !strcmp(value,"1");
         }
     }
     fclose(file);
@@ -1283,6 +1298,29 @@ static int ui_button_cap_api(void *context,enum chirky_button action,int x,int y
     button_label(context,action,label,sizeof(label));
     struct ui_gpu_target target=ui_target(context);struct ui_sink sink=ui_gpu_sink(&target);
     return ui_button_cap(&sink,label,x,y,colour);
+}
+
+/* GPU service (include/chirky_gpu.h). The screen target is the EGL surface;
+   the picture sits where every other draw call is offset to. */
+static bool gpu_begin_api(void *context, struct chirky_gpu_frame *frame)
+{
+    struct host *host = context;
+    if (!frame || !host->game_rendering || host->gpu_lent || !host->renderer.program) return false;
+    rect_renderer_flush(&host->renderer);
+    *frame = (struct chirky_gpu_frame){.framebuffer = 0,
+        .width = host->mode.hdisplay, .height = host->mode.vdisplay,
+        .x = host->safe_x + host->safe_offset_x, .y = host->safe_y + host->safe_offset_y,
+        .picture_width = host->api.screen_width, .picture_height = host->api.screen_height};
+    host->gpu_lent = true;
+    return true;
+}
+
+static void gpu_end_api(void *context)
+{
+    struct host *host = context;
+    if (!host->gpu_lent) return;
+    host->gpu_lent = false;
+    rect_renderer_reset(&host->renderer, 0);
 }
 
 static void clear_screen(void)
@@ -1892,7 +1930,10 @@ static void draw_host(struct host *host)
     clear_screen();
     if (host->active_game != NULL) {
         chirky_scope(&host->api,host->active_game->id,true);
+        host->game_rendering = true;
         chirky_runtime_render(&host->runtime);
+        host->game_rendering = false;
+        gpu_end_api(host); /* a render() that returned without it */
         chirky_scope(&host->api,host->active_game->id,false);
     }
     struct chirky_host_api ui=console_api(host);
@@ -1916,6 +1957,7 @@ static void flip_handler(int fd, unsigned int sequence, unsigned int tv_sec,
     uint64_t previous=host->timing.missed_total;
     frame_timing_present(&host->timing,sequence,(uint64_t)tv_sec*1000000u+tv_usec);
     if(host->timing.missed_total>previous)host->profile.flash_until=monotonic_us()+1000000;
+    host->owed_updates+=1+(unsigned)(host->timing.missed_total-previous);
     host->flip_pending = false;
 }
 
@@ -1945,6 +1987,33 @@ static void wait_for_events(struct host *host)
     }
 }
 
+/* One update is one refresh; after a long stall no more than this many are
+   made up in one frame (the browser host's limit, 100 ms). */
+enum { MAX_UPDATES_PER_FRAME=6 };
+
+/* A game that draws with the GPU service can take most of a refresh to draw.
+   Its frames are presented one ahead so that drawing the next one overlaps
+   the wait for the last one; the cost is one frame between a button and the
+   picture. Every other game keeps the shorter path. */
+static bool presents_ahead(const struct host *host)
+{
+    return host->active_game != NULL && host->active_game->gpu;
+}
+
+/* Waits for the frame presented ahead to reach the screen and makes its
+   buffer the front buffer. False when the host is stopping instead. */
+static bool settle_flip(struct host *host)
+{
+    wait_for_events(host);
+    if(host->flip_pending)return false;
+    if(host->ahead_bo != NULL) {
+        gbm_surface_release_buffer(host->gbm_surface, host->front_bo);
+        host->front_bo=host->ahead_bo;host->ahead_bo=NULL;
+        if (host->scanout_retire) scanout_destroy(host);
+    }
+    return true;
+}
+
 static bool first_frame(struct host *host)
 {
     draw_host(host);
@@ -1972,8 +2041,16 @@ static bool next_frame(struct host *host)
     clock_gettime(CLOCK_THREAD_CPUTIME_ID,&cpu_start);
     chirky_scope(&host->api,"update",true);
     host->scanout.request = CHIRKY_SCANOUT_NONE;
-    update_host(host);
+    unsigned updates=host->owed_updates;host->owed_updates=0;
+    if(updates<1)updates=1;
+    if(updates>MAX_UPDATES_PER_FRAME)updates=MAX_UPDATES_PER_FRAME;
+    host->updates_total+=updates;
+    while(updates--)update_host(host);
     chirky_scope(&host->api,"update",false);
+    bool ahead=presents_ahead(host);
+    /* A frame the last game left waiting is shown before anything else flips.
+       settle_flip is false only when the host is stopping. */
+    if(host->flip_pending && !ahead && !settle_flip(host))return true;
     /* NULL after a direct flip: the EGL surface was not touched this frame. */
     struct gbm_bo *next = NULL;
     if (!scanout_present(host)) {
@@ -1992,6 +2069,15 @@ static bool next_frame(struct host *host)
         if (next == NULL) return false;
         uint32_t fb_id = framebuffer_for_bo(host, next);
         if (!fb_id) { gbm_surface_release_buffer(host->gbm_surface, next); return false; }
+        host->timing.pending_work_us=(uint32_t)(monotonic_us()-began);
+        if(host->flip_pending) {
+            /* Presenting ahead: this frame was drawn while the last one waited
+               for its refresh. Only now wait for that refresh. */
+            chirky_scope(&host->api,"present.wait",true);
+            bool shown=settle_flip(host);
+            chirky_scope(&host->api,"present.wait",false);
+            if(!shown) { gbm_surface_release_buffer(host->gbm_surface, next); return true; }
+        }
         host->flip_pending = true;
         if (drmModePageFlip(host->drm_fd, host->crtc_id, fb_id,
                             DRM_MODE_PAGE_FLIP_EVENT, host) != 0) {
@@ -2001,33 +2087,38 @@ static bool next_frame(struct host *host)
         }
     }
     host->frame_number++;
-    host->timing.pending_work_us=(uint32_t)(monotonic_us()-began);
+    if (next == NULL) host->timing.pending_work_us=(uint32_t)(monotonic_us()-began);
     if (next != NULL) chirky_scope(&host->api,"submit",false);
     clock_gettime(CLOCK_THREAD_CPUTIME_ID,&cpu_end);
     uint64_t cpu_ns=(uint64_t)(cpu_end.tv_sec-cpu_start.tv_sec)*1000000000u+cpu_end.tv_nsec-cpu_start.tv_nsec;
-    chirky_scope(&host->api,"present.wait",true);
-    wait_for_events(host);
-    chirky_scope(&host->api,"present.wait",false);
-    if(host->frame_timing_enabled && !host->flip_pending)
+    if(ahead && next != NULL) host->ahead_bo=next;
+    else {
+        chirky_scope(&host->api,"present.wait",true);
+        wait_for_events(host);
+        chirky_scope(&host->api,"present.wait",false);
+    }
+    if(host->frame_timing_enabled && (!host->flip_pending || host->ahead_bo))
         profile_push(&host->profile,began,monotonic_us(),(uint32_t)(cpu_ns/1000));
     if (host->timing.count && host->frame_number%300==0) {
         const struct frame_sample *s=&host->timing.history[(host->timing.head+FRAME_HISTORY-1)%FRAME_HISTORY];
-        printf("Frame timing: work=%uus interval=%uus missed=%llu rects=%u batches=%u\n",
+        printf("Frame timing: work=%uus interval=%uus missed=%llu rects=%u batches=%u frames=%lu updates=%lu\n",
             s->work_us,s->interval_us,(unsigned long long)host->timing.missed_total,
-            host->renderer.rectangles,host->renderer.batches);
+            host->renderer.rectangles,host->renderer.batches,host->frame_number,host->updates_total);
         fflush(stdout);
     }
     /* A direct frame leaves the last composed front buffer locked, so the
        surface is ready the moment the host has to compose again. Once a
        composed frame is on screen, an unloaded module's buffers can go. */
-    if (next != NULL && !host->flip_pending) {
+    if (host->ahead_bo != NULL) {
+        /* Still waiting for its refresh; settle_flip makes it the front buffer. */
+    } else if (next != NULL && !host->flip_pending) {
         gbm_surface_release_buffer(host->gbm_surface, host->front_bo);
         host->front_bo = next;
         if (host->scanout_retire) scanout_destroy(host);
     } else if (next != NULL) gbm_surface_release_buffer(host->gbm_surface, next);
     chirky_scope(&host->api,"frame",false);
     if(capture->recording) {
-        if(host->flip_pending)capture->invalid=true;
+        if(host->flip_pending && !host->ahead_bo)capture->invalid=true;
         if(frame_span<capture->count) {
             struct trace_span *frame=&capture->spans[frame_span];
             frame->missed=(unsigned)(host->timing.missed_total-missed_before);
@@ -2066,6 +2157,8 @@ static void cleanup(struct host *host)
             &host->connector_id, 1,
             host->saved_crtc->mode_valid ? &host->saved_crtc->mode : NULL);
     scanout_destroy(host);
+    if (host->ahead_bo != NULL && host->gbm_surface != NULL)
+        gbm_surface_release_buffer(host->gbm_surface, host->ahead_bo);
     if (host->front_bo != NULL && host->gbm_surface != NULL)
         gbm_surface_release_buffer(host->gbm_surface, host->front_bo);
     if (host->egl_display != EGL_NO_DISPLAY) {
@@ -2122,6 +2215,7 @@ int main(void)
         .draw_sprite=draw_sprite,.sound_play=sound_play,.sound_play_volume=sound_play_volume,.draw_mesh=draw_mesh,.image_create=create_image,.draw_text_outlined=draw_text_outlined,
         .draw_sprite_projected=projected_sprite,
         .ui_text=ui_text_api,.ui_panel=ui_panel_api,.ui_button_cap=ui_button_cap_api,
+        .gpu_begin=gpu_begin_api,.gpu_end=gpu_end_api,
         .director_connect=director_connect_api,.director_event=director_event_api,
         .director_state=director_state_api,.save_read=save_store_read,.save_write=save_store_write};
     host.assets=asset_store_create();

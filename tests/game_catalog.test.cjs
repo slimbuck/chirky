@@ -14,10 +14,11 @@ test("game manifests are the ordered browser catalog", () => {
   // repository's own games; it is that repository's to test.
   catalog.games = catalog.games.filter(game => !game.program);
   assert.deepEqual(catalog.games.map(game => game.id),
-    ["phosphor-run", "rosey-chop", "bramble-hollow", "circuit-clash"]);
+    ["phosphor-run", "rosey-chop", "bramble-hollow", "circuit-clash", "gpu-check"]);
   assert.deepEqual(catalog.games.slice(0,3).map(game=>game.order),[10,20,30]);
   assert(catalog.games.slice(0,3).every(game=>game.icon));
-  assert(catalog.games.every(game=>game.role==="game"));
+  // Diagnostics sort after the games: GPU Check exercises the GPU service.
+  assert.deepEqual(catalog.games.map(game=>game.role),["game","game","game","game","diagnostic"]);
   assert.equal(catalog.games.find(game => game.id === "phosphor-run").levelSetting,
     "start_level");
 });

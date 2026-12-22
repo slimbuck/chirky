@@ -25,10 +25,15 @@ struct rect_renderer {
     unsigned int mesh_program,mesh_buffer;
     int mesh_view,mesh_ambient;
     struct rect_renderer_texture fonts[8];
+    int attributes; /* GL_MAX_VERTEX_ATTRIBS, read once */
 };
 bool rect_renderer_init(struct rect_renderer *r,int width,int height);
 void rect_renderer_destroy(struct rect_renderer *r);
 void rect_renderer_begin(struct rect_renderer *r);
+/* After other code has used the context (the GPU service): binds the screen
+   target, sets this renderer's viewport and puts back every piece of GL state
+   its draws depend on but do not set themselves. Nothing may be queued. */
+void rect_renderer_reset(struct rect_renderer *r,unsigned int framebuffer);
 void rect_renderer_rect(struct rect_renderer *r,int x,int y,int w,int h,uint8_t red,uint8_t green,uint8_t blue);
 void rect_renderer_flush(struct rect_renderer *r);
 bool rect_renderer_text(struct rect_renderer *r,int x,int y,const char *text,int scale,
@@ -39,7 +44,7 @@ void rect_renderer_sprite_projected(struct rect_renderer *r,const struct rect_re
     bool flip,int offset_x,int offset_y,int clip_w,int clip_h);
 bool rect_renderer_mesh(struct rect_renderer *r,const struct chirky_mesh_vertex *vertices,
                         size_t count,float ambient,int offset_x,int offset_y,int width,int height);
-/* A current GLES2/WebGL1 context is required for create/delete/flush.
+/* A current GLES2/WebGL context is required for create/delete/flush.
    Input is tightly packed, top-down, straight-alpha RGBA8. An empty t stays empty
    on failure; a live t is rejected unchanged. size may exceed width*height*4. */
 bool rect_renderer_texture_create(struct rect_renderer *r,struct rect_renderer_texture *t,
