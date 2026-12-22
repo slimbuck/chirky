@@ -20,8 +20,10 @@ test("rejects malformed visibility and extra file fields",()=>{
 
 test("checked-in launcher matches the installed game catalog",()=>{
   const fs=require("node:fs"),path=require("node:path");
-  const catalog=require("../tools/game-catalog").gameCatalog();
-  const items=parse(fs.readFileSync(path.join(__dirname,"../config/launcher.conf"),"utf8"),catalog.games);
-  assert.deepEqual(items,defaults(catalog.games));
+  // The checked-in file lists this repository's games, not a browser program
+  // installed beside them from another repository.
+  const own=require("../tools/game-catalog").gameCatalog().games.filter(game=>!game.program);
+  const items=parse(fs.readFileSync(path.join(__dirname,"../config/launcher.conf"),"utf8"),own);
+  assert.deepEqual(items,defaults(own));
   assert.deepEqual(items.filter(i=>i.section==="settings").map(i=>i.id),["input","display"]);
 });

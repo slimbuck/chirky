@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const ROOT = path.resolve(__dirname, "..");
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const PROGRAM = /^web\/[a-z0-9][a-z0-9-]*\.mjs$/;
 
 function parseManifest(text) {
   const values = {};
@@ -23,9 +24,16 @@ function gameCatalog(root = ROOT) {
     .filter(entry => entry.isDirectory())
     .map(entry => {
       const manifest = path.join(directory, entry.name, "game.conf");
-      if (!fs.existsSync(path.join(directory, entry.name, "game.c")) ||
-          !fs.existsSync(manifest)) return null;
+      if (!fs.existsSync(manifest)) return null;
       const values = parseManifest(fs.readFileSync(manifest, "utf8"));
+      // A game is a module built from game.c, or in the browser a program
+      // that presents its own frames (docs/platform-api.md). A manifest
+      // naming a program that is not installed describes no browser game.
+      const program = values.browser_program || "";
+      if (program && !PROGRAM.test(program))
+        throw new Error(`Invalid browser program for ${entry.name}`);
+      const installed = program && fs.existsSync(path.join(directory, entry.name, program));
+      if (!installed && !fs.existsSync(path.join(directory, entry.name, "game.c"))) return null;
       if (!ID.test(values.id || "") || values.id !== entry.name)
         throw new Error(`Game id must match its directory: ${entry.name}`);
       if (!values.name || !values.description || !values.module)
@@ -44,7 +52,8 @@ function gameCatalog(root = ROOT) {
         throw new Error(`Invalid browser level setting for ${entry.name}`);
       return { id: values.id, name: values.name, description: values.description, role, order,
         ...(icon ? { icon } : {}),
-        ...(levelSetting ? { levelSetting } : {}) };
+        ...(levelSetting ? { levelSetting } : {}),
+        ...(installed ? { program } : {}) };
     })
     .filter(Boolean);
   games.sort((left, right) =>

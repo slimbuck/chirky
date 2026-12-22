@@ -8,7 +8,7 @@ const { hash, readPackage, copyToWebsite } = require('../tools/web-package.cjs')
 const { createServer } = require('../tools/serve-web.cjs');
 const { verifyPublished } = require('../tools/publish-web.cjs');
 const {releasePrefix,releaseEntry,IMMUTABLE,ENTRY_CACHE}=require('../tools/web-release.cjs');
-const { catalog, configs, games } = require('../tools/web-assets.js');
+const { catalog, configs } = require('../tools/web-assets.js');
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chirky-package-test-'));
@@ -28,8 +28,12 @@ function fixture(t) {
     'assets.json':JSON.stringify([config]), 'configs.json':JSON.stringify({ [config]:text }),
     'catalog.json':JSON.stringify(catalog),
     ['runtime/'+config]:text };
-  for (const id of ['launcher', ...games]) {
-    files[id+'.js']='// module'; files[id+'.wasm']=Buffer.from([0,97,115,109]);
+  // The repository's games, and any browser program installed beside them.
+  files['launcher.js']='// module'; files['launcher.wasm']=Buffer.from([0,97,115,109]);
+  for (const game of catalog.games) {
+    files[game.id+'.js']='// module';
+    if (game.program) files[`runtime/games/${game.id}/${game.program}`]='// program';
+    else files[game.id+'.wasm']=Buffer.from([0,97,115,109]);
   }
   for (const [name, data] of Object.entries(files)) write(name, data);
   const build = { version:1, sourceCommit:'a'.repeat(40), sourceDirty:false,
@@ -52,6 +56,27 @@ test('package configuration and exported bytes match; obsolete files are removed
     assert.deepEqual(fs.readFileSync(path.join(target, name)), fs.readFileSync(path.join(f.source, name)));
   assert(!fs.existsSync(path.join(target, 'obsolete.txt')));
   assert.equal(fs.readFileSync(path.join(f.site, 'apps/keep.txt'), 'utf8'), 'unrelated');
+});
+
+test('a browser program is packaged in place of a module, with its own files', t => {
+  const f = fixture(t);
+  const games = [...catalog.games.filter(game => !game.program),
+    { id:'own-frames', name:'Own Frames', description:'Fixture', role:'game', order:1, program:'web/main.mjs' }];
+  const add = (name, data) => { f.write(name, data); f.build.files[name] = hash(data); };
+  add('catalog.json', JSON.stringify({ version:1, games }));
+  add('own-frames.js', '// descriptor');
+  f.manifest();
+  assert.throws(() => readPackage(f.source), /Missing package file: runtime\/games\/own-frames\/web\/main\.mjs/);
+  add('runtime/games/own-frames/web/main.mjs', '// program');
+  add('runtime/games/own-frames/web/data.bin', Buffer.from([1,2,3]));
+  f.manifest();
+  const bundle = readPackage(f.source);
+  assert(!bundle.names.includes('own-frames.wasm'));
+  copyToWebsite(bundle, f.site);
+  assert.deepEqual(fs.readFileSync(path.join(f.site, 'apps/chirky/runtime/games/own-frames/web/data.bin')), Buffer.from([1,2,3]));
+  games[games.length-1].program = '../outside.mjs';
+  add('catalog.json', JSON.stringify({ version:1, games })); f.manifest();
+  assert.throws(() => readPackage(f.source), /Invalid browser program/);
 });
 
 test('changed package is rejected before touching the website', t => {

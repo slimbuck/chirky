@@ -121,6 +121,10 @@ runtime atlases or introduce a second undocumented generator.
 - Native and WebAssembly modules are discovered from `games/*/game.c`.
   `tools/game-catalog.js` validates the adjacent `game.conf` files and generates
   the browser catalog. Do not add a hand-maintained game-id or title list.
+- A game that makes its own frames is, in the browser, a program named by
+  `browser_program=web/<name>.mjs` and kept in `games/<id>/web/`, with no
+  `game.c` required and no side module built (`docs/platform-api.md`, "Browser
+  programs"). Select that path from the generated descriptor, never by game id.
 - A manifest id must match its directory and provide `name`, `description`, and
   `module`. Use `role=diagnostic` for a platform diagnostic and
   `browser_level_setting=<key>` only when browser campaign links must override

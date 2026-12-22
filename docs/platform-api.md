@@ -7,6 +7,10 @@ entry point into a WASM side module loaded by the persistent Emscripten host.
 `src/runtime.c` owns the same lifecycle on both platforms; `src/console.c` owns
 menus, pause and input setup outside the game ABI.
 
+One optional browser-only extension sits outside that header and outside the
+ABI version: [browser programs](#browser-programs-browser-host-extension), for
+games that make complete frames themselves.
+
 ## Game callbacks
 
 The game returns a `struct chirky_game_api` with `init(host, config_path)`,
@@ -267,6 +271,84 @@ initialized game. The C teardown releases game assets, textures, the asset store
 and WebGL resources; JavaScript closes the audio context. Games use the same
 asset handles and callbacks in both hosts; native mixer/store lifecycle functions
 and the JavaScript bridge remain platform internals.
+
+## Browser programs (browser host extension)
+
+A game that makes complete frames itself, with its own renderer, cannot draw
+through `chirky_host_api`. In the browser such a game is a *program*: an ES
+module the player imports and runs in the page in place of a WASM side module.
+The extension is not part of `include/chirky.h` and does not change
+`CHIRKY_ABI_VERSION`; games that draw through the host gain nothing from it.
+It is the browser counterpart of a native module that presents its own frames
+on the Pi, and exists for games built outside this repository.
+
+### Declaring one
+
+`game.conf` names the program, a file directly inside the game's `web/` folder:
+
+```
+browser_program=web/main.mjs
+```
+
+Everything under `games/<id>/web/` belongs to the program. `make web` copies
+the folder as it is to `runtime/games/<id>/web/` and lists each file in
+`build.json`; none of it is loaded into the host's filesystem and none of it
+is in `assets.json`. File and folder names use letters, digits, `.`, `_` and
+`-`. The game's `<id>.js` descriptor names the program instead of a module, and
+no `<id>.wasm` is built or expected.
+
+A manifest whose program file is absent describes no browser game: the
+catalog leaves it out unless the directory also has a `game.c`. This lets the
+folder be installed by another repository's build without this repository
+tracking it. `build.json`'s `sourceCommit` describes this repository only; an
+installed program is identified by its file hashes.
+
+### The program
+
+```js
+export default async function start(host) {
+  // load, then:
+  return { update(held, pressed) {}, frame() {}, stop() {}, silence() {} }
+}
+```
+
+`start` is called once per launch, while the console shows its loading
+screen, and may be asynchronous. A rejection is a failed load. A program
+finds its own files beside itself with `import.meta.url`.
+
+| `host` member | Meaning |
+| --- | --- |
+| `save.read(key)` | The stored record as a `Uint8Array`, or `null`. Same store, names and 65,536-byte limit as `save_read` for this game id. |
+| `save.write(key, bytes)` | Replaces the record; `true` when stored. |
+| `audio()` | The player's `AudioContext`, or `null` while there is none yet, the player is muted, the console is paused, or the page is leaving. Ask each time a sound starts. |
+| `fail(error)` | Report that the program cannot continue. The console returns to the launcher. |
+
+| Returned member | Meaning |
+| --- | --- |
+| `update(held, pressed)` | One 60 Hz game tick, exactly when a module's `update` would run: not while paused, loading or in a console menu. Bit *n* of each mask is `enum chirky_button` *n* (`1` left, `2` right, `4` up, `8` down, `16` primary, `32` secondary, `64` start, `128` menu). |
+| `frame()` | Called before every display refresh. Returns `{ pixels, width, height }` for a new frame, or nothing to keep showing the last one. `pixels` is a `Uint8Array` of tightly packed RGBA rows, top row first, read before `frame` is called again. |
+| `stop()` | The game is being unloaded. Release everything; no member is called afterwards. |
+| `silence()` | Optional. Stop sounds that are playing: the console paused or the player was muted. |
+
+An exception from `update` or `frame`, or a malformed frame, stops the program
+as `fail` does.
+
+### What the host does
+
+`src/platform/web/host.c` stands in for the missing module with a
+`chirky_game_api` of its own, so `src/runtime.c` and `src/console.c` treat the
+program as any other game: launcher entry, loading screen, pause, menus,
+input mapping and return to the launcher are unchanged, and the last frame
+stays on screen under the pause menu.
+
+A frame may be any size up to the 320x240 framebuffer. The host shows it one
+texel to a framebuffer pixel, centred on the framebuffer, without clipping it
+to the logical viewport: a program built for a console calibrated to a larger
+viewport than the browser's 288x216 keeps its picture. The player's integer
+scaling then applies as to every game.
+
+The player owns the keyboard, controllers and touch controls, `localStorage`
+and the `AudioContext`. A program must not add its own listeners for them.
 
 ## GPU meshes (introduced in ABI 14)
 

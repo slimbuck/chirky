@@ -6,7 +6,7 @@ const path = require("path");
 const os = require("os");
 const { spawn } = require("child_process");
 const {assets: browserAssets, catalog: browserCatalog, configs: browserConfigs,
-  games: browserGames} = require("../tools/web-assets");
+  games: browserGames, programFiles: browserProgramFiles} = require("../tools/web-assets");
 
 const DASHBOARD = __dirname;
 const ROOT = path.resolve(DASHBOARD, "..");
@@ -194,7 +194,7 @@ function json(response, status, body) {
 function contentType(file) {
   const extension = path.extname(file).toLowerCase();
   return ({ ".html":"text/html; charset=utf-8", ".css":"text/css; charset=utf-8",
-    ".wasm":"application/wasm", ".json":"application/json", ".png":"image/png", ".svg":"image/svg+xml", ".ico":"image/x-icon", ".js":"text/javascript; charset=utf-8", ".wav":"audio/wav", ".ppm":"image/x-portable-pixmap" })[extension]
+    ".wasm":"application/wasm", ".json":"application/json", ".png":"image/png", ".svg":"image/svg+xml", ".ico":"image/x-icon", ".js":"text/javascript; charset=utf-8", ".mjs":"text/javascript; charset=utf-8", ".wav":"audio/wav", ".ppm":"image/x-portable-pixmap" })[extension]
     || "application/octet-stream";
 }
 
@@ -342,7 +342,7 @@ async function handle(request, response) {
       if(relative==="catalog.json")return json(response,200,browserCatalog);
       if(relative.startsWith("runtime/")) {
         const asset=relative.slice(8);
-        if(!browserAssets().includes(asset))return json(response,404,{error:"not found"});
+        if(!browserAssets().includes(asset) && !browserProgramFiles().includes(asset))return json(response,404,{error:"not found"});
         return sendFile(response,path.join(ROOT,asset));
       }
       if(!isBrowserPlayerFile(relative))

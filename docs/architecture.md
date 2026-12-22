@@ -122,6 +122,14 @@ canvas at integer physical-pixel scales, accounting for fractional device pixel
 densities and aligning the display to avoid uneven rows or columns. Only windows
 too small for a native-size physical frame use fractional downscaling.
 
+A game with its own renderer can instead be a browser program: an ES module
+named by `browser_program` in its manifest, imported by `web/player.js` and
+given saved records, the audio context and a failure callback. `host.c` starts
+the shared runtime with a built-in game that forwards each tick's buttons to
+the program and draws its latest frame, so the console and lifecycle code have
+no second path. Platform code selects this from the generated descriptor,
+never from a game id. See `docs/platform-api.md`.
+
 Browser services own DOM keyboard codes, Gamepad API buttons/axes, localStorage,
 WebAudio, fetch and animation frames. Raw device codes are platform-specific;
 logical buttons, menus, mapping workflow, game runtime and rendering are shared.
@@ -149,7 +157,9 @@ Every game is declared once by `games/<id>/game.conf` beside its `game.c`.
 `id`, `name`, `description`, and `module` are required, and `id` must match the
 directory. `role=diagnostic` marks a platform diagnostic instead of a normal
 playable game. `browser_level_setting=<config-key>` optionally maps the browser
-`level` query parameter to a game setting.
+`level` query parameter to a game setting. `browser_program=web/<name>.mjs`
+declares a browser program; with its program installed, such a game is in the
+browser catalog without a `game.c`.
 
 The native host reads these manifests directly. `tools/game-catalog.js`
 validates the same manifests and generates `build/web/catalog.json`, which is

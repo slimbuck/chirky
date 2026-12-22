@@ -12,7 +12,7 @@ function releaseEntry(bundle){
   assert(html.includes('<head>') && !/<base\b/i.test(html),'Entry page must have one unbased head');
   return Buffer.from(html.replace('<head>',`<head>\n<base href="/${releasePrefix(bundle)}">`));
 }
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8',
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8',
   '.css':'text/css','.json':'application/json','.wasm':'application/wasm',
   '.wav':'audio/wav','.svg':'image/svg+xml','.ico':'image/x-icon'};
 const contentType=name=>types[path.extname(name)] || 'application/octet-stream';
