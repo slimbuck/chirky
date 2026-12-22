@@ -53,15 +53,23 @@ Keep implemented behavior distinct from proposals when updating these files.
 
 ## Rendering Contract
 
-- Chirky targets a native 320x240 framebuffer. The host reserves and centers a
-  CRT-safe logical viewport using `safe_x`, `safe_y`, and the calibrated display
-  offsets. Games draw only in `chirky_host_api.screen_width` by
-  `chirky_host_api.screen_height` coordinates.
+- Chirky targets a native 320x240 framebuffer. On the Pi the host reserves and
+  centers a CRT-safe logical viewport using `safe_x`, `safe_y`, and the
+  calibrated display offsets. Games draw only in
+  `chirky_host_api.screen_width` by `chirky_host_api.screen_height` coordinates.
 - Do not add the CRT border or centering offset inside a game. Native sprite and
   rectangle helpers in the host apply that offset and clip to the logical
   viewport. Phosphor Run is the reference implementation for this ownership.
-- The browser host emulates the same framebuffer and safe viewport. Fit the
-  320x240 canvas at 4:3 using integer scales in physical device pixels. Mobile and fullscreen
+- A browser has no overscan, so the browser host gives games the whole 320x240
+  framebuffer: no border, no offset and no setting for one. The picture's size
+  therefore differs between targets and between televisions: 320x240 in a
+  browser, 288x216 by default on a Pi, and whatever a calibrated Pi shows. Lay
+  out in whole pixels from `screen_width` and `screen_height`, and never scale a
+  picture to fit. Full-picture art is authored at 320x240 and drawn one texel to
+  a pixel, centred, so a smaller picture shows its middle (`splash_draw` in
+  `include/splash_art.h`). Look at a layout change at both ends:
+  `make play ... SAFE=0,0` and a calibrated size such as `SAFE=11,9`.
+- Fit the browser's 320x240 canvas at 4:3 using integer scales in physical device pixels. Mobile and fullscreen
   use the available space with compact shell margins; normal desktop play keeps
   a centred, compact shell and a display up to 800 CSS pixels wide. Use nearest-neighbour
   presentation and physical-pixel alignment, including fractional browser/OS densities.

@@ -35,16 +35,20 @@ async function main(){
         devices:()=>localDevices(),label:onDeviceLabel,state:()=>shell?._web_console_state(),
         pixels:()=>{runtime._web_render();const gl=canvas.getContext('webgl2'),p=new Uint8Array(320*240*4);
           gl.readPixels(0,0,320,240,gl.RGBA,gl.UNSIGNED_BYTE,p);return Array.from(p);},
+        // Rows and columns below are the game's own layout on the browser's
+        // picture, the whole 320x240 frame: player 2's health bar is 144 wide
+        // from x=168 at y=200..208, the knockdown marks sit at y=195..197 from
+        // x=8 and x=168, and the fighters' floor markers at y=38..40.
         health:()=>{runtime._web_render();const gl=canvas.getContext('webgl2'),row=new Uint8Array(320*4);
-          gl.readPixels(0,190,320,1,gl.RGBA,gl.UNSIGNED_BYTE,row);
-          let n=0;for(let x=168;x<296;x++)if(row[x*4]===255 && row[x*4+1]===121 && row[x*4+2]===92)n++;
+          gl.readPixels(0,202,320,1,gl.RGBA,gl.UNSIGNED_BYTE,row);
+          let n=0;for(let x=168;x<312;x++)if(row[x*4]===255 && row[x*4+1]===121 && row[x*4+2]===92)n++;
           return n;},
         scores:()=>{runtime._web_render();const gl=canvas.getContext('webgl2'),row=new Uint8Array(320*4);
-          gl.readPixels(0,183,320,1,gl.RGBA,gl.UNSIGNED_BYTE,row);
-          return [24,168].map((x,p)=>{let n=0;for(let k=0;k<5;k++)if(row[(x+k*10)*4]===(p?255:82))n++;return n;});},
+          gl.readPixels(0,195,320,1,gl.RGBA,gl.UNSIGNED_BYTE,row);
+          return [8,168].map((x,p)=>{let n=0;for(let k=0;k<5;k++)if(row[(x+k*10)*4]===(p?255:82))n++;return n;});},
         fighters:()=>{runtime._web_render();const gl=canvas.getContext('webgl2'),pixels=new Uint8Array(320*240*4);
           gl.readPixels(0,0,320,240,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
-          return [[82,220,203],[255,121,92]].map(c=>{let n=0,x=0;for(let y=50;y<53;y++)for(let px=0;px<320;px++){
+          return [[82,220,203],[255,121,92]].map(c=>{let n=0,x=0;for(let y=38;y<41;y++)for(let px=0;px<320;px++){
             const o=(y*320+px)*4;if(c.every((v,k)=>pixels[o+k]===v)){n++;x+=px;}}
             return {n,x:n?x/n:0};});}
       };start().catch(startupFailed);`);
@@ -128,7 +132,7 @@ async function main(){
     await page.call('Input.dispatchKeyEvent',{type:'keyDown',code:'ArrowLeft',key:'ArrowLeft',windowsVirtualKeyCode:37});await page.eval('fighterProbe.step(12)');
     await page.call('Input.dispatchKeyEvent',{type:'keyUp',code:'ArrowLeft',key:'ArrowLeft',windowsVirtualKeyCode:37});await page.eval('fighterProbe.step()');
     const keyboard=await page.eval('fighterProbe.fighters()');assert(keyboard[1].x<rejoined[1].x-10);assert.equal(keyboard[0].x,rejoined[0].x);
-    assert.equal(await page.eval('fighterProbe.health()'),128);
+    assert.equal(await page.eval('fighterProbe.health()'),144);
     for(let round=1;round<=arena.knockdowns_to_win;round++) {
     for(let hit=0;hit<Math.ceil(tuning.health/tuning.punch_damage);hit++){
       await page.eval(`testPads[0].buttons[15].pressed=true;
@@ -136,7 +140,7 @@ async function main(){
         testPads[0].buttons[15].pressed=false;fighterProbe.step();
         testPads[0].buttons[0].pressed=true;fighterProbe.step(7);
         testPads[0].buttons[0].pressed=false;fighterProbe.step(24);`);
-      assert.equal(await page.eval('fighterProbe.health()'),Math.floor(128*Math.max(0,tuning.health-(hit+1)*tuning.punch_damage)/tuning.health));
+      assert.equal(await page.eval('fighterProbe.health()'),Math.floor(144*Math.max(0,tuning.health-(hit+1)*tuning.punch_damage)/tuning.health));
     }
     assert.deepEqual(await page.eval('fighterProbe.scores()'),[round,0]);
     await shot('knockdown-'+round);
@@ -144,7 +148,7 @@ async function main(){
       await page.eval(`testPads[0].buttons[0].pressed=true;fighterProbe.step(${arena.knockdown_ticks});`);
       await shot('next-exchange-ready');
       await page.eval(`fighterProbe.step(${arena.ready_ticks});testPads[0].buttons[0].pressed=false;fighterProbe.step();`);
-      assert.equal(await page.eval('fighterProbe.health()'),128);
+      assert.equal(await page.eval('fighterProbe.health()'),144);
       assert.deepEqual(await page.eval('fighterProbe.scores()'),[round,0]);
     }
     }
@@ -171,7 +175,7 @@ async function main(){
     await shot('rematch-one-ready');
     await page.call('Input.dispatchKeyEvent',{type:'keyDown',code:'KeyN',key:'n',windowsVirtualKeyCode:78});await page.eval('fighterProbe.step()');
     await page.call('Input.dispatchKeyEvent',{type:'keyUp',code:'KeyN',key:'n',windowsVirtualKeyCode:78});await page.eval('fighterProbe.step(92)');
-    assert.equal(await page.eval('fighterProbe.health()'),128);
+    assert.equal(await page.eval('fighterProbe.health()'),144);
     assert.deepEqual(await page.eval('fighterProbe.scores()'),[0,0]);await shot('rematch');
     // Review every gait drawing, both facings and traversal directions in WASM.
     // P1 is the pad; P2 is now the first keyboard layout after reconnecting.
@@ -366,16 +370,17 @@ async function main(){
     assert((await page.eval('fighterProbe.fighters()')).every(f=>f.n>=60));
     await key('ArrowLeft');await page.eval('fighterProbe.step(200)');await key('ArrowLeft',false);
     await page.eval('fighterProbe.step(3)');await shot('left-edge');
-    assert.equal((await page.eval('fighterProbe.fighters()'))[0].x,41.5);
+    // The left wall is wall_margin_px in from the edge of the 320-wide picture.
+    assert.equal((await page.eval('fighterProbe.fighters()'))[0].x,arena.wall_margin_px-.5);
     await key('KeyM');await page.eval(`fighterProbe.step(${tuning.kick_startup_ticks+1})`);await shot('kick-left-edge');
     await key('KeyM',false);await page.eval(`fighterProbe.step(${tuning.kick_active_ticks+tuning.kick_recovery_ticks+1})`);
     await key('ArrowRight');await page.eval('fighterProbe.step(400)');await key('ArrowRight',false);
     await page.eval('fighterProbe.step(3)');await shot('right-edge');
-    const edge=await page.eval('fighterProbe.fighters()');assert(edge[1].x<=278 && edge[1].x-edge[0].x>=40);
+    const edge=await page.eval('fighterProbe.fighters()');assert(edge[1].x<=320-arena.wall_margin_px && edge[1].x-edge[0].x>=40);
     await key('KeyM');await page.eval(`fighterProbe.step(${tuning.kick_startup_ticks+1})`);await shot('kick-right-edge');
     await key('KeyM',false);await page.eval(`fighterProbe.step(${tuning.kick_active_ticks+tuning.kick_recovery_ticks+1})`);
     await tapKey('Enter');await page.eval('fighterProbe.step(140)');await shot('practice-reset');
-    assert.equal((await page.eval('fighterProbe.fighters()'))[0].x,87.5);
+    assert.equal((await page.eval('fighterProbe.fighters()'))[0].x,Math.floor(320*arena.spawn_left_percent/100)-.5);
     for(const suffix of ['/circuit-clash.js','/circuit-clash.wasm','/characters/arthur.pam'])
       assert(responses.some(r=>new URL(r.url).pathname.endsWith(suffix) && r.status===200),suffix+' HTTP 200');
     assert.deepEqual(errors,[]);console.log('Real WASM: launcher, native idle/walk/punch/jump/kick/kneel in both facings, fractional desktop/mobile scales, practice, walls, guard, two-player input, disconnect/rejoin, combat and rematch passed.');

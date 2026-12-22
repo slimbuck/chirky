@@ -49,10 +49,13 @@ not exposed through the portable ABI.
 
 `screen_width` and `screen_height` describe the logical playable viewport, not
 necessarily the physical display mode. The native host subtracts the calibrated
-CRT-safe margins from 320x240 and translates all game drawing into that region.
-The browser host presents the same arrangement using a 288x216 logical viewport
-inside a 320x240 framebuffer. A game must never add a safe-area border or display
-offset itself.
+CRT-safe margins from 320x240 and translates all game drawing into that region:
+288x216 by default, and a different size on each calibrated television (298x222
+and 294x220 are real examples). A browser has no overscan, so the browser host
+gives the whole 320x240 framebuffer with no margin. A game must never add a
+safe-area border or display offset itself, and must lay out in whole pixels
+from the size it is given rather than assume one: the same build runs at every
+size from 256x192 to 320x240.
 
 Drawing uses integer logical pixels with `(0, 0)` at the bottom left. Rectangles
 cover the half-open area `[x, x + width)` by `[y, y + height)`. The host clips
@@ -69,8 +72,12 @@ no-ops. Tint and alpha are applied during drawing, and `flip_x` mirrors the
 source horizontally without changing its destination bounds.
 
 The host supports nearest-neighbour scaling when destination and source sizes
-differ. That capability is useful for full-screen art and intentional scaling,
-but it is not an automatic pixel-art cleanup step. For native pixel sprites,
+differ. That capability is for intentional scaling; it is not an automatic
+pixel-art cleanup step, and it is not how a picture is fitted to the viewport.
+Full-picture art such as a title illustration is authored for the whole 320x240
+frame and drawn one texel to a pixel, centred, so that a smaller viewport shows
+its middle (`splash_draw` in `include/splash_art.h` does this for any picture up
+to 320x240, leaving the border round one that is smaller than the viewport). For native pixel sprites,
 use `width == sw` and `height == sh`; reduce source artwork once offline, keep
 transparent gutters inside fixed atlas cells, and draw each complete cell at
 its native size. Fractional ratios such as reducing a large generated character
@@ -476,10 +483,10 @@ input mapping and return to the launcher are unchanged, and the last frame
 stays on screen under the pause menu.
 
 A frame may be any size up to the 320x240 framebuffer. The host shows it one
-texel to a framebuffer pixel, centred on the framebuffer, without clipping it
-to the logical viewport: a program built for a console calibrated to a larger
-viewport than the browser's 288x216 keeps its picture. The player's integer
-scaling then applies as to every game.
+texel to a framebuffer pixel, centred on the framebuffer: a program that draws
+a smaller picture than the browser's 320x240, such as one built for a console
+calibrated to 298x222, keeps its picture with a border round it. The player's
+integer scaling then applies as to every game.
 
 The player owns the keyboard, controllers and touch controls, `localStorage`
 and the `AudioContext`. A program must not add its own listeners for them.

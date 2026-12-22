@@ -39,8 +39,9 @@ features are not part of the implemented ABI described here.
   viewport. `include/chirky_ui.h` holds the inline helpers games call.
 - `src/rect_renderer.c`, `src/asset_store.c`, and the remaining files directly
   under `src/` implement reusable rendering, assets, timing, and host helpers.
-- `src/viewport.h` is the canonical 320x240 framebuffer and 288x216 default
-  safe-viewport geometry.
+- `src/viewport.h` is the canonical 320x240 framebuffer and the 288x216 default
+  safe-viewport geometry of the Pi and the scripted-play host. The browser host
+  uses only the framebuffer: its picture is the whole 320x240, with no margin.
 
 Portable code must not include Linux, Emscripten, DOM, WebAudio, DRM, ALSA,
 evdev, or socket APIs. Add a platform operation or callback instead of testing
@@ -143,7 +144,9 @@ Compiled side modules and downloaded files are cached per game for the page's
 lifetime; `init` must reset all game state on every launch, just as after a Pi
 module load. Cancellation invalidates pending download work before it can
 activate a game. URL/history changes do not reload the document, preserving
-fullscreen and fitted 4:3 canvas scaling. The browser presents the native 320x240
+fullscreen and fitted 4:3 canvas scaling. Games draw on the whole 320x240
+framebuffer in a browser: there is no CRT-safe margin, calibration or Display
+Area setting there. The browser presents the native 320x240
 canvas at integer physical-pixel scales, accounting for fractional device pixel
 densities and aligning the display to avoid uneven rows or columns. Only windows
 too small for a native-size physical frame use fractional downscaling.

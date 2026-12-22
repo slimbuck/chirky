@@ -86,7 +86,7 @@ static void sprite(void *unused,chirky_asset image,int x,int y,int w,int h,
     int sx,int sy,int sw,int sh,unsigned char r,unsigned char g,unsigned char b,unsigned char a,bool flip)
 {
     (void)unused;image_cache_draw(&images,&renderer,&api,image,x,y,w,h,sx,sy,sw,sh,r,g,b,a,flip,
-        CHIRKY_SAFE_X,CHIRKY_SAFE_Y);
+        0,0);
 }
 static void sound_play(void *unused,chirky_asset asset)
 { (void)unused;play_asset_sound(asset,100); }
@@ -97,7 +97,7 @@ static void projected_sprite(void *unused,chirky_asset image,float x,float y,flo
 {
     (void)unused;const struct rect_renderer_texture *t=image_cache_get(&images,&renderer,&api,image);
     if(t)rect_renderer_sprite_projected(&renderer,t,x,y,scale,sx,sy,sw,sh,r,g,b,a,flip,
-        CHIRKY_SAFE_X,CHIRKY_SAFE_Y,api.screen_width,api.screen_height);
+        0,0,api.screen_width,api.screen_height);
 }
 EM_JS(unsigned,read_save,(const char *game,const char *key,void *data,unsigned capacity),{
     const bytes=Module.onSaveRead(UTF8ToString(game),UTF8ToString(key));
@@ -131,26 +131,26 @@ static size_t director_state_api(void *unused,uint32_t after_revision,char *text
 }
 static bool mesh(void *unused,const struct chirky_mesh_vertex *v,size_t count,float ambient)
 {
-    (void)unused;return rect_renderer_mesh(&renderer,v,count,ambient,CHIRKY_SAFE_X,CHIRKY_SAFE_Y,
+    (void)unused;return rect_renderer_mesh(&renderer,v,count,ambient,0,0,
                                          api.screen_width,api.screen_height);
 }
 static void fill(void *unused,int x,int y,int w,int h,unsigned char r,unsigned char g,unsigned char b)
 {
     (void)unused;
-    if(chirky_clip_rect(&api,&x,&y,&w,&h))rect_renderer_rect(&renderer,x+CHIRKY_SAFE_X,y+CHIRKY_SAFE_Y,w,h,r,g,b);
+    if(chirky_clip_rect(&api,&x,&y,&w,&h))rect_renderer_rect(&renderer,x,y,w,h,r,g,b);
 }
 static void text(void *unused,int x,int y,const char *value,int scale,unsigned char r,unsigned char g,unsigned char b)
 {
     (void)unused;
-    if(!rect_renderer_text(&renderer,x+CHIRKY_SAFE_X,y+CHIRKY_SAFE_Y,value,scale,r,g,b,false,
-                          CHIRKY_SAFE_X,CHIRKY_SAFE_Y,api.screen_width,api.screen_height))
+    if(!rect_renderer_text(&renderer,x,y,value,scale,r,g,b,false,
+                          0,0,api.screen_width,api.screen_height))
         chirky_draw_text_pixels(&api,x,y,value,scale,r,g,b);
 }
 static void outlined(void *unused,int x,int y,const char *value,int scale,unsigned char r,unsigned char g,unsigned char b)
 {
     (void)unused;
-    if(rect_renderer_text(&renderer,x+CHIRKY_SAFE_X,y+CHIRKY_SAFE_Y,value,scale,r,g,b,true,
-                         CHIRKY_SAFE_X,CHIRKY_SAFE_Y,api.screen_width,api.screen_height))return;
+    if(rect_renderer_text(&renderer,x,y,value,scale,r,g,b,true,
+                         0,0,api.screen_width,api.screen_height))return;
     for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++)if(dx || dy)text(NULL,x+dx,y+dy,value,scale,0,0,0);
     text(NULL,x,y,value,scale,r,g,b);
 }
@@ -167,7 +167,7 @@ static void label(void *unused,enum chirky_button button,char *out,size_t size)
 /* Interface service (ABI 18): the shared layout and atlas, this host's offset. */
 static struct ui_gpu_target ui_target(void)
 {
-    return (struct ui_gpu_target){&ui,&renderer,CHIRKY_SAFE_X,CHIRKY_SAFE_Y,api.screen_width,api.screen_height};
+    return (struct ui_gpu_target){&ui,&renderer,0,0,api.screen_width,api.screen_height};
 }
 static int ui_text_api(void *unused,enum chirky_ui_font font,int x,int baseline,const char *value,
     struct chirky_ui_colour colour)
@@ -196,7 +196,7 @@ static bool gpu_begin_api(void *unused,struct chirky_gpu_frame *frame)
     rect_renderer_flush(&renderer);
     *frame=(struct chirky_gpu_frame){.framebuffer=0,
         .width=CHIRKY_FRAMEBUFFER_WIDTH,.height=CHIRKY_FRAMEBUFFER_HEIGHT,
-        .x=CHIRKY_SAFE_X,.y=CHIRKY_SAFE_Y,
+        .x=0,.y=0, /* a browser gives the game the whole frame */
         .picture_width=api.screen_width,.picture_height=api.screen_height};
     gpu_lent=true;return true;
 }
@@ -226,7 +226,7 @@ EMSCRIPTEN_KEEPALIVE int web_init(const char *config)
     if(!rect_renderer_init(&renderer,CHIRKY_FRAMEBUFFER_WIDTH,CHIRKY_FRAMEBUFFER_HEIGHT))goto failed;
     assets=asset_store_create();if(!assets)goto failed;
     api=(struct chirky_host_api){.abi_version=CHIRKY_ABI_VERSION,
-        .screen_width=CHIRKY_VIEWPORT_WIDTH,.screen_height=CHIRKY_VIEWPORT_HEIGHT,
+        .screen_width=CHIRKY_FRAMEBUFFER_WIDTH,.screen_height=CHIRKY_FRAMEBUFFER_HEIGHT,
         .fill_rect=fill,.play_sound=play,.draw_text=text,.button_label=label,
         .asset_request=request_asset,.asset_status=status_asset,.asset_data=data_asset,.asset_release=release_asset,
         .draw_sprite=sprite,.sound_play=sound_play,.sound_play_volume=sound_play_volume,.draw_mesh=mesh,.image_create=create_image,.draw_text_outlined=outlined,

@@ -7,8 +7,15 @@ Each game keeps two files with the same 288x216 pixels:
 
 After editing a PNG, run `powershell -File tools/export-splash.ps1` to update
 both game exports. Keep the PNG at 288x216. No large masters are stored.
-Controls are drawn separately in the host font. Other calibrated viewport sizes
-scale the image to fit. Missing or invalid images fall back to the text title.
+Controls are drawn separately in the host font. Missing or invalid images fall
+back to the text title.
+
+The picture is drawn one texel to a pixel and never scaled
+(`splash_draw` in `include/splash_art.h`). It is centred on the picture area
+the host gives the game: an area smaller than the picture shows its middle, a
+larger one leaves the console's border colour around it. A 288x216 picture
+therefore has a border on a browser's 320x240 frame and on any Pi calibrated to
+show more than 288x216.
 
 Rosey Chop was generated with the built-in image generation tool using the
 existing Phosphor Run illustration as a style reference. Both were reduced

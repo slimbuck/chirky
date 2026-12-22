@@ -1,0 +1,2 @@
+000112 100 games/rosey-chop/assets/swing.wav
+000185 100 games/rosey-chop/assets/chop.wav
