@@ -98,3 +98,31 @@ test("direct presentation stays a Linux-only host extension", () => {
       assert(!text.includes(`"${game.id}"`), `src/platform/linux/${name} names ${game.id}`);
   }
 });
+
+test("the console's Mesa is optional and no installation step removes it", () => {
+  // The unit takes the library path from a file inside the Mesa directory and
+  // names no path itself: with the directory gone the host starts on the
+  // system's Mesa, with nothing else to undo.
+  const unit = source("deploy/chirky.service");
+  assert.match(unit, /^EnvironmentFile=-\/home\/retro\/chirky\/mesa\/environment$/m);
+  assert.doesNotMatch(unit, /^Environment=|LD_LIBRARY_PATH|GBM_BACKENDS_PATH/m);
+  assert.match(source("tools/pi-mesa/install.sh"), /LD_LIBRARY_PATH=%s\/mesa\\nGBM_BACKENDS_PATH=%s\/mesa\\n/);
+
+  // The dashboard and the installer copy named source directories over the
+  // checkout and delete only what they name. <root>/mesa is in neither list.
+  const server = source("dashboard/server.js");
+  const copied = server.match(/const sources = \[([^\]]*)\]/);
+  assert.ok(copied, "the dashboard's deploy list");
+  assert.doesNotMatch(copied[1], /mesa/);
+  assert.doesNotMatch(source("provision/install.ps1"), /mesa/);
+  const removals = [];
+  for (const file of ["dashboard/server.js", "Makefile", "deploy/install-service.sh",
+    "provision/install-chirky.sh", "provision/provision-pi.sh"])
+    for (const match of source(file).matchAll(/\brm\s+-[a-zA-Z]*\s[^;&|`\n]*/g)) removals.push(`${file}: ${match[0].trim()}`);
+  assert.ok(removals.length >= 3, "the removal commands were found");
+  for (const removal of removals) {
+    assert.doesNotMatch(removal, /mesa/, removal);
+    assert.doesNotMatch(removal, /remoteRoot\}?\s*$|project_root"?\s*$/, removal);
+  }
+  assert.match(source("Makefile"), /^clean:\n\trm -rf build$/m);
+});

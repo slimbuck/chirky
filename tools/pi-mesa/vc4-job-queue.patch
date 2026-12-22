@@ -1,0 +1,19 @@
+--- a/src/gallium/drivers/vc4/vc4_job.c
++++ b/src/gallium/drivers/vc4/vc4_job.c
+@@ -510,9 +510,14 @@
+                 }
+         }
+ 
+-        if (vc4->last_emit_seqno - vc4->screen->finished_seqno > 5) {
++        /* Buttonbrook sends seven or eight small jobs a frame and fences
++         * each output itself.  Waiting once five are outstanding leaves
++         * the GPU idle while the game is behind; sixteen lets a whole
++         * frame queue. */
++        const unsigned limit = 16;
++        if (vc4->last_emit_seqno - vc4->screen->finished_seqno > limit) {
+                 if (!vc4_wait_seqno(vc4->screen,
+-                                    vc4->last_emit_seqno - 5,
++                                    vc4->last_emit_seqno - limit,
+                                     OS_TIMEOUT_INFINITE,
+                                     "job throttling")) {
+                         fprintf(stderr, "Job throttling failed\n");

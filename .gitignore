@@ -2,6 +2,7 @@
 /output/
 /run/
 /saves/
+/mesa/
 /snapshots/
 /dashboard/config.local.json
 /deploy/AWS.local.md

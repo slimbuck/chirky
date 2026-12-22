@@ -62,6 +62,12 @@ fi
 
 echo "Chirky installed from $project_root."
 echo "Service enabled: $(systemctl is-enabled chirky.service)"
+# Installed separately from a development machine and left alone here.
+if [ -f "$project_root/mesa/environment" ]; then
+    echo "Mesa: the console's own, in $project_root/mesa."
+else
+    echo "Mesa: the system's. The console's own is optional; see tools/pi-mesa/README.md."
+fi
 if [ "$chirky_start" -eq 1 ]; then
     echo "Service state: $(systemctl is-active chirky.service)"
 else

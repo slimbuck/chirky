@@ -83,6 +83,14 @@ ALSA playback, POSIX HTTP transport, signals, control commands, and `dlopen`
 game loading. Raw keyboard state is host control state and is never part of the
 game ABI.
 
+The host links the system's `libgbm.so.1`, `libEGL.so.1` and `libGLESv2.so.2`
+by name and has no knowledge of which Mesa provides them. On a Pi the service
+may start it on the console's own build of the VC4 driver instead: an
+optional `mesa/` directory beside the host, selected by an environment file
+inside it that `deploy/chirky.service` reads when present, and removed by
+deleting the directory. The patch, the build and the install script are in
+`tools/pi-mesa/`; the host's source has no part in the choice.
+
 Raw analogue axes participate in mapping and release detection only after a
 neutral value has been observed. Some digital USB controllers advertise unused
 sticks fixed at their minimum; those must not block console navigation. Explicit

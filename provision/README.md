@@ -268,6 +268,31 @@ preserves the Pi's existing configuration. Full `provision/install.ps1`
 reapplies OS settings and copies checked-in configuration; pass the correct
 `-PiName` and use `-SkipNetwork` if keeping custom Ethernet settings.
 
+### The console's own Mesa (optional)
+
+`chirky.service` starts the host on the system's Mesa unless the checkout on
+the Pi has a `mesa/` directory. That directory is the console's own build of
+the Pi 3's GPU driver, Mesa 25.0.7 with one change to how many render jobs may
+queue; [`tools/pi-mesa/README.md`](../tools/pi-mesa/README.md) has the reason,
+the build and what was checked. Nothing above installs it and nothing needs
+it.
+
+- It is built on a development Mac and copied to one Pi with
+  `bash tools/pi-mesa/install.sh retro@chirky.local --restart`.
+- The service unit has `EnvironmentFile=-/home/retro/chirky/mesa/environment`.
+  The file is part of the directory and sets `LD_LIBRARY_PATH` and
+  `GBM_BACKENDS_PATH` to it; when the file is absent the line does nothing.
+- **Install project on Pi**, `provision/install.ps1` and `make clean` leave
+  the directory in place. `provision/install-chirky.sh` ends by saying which
+  Mesa the host will use.
+- `bash tools/pi-mesa/install.sh retro@chirky.local --check` says which driver
+  the running host loaded.
+- To remove it: `rm -rf /home/retro/chirky/mesa`, then
+  `sudo systemctl restart chirky.service`. There is no other step.
+
+A Pi installed before the unit had that line gets it from the next
+**Install project on Pi**.
+
 The service installer retires the old `two-forty` service. Dashboard upgrades
 can copy a legacy installation into `/home/retro/chirky`; software-only
 deployment leaves the old hostname/networking intact.
