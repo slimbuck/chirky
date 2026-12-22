@@ -12,6 +12,13 @@ There are four unfinished games (Phosphor Run, Rosey Chop, Bramble Hollow and
 the local two-player Circuit Clash prototype). `games/*/game.conf` remains the authoritative catalog; this overview
 is not a runtime registration list.
 
+A fifth game, Buttonbrook (`games/bb-town`), has its own renderer and is
+developed in its own repository. What is here is its manifest and its built
+browser program, kept in git only so that chirky.org can be published from
+this repository. Do not edit that folder: `games/bb-town/README.md` says how
+it is replaced, and how the game reaches a Pi, which this repository's build
+does not do.
+
 The local Node dashboard edits working-tree game data and controls one
 configured Pi at a time over SSH/SCP, normally at `chirky.local` with DHCP.
 Multiple Pis need unique hostnames; the dashboard is not a device-discovery service. It

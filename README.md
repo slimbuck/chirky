@@ -5,7 +5,9 @@
 Chirky is a small games console written in C for **Raspberry Pi/Linux and
 desktop/mobile browsers**. Both targets share the same games, console menus,
 renderer and portable runtime. It is an experiment in responsive, low-resolution
-games, with four unfinished games to explore and extend.
+games, with four unfinished games to explore and extend, and
+Buttonbrook, a 3D town built in its own repository and carried here as a
+finished browser program.
 
 **[Play in your browser](https://chirky.org/)** ·
 [Architecture](docs/architecture.md) · [Game API](docs/platform-api.md)

@@ -333,9 +333,12 @@ is in `assets.json`. File and folder names use letters, digits, `.`, `_` and
 no `<id>.wasm` is built or expected.
 
 A manifest whose program file is absent describes no browser game: the
-catalog leaves it out unless the directory also has a `game.c`. This lets the
-folder be installed by another repository's build without this repository
-tracking it. `build.json`'s `sourceCommit` describes this repository only; an
+catalog leaves it out unless the directory also has a `game.c`. The folder
+is installed by the other repository's build. It can be left untracked here,
+for trying a build locally, or committed, which is what puts the game on
+chirky.org: the site is published from this repository alone. Buttonbrook
+(`games/bb-town`) is committed, with a `README.md` naming the commit that
+built it. `build.json`'s `sourceCommit` describes this repository only; an
 installed program is identified by its file hashes.
 
 ### The program
