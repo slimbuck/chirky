@@ -14,7 +14,7 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
     const portFile=path.join(profile,'DevToolsActivePort');for(let i=0;i<450&&!fs.existsSync(portFile);i++)await delay(100);
     const port=fs.readFileSync(portFile,'utf8').split('\n')[0];
     const tabs=await(await fetch(`http://127.0.0.1:${port}/json`)).json();page=new CDP(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);
-    await page.call('Page.enable');await page.call('Runtime.enable');
+    await page.call('Page.enable');await page.call('Runtime.enable');await page.uninstalled();
     await page.call('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:1,mobile:true});
     await page.call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
     await page.call('Page.addScriptToEvaluateOnNewDocument',{source:`globalThis.__scoreSounds=[];

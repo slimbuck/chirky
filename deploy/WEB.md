@@ -84,17 +84,25 @@ MIME, and compares all uploaded bytes with the tested build before switching
 the root HTML. A `<base>` in that HTML pins scripts, imports, preloads, fetches
 and artwork to the same complete release; game query links remain at the root.
 The root `build.json` is informational and is never used to choose runtime files.
+The service worker, `sw.js`, is uploaded to the root before the entry is
+switched, because a service worker controls only the folder it is served from
+and below. It keeps a visitor's installed copy of the console
+(`web/README.md`, "Installed copy"), asks the site for the entry on every visit
+and falls back to the installed one only when the site does not answer, so a
+published entry is what visitors with a network run.
 
-Release files use `public,max-age=31536000,immutable`; root HTML uses
-`public,max-age=0,s-maxage=3600,must-revalidate`, and root build metadata uses
-`no-store`. Browsers revalidate the entry on each visit, while CloudFront can
+Release files use `public,max-age=31536000,immutable`; root HTML and `sw.js`
+use `public,max-age=0,s-maxage=3600,must-revalidate`, and root build metadata
+uses `no-store`. Browsers revalidate the entry on each visit, while CloudFront can
 serve it for an hour without an S3 round trip, including to first-time visitors.
 The deployment invalidation makes the new entry available before that hour ends.
-Only `/`, `/index.html` and `/build.json` are invalidated. Existing releases and
+Only `/`, `/index.html`, `/build.json` and `/sw.js` are invalidated. Existing releases and
 legacy root files are retained so already-open pages continue working. No
 bucket-wide deletion or arbitrary directory sync is performed. To roll back,
 restore the previous root `index.html` and `build.json` S3 object versions and
-invalidate those three paths; the prior release directory remains available.
+invalidate those paths; the prior release directory remains available, and
+visitors' installed copies follow the entry back on their next visit. Restore
+`sw.js` the same way only if the service worker itself is at fault.
 
 When upgrading the original hosting stack, apply `web-hosting.json` first using
 the existing certificate/zone parameters. The new cache policy also respects

@@ -20,7 +20,7 @@ async function main(){
     const endpoint='http://127.0.0.1:'+fs.readFileSync(portFile,'utf8').split('\n')[0];
     browser=new CDP((await(await fetch(endpoint+'/json/version')).json()).webSocketDebuggerUrl);await browser.open;
     page=new CDP((await(await fetch(endpoint+'/json/new?about:blank',{method:'PUT'})).json()).webSocketDebuggerUrl);await page.open;
-    await page.call('Page.enable');await page.call('Runtime.enable');await page.call('Network.enable');
+    await page.call('Page.enable');await page.call('Runtime.enable');await page.call('Network.enable');await page.uninstalled();
     const responses=[];page.on('Network.responseReceived',e=>responses.push(e.response));
     await page.call('Emulation.setDeviceMetricsOverride',{width:1000,height:800,deviceScaleFactor:1,mobile:false});
     const errors=[];page.on('Runtime.exceptionThrown',e=>errors.push(e.exceptionDetails.text));

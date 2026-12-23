@@ -102,9 +102,10 @@ dependencies. It edits files in your checkout and works with the Pi offline.
 All games expose settings; level and sprite editors appear where a game
 provides an editor description.
 
-After `make web`, open <http://127.0.0.1:3030/play/> or use **Play in browser**
-from an editor. This player reads working-tree assets: save and restart the
-game to see data changes. C changes still require `make web`.
+Open <http://127.0.0.1:3030/play/?update> or use **Play in browser** from an
+editor. The workshop builds the working tree first when it has changed. A
+tab then keeps that build, as a Pi keeps its own, until it is given another:
+see the [browser guide](web/README.md#build-and-run).
 
 Circuit Clash's **Animation workbench** previews the real movement simulation
 with frame scrubbing, live tuning and A/B takes. Build its local module with

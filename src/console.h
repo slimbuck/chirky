@@ -11,14 +11,17 @@ enum console_screen { SCREEN_LAUNCHER, SCREEN_SETTINGS, SCREEN_INPUT, SCREEN_SET
     SCREEN_TEST, SCREEN_DISPLAY, SCREEN_GAME, SCREEN_PAUSE };
 enum console_action { CONSOLE_SETTINGS=-1, CONSOLE_POWER=-2, CONSOLE_INPUT=-3,
     CONSOLE_DISPLAY=-4, CONSOLE_FULLSCREEN=-6, CONSOLE_SOUND=-7, CONSOLE_TIMING=-8,
-    CONSOLE_TV=-9, CONSOLE_SOUND_OUTPUT=-10 };
+    CONSOLE_TV=-9, CONSOLE_SOUND_OUTPUT=-10, CONSOLE_UPDATE=-11 };
 /* CAN_TV: the host can change the picture timing for a television that needs
    it. CAN_SOUND_OUTPUT: it has more than one place for sound to come out.
    Selecting either row asks the host for its next choice (services.action);
-   the row shows the current one (services.setting_value). */
+   the row shows the current one (services.setting_value).
+   CAN_UPDATE: the console keeps its build until told, and the host can
+   take the one its site serves now. Selecting the row asks it to; the row
+   shows how that went. */
 enum console_capability { CONSOLE_CAN_POWER=1, CONSOLE_CAN_DISPLAY=2,
     CONSOLE_CAN_FULLSCREEN=4, CONSOLE_CAN_SOUND=8, CONSOLE_CAN_TIMING=16,
-    CONSOLE_CAN_TV=32, CONSOLE_CAN_SOUND_OUTPUT=64 };
+    CONSOLE_CAN_TV=32, CONSOLE_CAN_SOUND_OUTPUT=64, CONSOLE_CAN_UPDATE=128 };
 /* Host presentation hints; device snapshots and game controls stay unchanged. */
 enum console_input_option { CONSOLE_HIDE_KEYBOARD_MAPPING=1, CONSOLE_HIDE_KEYBOARD_TEST=2 };
 struct console_game { const char *id, *name; bool diagnostic; };

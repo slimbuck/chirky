@@ -12,8 +12,11 @@ const path = require('node:path');
 const USAGE = `usage: node tools/device.cjs <command>
 
   list [--json]                         every console, its build and what it shows
-  deploy <pi>... | --all [--build <id>] build the tree (make pi) and install what differs;
-                                        --build installs a build this checkout made earlier
+  deploy <console>... | --all [--build <id>]
+                                        build the tree and install what differs on a Pi; a
+                                        browser tab (web-1) is told to take what the workshop
+                                        serves. --all is every Pi. --build puts back a Pi
+                                        build this checkout made earlier
   follow <console>... | --all           keep these consoles on the tree as it changes: each
                                         save is built and sent, and what it changed restarts
   pin <console>... | --all              stop: a pinned console keeps the build it has

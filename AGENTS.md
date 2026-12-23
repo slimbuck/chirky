@@ -40,7 +40,10 @@ instead of asking for a photograph: `snapshot <console> file.png` is the
 frame as drawn. `node tools/device.cjs follow <console>...` makes a console
 take every later save of a build input without another step (built first;
 a failed build reaches no console and `node tools/device.cjs updates` shows
-the compiler's message); `pin` stops it. Follow only the consoles you are
+the compiler's message); `pin` stops it. A tab keeps the build it has
+installed through reloads, as a Pi does (`web/README.md` "Installed copy"):
+`node tools/device.cjs deploy web-1` or a `/play/?update` link gives it the
+tree's build, which the workshop makes first. Follow only the consoles you are
 working with, and never one the user has not offered. The command language
 is shared console code (`src/link.c`); add a command there, never in one host. The installed console runs without the workshop. The public browser build is a separate static site;
 the checked-in publishing target is chirky.org. Do not expose the development

@@ -38,7 +38,9 @@ if(require.main===module) {
   const shell=fs.readFileSync(path.join(ROOT,"web/shell.js"),"utf8");
   if(!html.includes("<!-- CHIRKY_SHELL -->"))throw new Error("Missing shell bootstrap marker");
   fs.writeFileSync(path.join(destination,"index.html"),html.replace("<!-- CHIRKY_SHELL -->",()=>`<script>${shell}</script>`));
-  for(const name of ["player.js","style.css","favicon.svg","favicon.ico"])fs.copyFileSync(path.join(ROOT,"web",name),path.join(destination,name));
+  // install.js and sw.js keep a release in the browser (web/README.md,
+  // "Installed copy"). A site also serves sw.js from its root.
+  for(const name of ["player.js","install.js","sw.js","style.css","favicon.svg","favicon.ico"])fs.copyFileSync(path.join(ROOT,"web",name),path.join(destination,name));
   // Game JavaScript is only a generated descriptor. The persistent host owns
   // the one renderer, filesystem, asset store and runtime for every game.
   const files=assets(),later=background(ROOT,files);
@@ -57,7 +59,7 @@ if(require.main===module) {
   fs.writeFileSync(path.join(destination,"configs.json"),JSON.stringify(configs(ROOT,files)));
   fs.writeFileSync(path.join(destination,"catalog.json"),JSON.stringify(catalog,null,2)+"\n");
   const {hash,identity,manifest}=require("./build-manifest.cjs");
-  const publicFiles=["index.html","player.js","style.css","favicon.svg","favicon.ico","assets.json","configs.json","catalog.json",
+  const publicFiles=["index.html","player.js","install.js","sw.js","style.css","favicon.svg","favicon.ico","assets.json","configs.json","catalog.json",
     ...["launcher",...games].flatMap(id=>[id+".js",id+".wasm"]),
     ...files.map(file=>"runtime/"+file)];
   const build=manifest("web",identity({root:ROOT,games,data:files}),

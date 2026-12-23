@@ -7,7 +7,7 @@
 
 struct fixture {
     struct chirky_console console;struct chirky_link link;
-    int loads,unloads,reloads,snapshots,stops;unsigned snapshot_id;bool load_ok,timing,power;
+    int loads,unloads,reloads,updates,snapshots,stops;unsigned snapshot_id;bool load_ok,timing,power;
     char setting[32],record[64];size_t record_size;
 };
 static bool load(void *context,int index){struct fixture *f=context;assert(index==0 || index==1);f->loads++;return f->load_ok;}
@@ -16,6 +16,7 @@ static void hello(void *context,struct link_text *out){(void)context;link_text_f
 static void status(void *context,struct link_text *out){(void)context;link_text_format(out,",\"pid\":7,\"width\":320");}
 static bool reload(void *context){((struct fixture *)context)->reloads++;return true;}
 static bool refresh(void *context){((struct fixture *)context)->console.build="def5678";return true;}
+static bool update(void *context){((struct fixture *)context)->updates++;return true;}
 static bool snapshot(void *context,unsigned id){struct fixture *f=context;f->snapshots++;f->snapshot_id=id;return true;}
 static bool timing(void *context,bool on){((struct fixture *)context)->timing=on;return true;}
 static bool setting(void *context,const char *key,const char *value)
@@ -136,6 +137,16 @@ int main(void)
     assert(strstr(out.data,"\"build\":\"def5678\"") && !chirky_link_changed(&f.link));
     expect(&f,"{\"type\":\"command\",\"id\":31,\"command\":\"restart\"}",
         "{\"type\":\"result\",\"id\":31,\"ok\":false,\"error\":\"This console cannot restart itself\"}\n");
+    /* A console that is given its builds says so; one that fetches its own
+       is told to, and the answer is that it has started, not that it is done. */
+    expect(&f,"{\"type\":\"command\",\"id\":32,\"command\":\"update\"}",
+        "{\"type\":\"result\",\"id\":32,\"ok\":false,\"error\":\"This console cannot update itself: it is given a build by a deploy\"}\n");
+    f.link.services.update=update;
+    expect(&f,"{\"type\":\"command\",\"id\":33,\"command\":\"update\"}","{\"type\":\"result\",\"id\":33,\"ok\":true}\n");
+    assert(f.updates==1);
+    expect(&f,"{\"type\":\"command\",\"id\":34,\"command\":\"update now\"}",
+        "{\"type\":\"result\",\"id\":34,\"ok\":false,\"error\":\"Unknown command \\\"update now\\\"\"}\n");
+    f.link.services.update=NULL;
     /* A host that cannot says so; nothing is half done. */
     expect(&f,"{\"type\":\"command\",\"id\":16,\"command\":\"launcher-reload\"}",
         "{\"type\":\"result\",\"id\":16,\"ok\":false,\"error\":\"This console cannot reload its launcher\"}\n");

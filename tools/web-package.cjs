@@ -33,7 +33,7 @@ function readPackage(directory) {
   }
   assert.equal(new Set(gameIds).size, gameIds.length, 'Duplicate catalog game id');
   assert.deepEqual(Object.keys(build.games).sort(), [...gameIds].sort(), 'Build and catalog list different games');
-  for (const file of ['index.html', 'player.js', 'style.css', 'assets.json', 'configs.json', 'catalog.json',
+  for (const file of ['index.html', 'player.js', 'install.js', 'sw.js', 'style.css', 'assets.json', 'configs.json', 'catalog.json',
     'launcher.js', 'launcher.wasm',
     ...catalog.games.flatMap(game => [game.id+'.js', game.id+'.wasm'])])
     assert(names.includes(file), `Missing package file: ${file}`);

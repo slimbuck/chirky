@@ -280,7 +280,7 @@ function libraryOptions(){
  $('load-take').disabled=!$('takes').value;
 }
 async function loadAtlas(path){
- const r=await fetch(`/play/runtime/games/${encodeURIComponent(game)}/${path}`);if(!r.ok)throw Error('Could not load the character atlas.');
+ const r=await fetch(`/api/files/games/${encodeURIComponent(game)}/${path}`);if(!r.ok)throw Error('Could not load the character atlas.');
  const bytes=new Uint8Array(await r.arrayBuffer()),header=new TextDecoder().decode(bytes.subarray(0,200));
  const end=header.indexOf('ENDHDR\n')+7,w=Number(/WIDTH (\d+)/.exec(header)?.[1]),h=Number(/HEIGHT (\d+)/.exec(header)?.[1]);
  if(end<7||!header.startsWith('P7\n')||!header.includes('DEPTH 4\n')||!header.includes('MAXVAL 255\n')||w!==descriptor.manifest.atlas_size[0]||h!==descriptor.manifest.atlas_size[1]||bytes.length-end!==w*h*4)throw Error('Unsupported runtime sprite atlas.');
@@ -335,7 +335,7 @@ $('sound').onchange=async()=>{
  if(!$('sound').checked){$('sound-status').textContent='Sound off';return;}
  $('sound-status').textContent='Loading sounds…';
  try{
-  await sound.enable(`/play/runtime/games/${encodeURIComponent(game)}/assets/sounds`);
+  await sound.enable(`/api/files/games/${encodeURIComponent(game)}/assets/sounds`);
   sound.enabled=$('sound').checked;
   $('sound-status').textContent=sound.enabled?'Sound on · playback only':'Sound off';
  }catch(error){$('sound').checked=false;$('sound-status').textContent=error.message;}
@@ -376,7 +376,7 @@ window.animationWorkbench=Object.freeze({get ready(){return ready;},get frame(){
 try{
  const data=await api();schema=data.schema;if(!data.workbench)throw Error('This game has no animation workbench.');
  descriptor=await json(`/api/games/${encodeURIComponent(game)}/animation-workbench`);
- $('balance-link').href='/balance.html?game='+encodeURIComponent(game);$('game-link').href='/play/?game='+encodeURIComponent(game);
+ $('balance-link').href='/balance.html?game='+encodeURIComponent(game);$('game-link').href='/play/?update&game='+encodeURIComponent(game);
  const response=await fetch(descriptor.module,{method:'GET'});if(!response.ok)throw Error('Workbench module is missing. Run: wsl make animation-workbench NODE=node.exe');
  factory=(await import(descriptor.module)).default;engines=await Promise.all([factory(),factory()]);
  for(const item of data.characters){const option=document.createElement('option');option.value=item.id;option.textContent=item.name;$('character').append(option);}

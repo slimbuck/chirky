@@ -26,6 +26,11 @@ async function verifyPublished(bundle,base,{versioned=true,entry=true,compressio
     assert.equal(response.status,200,'Entry page unavailable');
     assert.equal(response.headers.get('cache-control'),ENTRY_CACHE,'Entry must allow edge caching while browsers revalidate');
     assert.equal(hash(Buffer.from(await response.arrayBuffer())),hash(releaseEntry(bundle)),'Entry page does not point to tested release');
+    // The service worker is the one script a site serves from its root.
+    const worker=await fetch(new URL('sw.js',base),{cache:'no-store',signal:AbortSignal.timeout(30000)});
+    assert.equal(worker.status,200,'Service worker unavailable');
+    assert.equal(worker.headers.get('cache-control'),ENTRY_CACHE,'The service worker must be checked for on each visit');
+    assert.equal(hash(Buffer.from(await worker.arrayBuffer())),hash(fs.readFileSync(path.join(bundle.root,'sw.js'))),'Service worker differs from the tested build');
   }
   console.log(`Verified ${names.length} published files against ${bundle.build.sourceCommit}.`);
 }
@@ -55,6 +60,8 @@ async function main(){
     const [scoreCode]=await once(scores,'exit');assert.equal(scoreCode,0,'Score persistence checks failed; nothing uploaded');
     const fighter=spawn(process.execPath,[path.join(__dirname,'circuit-clash-browser.cjs'),`http://127.0.0.1:${server.address().port}/`],{stdio:'inherit',windowsHide:true});
     const [fighterCode]=await once(fighter,'exit');assert.equal(fighterCode,0,'Local multiplayer checks failed; nothing uploaded');
+    const install=spawn(process.execPath,[path.join(__dirname,'install-browser.cjs'),bundle.root],{stdio:'inherit',windowsHide:true});
+    const [installCode]=await once(install,'exit');assert.equal(installCode,0,'Installed copy checks failed; nothing uploaded');
   }finally{await new Promise(resolve=>server.close(resolve));}
   assert.equal(readPackage(bundle.root).identity,bundle.identity,'Package changed after testing');
   if(checkOnly)return;
@@ -72,9 +79,12 @@ async function main(){
   assert.equal(readPackage(bundle.root).identity,bundle.identity,'Package changed during upload');
   const entryFile=path.join(__dirname,'../build/publish-checks/release-index.html');
   fs.writeFileSync(entryFile,releaseEntry(bundle));
+  // The service worker first: the entry's player registers it. It serves
+  // whichever release a browser has installed, so it is not part of one.
+  aws('s3','cp',path.join(bundle.root,'sw.js'),`s3://${bucket}/sw.js`,'--content-type',contentType('sw.js'),'--cache-control',ENTRY_CACHE,'--only-show-errors');
   aws('s3','cp',entryFile,`s3://${bucket}/index.html`,'--content-type',contentType('index.html'),'--cache-control',ENTRY_CACHE,'--only-show-errors');
   aws('s3','cp',path.join(bundle.root,'build.json'),`s3://${bucket}/build.json`,'--content-type','application/json','--cache-control','no-store','--only-show-errors');
-  const invalidation=aws('cloudfront','create-invalidation','--distribution-id',distribution,'--paths','/','/index.html','/build.json','--query','Invalidation.Id','--output','text');
+  const invalidation=aws('cloudfront','create-invalidation','--distribution-id',distribution,'--paths','/','/index.html','/build.json','/sw.js','--query','Invalidation.Id','--output','text');
   aws('cloudfront','wait','invalidation-completed','--distribution-id',distribution,'--id',invalidation);
   await verifyPublished(bundle,new URL('https://chirky.org/'),{compression:true});
 }

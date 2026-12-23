@@ -29,8 +29,17 @@ function onSaveWrite(game,key,bytes){
   try{
     if(!bytes.length || bytes.length>65536)return false;
     let value="";for(const byte of bytes)value+=String.fromCharCode(byte);
-    localStorage.setItem(saveKey(game,key),btoa(value));return true;
+    localStorage.setItem(saveKey(game,key),btoa(value));keepStorage();return true;
   }catch{return false;}
+}
+// A browser may clear a site it thinks is unused, and it clears saves and
+// the installed copy together. Once there is a save, ask it not to. Some
+// browsers ask the player; a console on the Home Screen is kept anyway.
+let storageAsked=false;
+function keepStorage(){
+  if(storageAsked)return;
+  storageAsked=true;
+  try{navigator.storage?.persist?.().catch(()=>{});}catch{}
 }
 function onSaveList(game){
   const prefix=saveKey(game,"x").slice(0,-1);let names="";
@@ -86,26 +95,86 @@ function startLink(){
   window.addEventListener("error",event=>linkLog(`Error: ${event.message}`));
   window.addEventListener("pagehide",()=>stream.close());
 }
-// What this page's address serves now. The workshop says when that has
-// changed (src/link.h, refresh and reload): the build's id and its lists of
-// files are asked for again, and then, given a game, that game is started
-// again. Its files and its module are fetched afresh by loadGame.
-let buildFiles={};
+// The installed copy (install.js, sw.js; web/README.md "Installed copy").
+// The entry page's <base> pins this page to one release, and everything it
+// fetches comes from there. Where a browser can keep one, that release is
+// installed: its files stay in this browser and sw.js starts the console
+// from them. A page that did not come from the installed copy (a first
+// visit, a new release, a forced reload) makes the installed copy what its
+// site serves now, in the background. Saves are apart, in local storage.
+let build={files:{},games:{}},release=null,updateState="";
 const buildIdOf=build=>typeof build?.id==="string" && /^[0-9a-f+]{1,31}$/.test(build.id)?build.id:"";
-async function refreshBuild(game){
-  const [build,assetFiles,gameConfigs]=await Promise.all(["build.json","assets.json","configs.json"]
-    .map(name=>checked(name).then(response=>response.json())));
-  const next=build?.files && typeof build.files==="object"?build.files:{};
+const installer=()=>import("./install.js");
+const siteAddress=()=>new URL(".",location.href).href;
+const canInstall=()=>!!release && window.isSecureContext && "serviceWorker" in navigator && "caches" in window;
+// A workshop's console keeps its build until it is told to take another.
+const held=()=>!!workshopLink;
+// ask: also when this page's release is the installed one. A published
+// page may have started from the installed copy because its site was slow
+// or away, and the site's release should then be the one that starts next.
+async function keepInstalled(also=[],ask=false){
+  if(!canInstall())return;
+  let current=false;
+  try{
+    const {installed,take}=await installer(),record=await installed(siteAddress());
+    current=record?.identity===release.identity && also.every(game=>record.games.includes(game));
+    if(current && !ask)return;
+    await take({site:siteAddress(),held:held(),also});
+  }catch(error){
+    if(current)return; // what is installed still starts; the site is asked again next visit
+    console.warn("Not installed:",error.message);linkLog(`Not installed: ${error.message}`);
+  }
+}
+async function startInstall(){
+  const {releaseOf}=await installer();
+  release=releaseOf(document.baseURI);
+  if(!canInstall())return;
+  navigator.serviceWorker.register(new URL("sw.js",siteAddress())).catch(error=>console.warn("No service worker:",error.message));
+  // A workshop's console is on the build it was given, and stays there.
+  await keepInstalled([],!held() && !!navigator.serviceWorker.controller);
+}
+// Run the release `next` from here on without loading the page: the lists
+// of files are read again from it, and whatever starts next comes from it.
+async function adopt(next){
+  document.querySelector("base").href=next.prefix;
+  const [assetFiles,gameConfigs]=await Promise.all(["assets.json","configs.json"].map(name=>checked(name).then(response=>response.json())));
   // A large file that came after its game started is fetched again only
   // when it is no longer the one this page holds.
-  for(const file of [...arrived])if(next["runtime/"+file]!==buildFiles["runtime/"+file])arrived.delete(file);
-  buildFiles=next;files=assetFiles;configs=gameConfigs;
+  for(const file of [...arrived])if(next.build.files["runtime/"+file]!==build.files["runtime/"+file])arrived.delete(file);
+  release={prefix:next.prefix,identity:next.identity};build=next.build;files=assetFiles;configs=gameConfigs;
   const buildId=buildIdOf(build);
   shell.ccall("web_link_build",null,["string"],[buildId]);document.documentElement.dataset.build=buildId;
-  if(game>=0 && !leaving){
-    navigation={push:false,level:new URLSearchParams(location.search).get("level")};
-    shell._web_console_launch(game);
-  }
+}
+function startAgain(game){
+  if(game<0 || leaving)return;
+  navigation={push:false,level:new URLSearchParams(location.search).get("level")};
+  shell._web_console_launch(game);
+}
+// Take what the site serves now (src/link.h, update; Settings, Update) and
+// start again the least that runs it. game: the game on screen, or -1.
+let updating=null;
+function update(game){
+  updating ??= (async()=>{
+    updateState="Checking";
+    try{
+      if(!release)throw new Error("This page is not one of a site's releases");
+      const {take,serving,updatePlan}=await installer();
+      let next;
+      if(canInstall())next=await take({site:siteAddress(),held:held()});
+      else{ // nothing can be kept here: only run what the site serves
+        next=await serving(siteAddress());
+        next.build=await checked(next.prefix+"build.json").then(response=>response.json());
+      }
+      const plan=next.identity===release.identity?"nothing":updatePlan(build,next.build,ids[game] ?? null),taken=buildIdOf(next.build);
+      if(plan==="nothing"){updateState="Up to date";linkLog(`Already build ${taken}`);}
+      else if(plan==="page"){linkLog(`Taking build ${taken}: the page loads again`);setTimeout(()=>location.reload(),150);}
+      else{
+        await adopt(next);updateState=`Now ${taken}`;
+        linkLog(`Now build ${taken}: ${plan==="game"?`${titles[ids[game]]} starts again`:"nothing on screen changed"}`);
+        if(plan==="game")startAgain(game);
+      }
+    }catch(error){updateState="Failed";console.warn(error);linkLog(`Could not take the new build: ${error.message}`);}
+  })().finally(()=>{updating=null;});
 }
 let startupPercent=0;
 function startupProgress(percent){
@@ -640,7 +709,7 @@ async function start(){
   startupProgress(5);
   // All independent downloads start together. HTML preloads the large module
   // and launcher artwork before this script has even finished downloading.
-  const [build,catalogDocument,assetFiles,gameConfigs,launcher,wasmBinary]=await Promise.all([
+  const [made,catalogDocument,assetFiles,gameConfigs,launcher,wasmBinary]=await Promise.all([
     checked("build.json").then(response=>response.json()),
     checked("catalog.json").then(response=>response.json()),
     checked("assets.json").then(response=>response.json()),
@@ -663,8 +732,8 @@ async function start(){
   await loadFiles(shell,"launcher",()=>true,fraction=>startupProgress(85+10*fraction));
   startupProgress(95);await startupPaint();
   // Which build this is; Settings shows it, as a Pi's does.
-  const buildId=buildIdOf(build);
-  if(build?.files && typeof build.files==="object")buildFiles=build.files;
+  const buildId=buildIdOf(made);
+  if(made?.files && typeof made.files==="object" && made.games && typeof made.games==="object")build=made;
   if(!shell.ccall("web_init","number",["string"],[buildId]))throw new Error("Could not initialise the console");
   document.documentElement.dataset.build=buildId;
   ready=true;
@@ -674,6 +743,9 @@ async function start(){
   if(window===window.top)canvas.focus({preventScroll:true});
   requestAnimationFrame(frame);
   startLink();
+  // `?update` asked the site for its page; a later reload starts what is installed.
+  if(params.has("update")){const url=new URL(location.href);url.searchParams.delete("update");history.replaceState(null,"",url);}
+  startInstall().catch(error=>console.warn("Not installed:",error.message));
   if(id!=="launcher")await switchGame(id,false,params.get("level"));
 }
 async function createModule({default:create},wasmBinary){
@@ -684,10 +756,11 @@ async function createModule({default:create},wasmBinary){
     onLauncherCount:()=>ids.length,onLauncherName:index=>titles[ids[index]],onLauncherId:index=>ids[index],
     onDiagnostic:index=>catalog[index].role==="diagnostic",
     onLaunch:index=>loadGame(ids[index]),onStopped:gameStopped,onLoaded:onModuleLoaded,
-    onOption:option=>{if(option===-6)requestConsoleFullscreen();else if(option===-7)toggleMute();},
+    onOption:option=>{if(option===-6)requestConsoleFullscreen();else if(option===-7)toggleMute();else if(option===-11)update(-1);},
+    onCanUpdate:()=>held(),onUpdateState:()=>updateState,
     onButtonLabel,onButtonDevice,onDeviceLabel,onSaveKeyboard,onKeyboardConflict,onControllerInfo,onSaveController,onSaveRead,onSaveWrite,onSaveList,onSaveClear,
     onLinkSend:linkSend,onLinkRestart:()=>setTimeout(()=>location.reload(),150),
-    onLinkRefresh:game=>{refreshBuild(game).catch(error=>linkLog(`Could not take the new build: ${error.message}`));},
+    onLinkRefresh:startAgain,onLinkUpdate:update,
     print:message=>{console.log(message);linkLog(message);},printErr:message=>{console.warn(message);linkLog(message);}});
 }
 // A game's large files (its descriptor's `background`) are fetched after it
@@ -695,14 +768,16 @@ async function createModule({default:create},wasmBinary){
 // (asset_platform_awaited); once here it stays for the next launch.
 const awaited=new Set(),arrived=new Set(),modules=new Map();
 function fetchLater(list){
+  const fetches=[];
   for(const file of list){
     if(arrived.has(file) || awaited.has(file) || !files.includes(file))continue;
     awaited.add(file);
-    checked("runtime/"+file).then(response=>response.arrayBuffer()).then(buffer=>{
+    fetches.push(checked("runtime/"+file).then(response=>response.arrayBuffer()).then(buffer=>{
       runtime.FS.mkdirTree("/"+file.slice(0,file.lastIndexOf("/")));runtime.FS.writeFile("/"+file,new Uint8Array(buffer));
       arrived.add(file);
-    }).catch(error=>console.warn("Could not load",file,error)).finally(()=>awaited.delete(file));
+    }).catch(error=>console.warn("Could not load",file,error)).finally(()=>awaited.delete(file)));
   }
+  return Promise.all(fetches);
 }
 async function loadFiles(module,gameId,isCurrent=()=>true,onProgress=()=>{},later=[]){
   const loadedSounds=new Map();
@@ -744,13 +819,15 @@ async function loadGame(nextId){
         checked(descriptor.module).then(response=>response.arrayBuffer()),
         loadFiles(runtime,nextId,()=>sequence===loadSequence,()=>{},later)]);
       if(sequence!==loadSequence)return;
-      fetchLater(later);
+      // A game that has been played is kept with the installed copy, once
+      // its large files are here and need not be fetched twice.
+      fetchLater(later).then(()=>keepInstalled([nextId]));
       // A module stays loaded under its name for the life of the page, so
       // one whose bytes have changed since this page loaded it goes in
       // beside the old one under a name of its own. The old one's memory
       // comes back when the page next loads.
-      const digest=buildFiles[descriptor.module] || "",held=modules.get(nextId);
-      const module=!held?descriptor.module:held.digest===digest?held.name:
+      const digest=build.files[descriptor.module] || "",loaded=modules.get(nextId);
+      const module=!loaded?descriptor.module:loaded.digest===digest?loaded.name:
         descriptor.module.replace(/\.wasm$/,`.${digest.slice(0,12) || Date.now().toString(16)}.wasm`);
       modules.set(nextId,{digest,name:module});
       runtime.FS.writeFile("/"+module,new Uint8Array(bytes));
@@ -775,7 +852,9 @@ async function loadGame(nextId){
     if(sequence===loadSequence){loading=false;last=0;accumulator=0;canvas.focus({preventScroll:true});}
   }
 }
-async function gameDescriptor(gameId){return (await import(`./${gameId}.js`)).default;}
+// From the release this page runs now, which an update may have moved on
+// from the one this file came from.
+async function gameDescriptor(gameId){return (await import(new URL(`${gameId}.js`,document.baseURI).href)).default;}
 function onModuleLoaded(ok){const complete=loadCompletion;loadCompletion=null;complete?.(ok);}
 function initializeModule(module,config,sequence){
   // Serialize the loader even if a previous download was cancelled. Its C

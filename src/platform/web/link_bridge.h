@@ -6,7 +6,8 @@ static struct chirky_link link;
 static bool link_snapshot_wanted;
 static unsigned link_snapshot_id;
 EM_JS(void,link_send_lines,(const char *lines),{Module.onLinkSend(UTF8ToString(lines));});
-EM_JS(void,link_refresh_build,(int game),{Module.onLinkRefresh(game);});
+EM_JS(void,link_start_again,(int game),{Module.onLinkRefresh(game);});
+EM_JS(void,link_update_page,(int game),{Module.onLinkUpdate(game);});
 EM_JS(void,link_restart_page,(void),{Module.onLinkRestart();});
 EM_JS(void,link_agent,(char *out,int size),{stringToUTF8(navigator.userAgent,out,size);});
 EM_JS(int,link_save_names,(const char *game,char *out,int size),{
@@ -38,13 +39,17 @@ static void link_status_service(void *unused,struct link_text *out)
     link_text_format(out,",\"width\":%d,\"height\":%d,\"viewport_width\":%d,\"viewport_height\":%d",
         CHIRKY_FRAMEBUFFER_WIDTH,CHIRKY_FRAMEBUFFER_HEIGHT,api.screen_width,api.screen_height);
 }
-/* The page asks its address what it serves now (the build's id and its
-   lists of files) and reports back through web_link_build. With a game, it
-   then starts that game again: its files and its module are fetched afresh,
-   and a module that differs loads beside the old one under its own name. */
-static bool link_refresh_service(void *unused){(void)unused;link_refresh_build(-1);return true;}
-static bool link_reload_service(void *unused)
-{(void)unused;link_refresh_build(console.loading || console.game_active?console.game:-1);return true;}
+/* A page runs one release (web/install.js), so which build it is does not
+   change behind it: refresh has nothing to read again. reload starts the
+   running game again from that release's files. */
+static int link_running_game(void){return console.loading || console.game_active?console.game:-1;}
+static bool link_refresh_service(void *unused){(void)unused;return true;}
+static bool link_reload_service(void *unused){(void)unused;link_start_again(link_running_game());return true;}
+/* The page takes the release its site serves now and reports back through
+   web_link_build, or loads again when the console itself has changed. A
+   game that changed starts again; its module loads beside the old one
+   under its own name. */
+static bool link_update_service(void *unused){(void)unused;link_update_page(link_running_game());return true;}
 /* Console code is the page: it takes a new one by loading again. */
 static bool link_restart_service(void *unused){(void)unused;link_restart_page();return true;}
 static bool link_snapshot_service(void *unused,unsigned id)
@@ -57,7 +62,7 @@ static void link_init(void)
 {
     link=(struct chirky_link){.console=&console,.services={.target="web",
         .hello=link_hello_service,.status=link_status_service,.refresh=link_refresh_service,
-        .reload=link_reload_service,.restart=link_restart_service,
+        .reload=link_reload_service,.restart=link_restart_service,.update=link_update_service,
         .snapshot=link_snapshot_service,.save_list=link_save_list_service,
         .save_read=save_read_api,.save_write=save_write_api,.save_clear=link_save_clear_service}};
 }

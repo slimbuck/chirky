@@ -23,6 +23,7 @@ function fixture(t) {
   }
   const config = 'games/phosphor-run/game.conf', text = 'start_level=1\r\n';
   const files = { 'index.html':'<html><head></head><body>Chirky</body></html>', 'player.js':'// player\r\n', 'style.css':'body{}',
+    'install.js':'// installer', 'sw.js':'// service worker',
     'favicon.svg':fs.readFileSync(path.join(__dirname,'../web/favicon.svg')),
     'favicon.ico':fs.readFileSync(path.join(__dirname,'../web/favicon.ico')),
     'assets.json':JSON.stringify([config]), 'configs.json':JSON.stringify({ [config]:text }),
@@ -115,6 +116,10 @@ test('versioned entry pins every relative URL; only entry metadata can change in
   }
   assert.equal((await fetch(new URL('runtime/'+f.config,assetBase))).status,404);
   assert.equal((await fetch(new URL('build.json',base))).headers.get('cache-control'),'no-store');
+  // The service worker is the site's, at its root, and is this release's.
+  const worker=await fetch(new URL('sw.js',base));
+  assert.deepEqual([worker.status,worker.headers.get('cache-control'),worker.headers.get('content-type')],[200,ENTRY_CACHE,'text/javascript; charset=utf-8']);
+  assert.equal(hash(Buffer.from(await worker.arrayBuffer())),bundle.build.files['sw.js']);
   f.write('player.js','// next release');f.build.files['player.js']=hash('// next release');f.manifest();
   const next=readPackage(f.source);
   assert.notEqual(releasePrefix(next),prefix,'Every changed build must receive a different URL');

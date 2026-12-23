@@ -9,6 +9,8 @@ EM_JS(void,catalog_id,(int index,char *out,int size),{stringToUTF8(Module.onLaun
 EM_JS(void,launch,(int index),{Module.onLaunch(index);});
 EM_JS(void,stopped,(void),{Module.onStopped();});
 EM_JS(void,platform_option,(int option),{Module.onOption(option);});
+EM_JS(int,platform_can_update,(void),{return Module.onCanUpdate()?1:0;});
+EM_JS(void,platform_update_state,(char *out,int size),{stringToUTF8(Module.onUpdateState(),out,size);});
 EM_JS(int,save_keyboard,(unsigned profile,const struct controller_binding *bindings),{
     const values=[];
     for(let i=0;i<8;i++)values.push({kind:HEAP32[(bindings+i*12)>>2],code:HEAPU32[(bindings+i*12+4)>>2],direction:HEAP32[(bindings+i*12+8)>>2]});
@@ -37,6 +39,14 @@ static int controller_info_service(void *unused,uint32_t id,char *name,size_t si
 static enum mapping_save_result save_controller_service(void *unused,uint32_t id,enum controller_profile profile,const struct controller_binding *bindings)
 {(void)unused;return (enum mapping_save_result)save_controller(id,profile,bindings);}
 static void option_service(void *unused,enum console_action action){(void)unused;platform_option(action);}
+/* How the last Update went, beside its row. */
+static const char *setting_value_service(void *unused,enum console_action action)
+{
+    static char state[48];(void)unused;
+    if(action!=CONSOLE_UPDATE)return NULL;
+    platform_update_state(state,sizeof(state));
+    return *state?state:NULL;
+}
 static void console_init(void)
 {
     struct console_game games[LAUNCHER_MAX];char ids[LAUNCHER_MAX][64],names[LAUNCHER_MAX][64];
@@ -45,8 +55,8 @@ static void console_init(void)
         catalog_name(i,names[i],sizeof(names[i]));catalog_id(i,ids[i],sizeof(ids[i]));
         games[i]=(struct console_game){ids[i],names[i],catalog_diagnostic(i)!=0};
     }
-    console.services=(struct console_services){.load=load_service,.unload=unload_service,.save_keyboard=mapping_service,.action=option_service,.controller_info=controller_info_service,.save_controller=save_controller_service,.keyboard_conflict=keyboard_conflict_service};
-    chirky_console_catalog(&console,games,count,CONSOLE_CAN_FULLSCREEN|CONSOLE_CAN_SOUND);
+    console.services=(struct console_services){.load=load_service,.unload=unload_service,.save_keyboard=mapping_service,.action=option_service,.controller_info=controller_info_service,.save_controller=save_controller_service,.keyboard_conflict=keyboard_conflict_service,.setting_value=setting_value_service};
+    chirky_console_catalog(&console,games,count,CONSOLE_CAN_FULLSCREEN|CONSOLE_CAN_SOUND|(platform_can_update()?CONSOLE_CAN_UPDATE:0));
 }
 /* Stable browser diagnostics; internal screen ordinals are not an ABI. */
 EMSCRIPTEN_KEEPALIVE int web_console_state(void)

@@ -276,7 +276,7 @@ test: $(GAME_TARGETS) play-test
 	python3 tests/profile_report.py
 	python3 tests/performance_analysis.py
 	python3 tests/gpu_profiler.py
-	$(NODE) --test workshop/editors.test.js workshop/link.test.js workshop/live.test.js workshop/launcher.test.js workshop/devices.test.js workshop/deploy.test.js workshop/play.test.js workshop/robot-preview.test.js tests/robot_asset.test.cjs tests/architecture.test.cjs tests/director_server.test.mjs tests/game_catalog.test.cjs tests/player_audio.cjs tests/player_input.cjs tests/build_manifest.cjs tests/build_store.cjs tests/web_package.cjs tests/bb-town/story.test.cjs
+	$(NODE) --test workshop/editors.test.js workshop/link.test.js workshop/live.test.js workshop/launcher.test.js workshop/devices.test.js workshop/deploy.test.js workshop/play.test.js workshop/robot-preview.test.js tests/robot_asset.test.cjs tests/architecture.test.cjs tests/director_server.test.mjs tests/game_catalog.test.cjs tests/player_audio.cjs tests/player_input.cjs tests/build_manifest.cjs tests/build_store.cjs tests/install.test.cjs tests/web_package.cjs tests/bb-town/story.test.cjs
 	sh tests/service_install.sh
 	python3 tests/provision.py
 

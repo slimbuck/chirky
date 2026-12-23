@@ -411,6 +411,17 @@ static void device_rows(void)
     assert(named>drawn_rows && drawn_rows>0);
     struct fixture plain;init(&plain,CONSOLE_CAN_DISPLAY);before=launcher_count(&plain.console.launcher,true);
     chirky_console_device_rows(&plain.console);assert(launcher_count(&plain.console.launcher,true)==before);
+    /* A console that can be told to take its site's build has a row for it,
+       last of the shared ones; choosing it is the host's to act on, in place. */
+    struct fixture held;init(&held,CONSOLE_CAN_FULLSCREEN|CONSOLE_CAN_SOUND|CONSOLE_CAN_UPDATE);
+    int rows=launcher_count(&held.console.launcher,true);
+    assert(launcher_at(&held.console.launcher,true,rows-1)->action==CONSOLE_UPDATE);
+    chirky_console_open(&held.console,CONSOLE_SETTINGS);settle(&held);held.console.settings_option=rows-1;
+    tap(&held,CHIRKY_BUTTON_PRIMARY);
+    assert(held.actions==1 && chirky_console_screen(&held.console)==SCREEN_SETTINGS && !held.loads);
+    struct fixture published;init(&published,CONSOLE_CAN_FULLSCREEN|CONSOLE_CAN_SOUND);
+    assert(launcher_count(&published.console.launcher,true)==rows-1);
+    for(int row=0;row<rows-1;row++)assert(launcher_at(&published.console.launcher,true,row)->action!=CONSOLE_UPDATE);
 }
 int main(void)
 {

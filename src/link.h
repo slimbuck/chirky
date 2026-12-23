@@ -56,6 +56,10 @@ struct link_services {
     /* Start the console itself again. A host whose console is restarted
        from outside (a Pi's, by its service) leaves this out. */
     bool (*restart)(void *);
+    /* Take the build this console's site serves now, and start again the
+       least that runs it. A host that is given its builds (a Pi, by a
+       deploy) leaves this out. */
+    bool (*update)(void *);
     /* Read the launcher's saved menu again. */
     bool (*launcher_reload)(void *);
     /* Send the next frame drawn as a snapshot message carrying this id. */

@@ -13,8 +13,10 @@ function createServer(directory, {versioned=false}={}) {
     try {
       let name = decodeURIComponent(new URL(request.url, 'http://localhost').pathname).slice(1) || 'index.html';
       if (!['GET', 'HEAD'].includes(request.method)) { response.writeHead(405).end(); return; }
-      const entry=versioned && name==='index.html',metadata=versioned && name==='build.json';
-      if(versioned && !entry && !metadata){
+      // What a site serves from its root: the entry, which names the release,
+      // the build's description and the service worker that keeps a release.
+      const entry=versioned && name==='index.html',metadata=versioned && name==='build.json',worker=versioned && name==='sw.js';
+      if(versioned && !entry && !metadata && !worker){
         if(!name.startsWith(prefix)){response.writeHead(404).end('Not found');return;}
         name=name.slice(prefix.length);
       }
@@ -22,7 +24,7 @@ function createServer(directory, {versioned=false}={}) {
       if (!files.has(name) || name.endsWith('.conf')) { response.writeHead(404).end('Not found'); return; }
       const file = path.join(bundle.root, name);
       response.writeHead(200, { 'Content-Type':contentType(name),
-        'Cache-Control':versioned?(entry?ENTRY_CACHE:metadata?'no-store':IMMUTABLE):'no-store' });
+        'Cache-Control':versioned?(entry || worker?ENTRY_CACHE:metadata?'no-store':IMMUTABLE):'no-store' });
       response.end(request.method === 'HEAD' ? undefined : entry?releaseEntry(bundle):fs.readFileSync(file));
     } catch { response.writeHead(400).end('Invalid request'); }
   });

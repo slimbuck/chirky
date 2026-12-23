@@ -90,11 +90,11 @@ test("live updates build before they send, and only to consoles that follow", ()
   assert.match(live, /this\.following = new Set\(\)/, "every console starts pinned");
   // One way onto a Pi, and a tab is only ever told to take what is served.
   assert.doesNotMatch(live, /\bssh\b|\bscp\b|child_process/);
-  assert.match(source("workshop/server.js"), /installPi:installBuild/);
+  assert.match(source("workshop/server.js"), /installPi:installBuild,updateTab/);
   // The player takes a new build through the link's services, and a
   // published page has no way to be told to.
-  assert.match(source("web/player.js"), /onLinkRefresh:/);
-  assert.match(source("src/platform/web/link_bridge.h"), /\.refresh=link_refresh_service,\s*\.reload=link_reload_service,\.restart=link_restart_service/);
+  assert.match(source("web/player.js"), /onLinkRefresh:startAgain,onLinkUpdate:update/);
+  assert.match(source("src/platform/web/link_bridge.h"), /\.refresh=link_refresh_service,\s*\.reload=link_reload_service,\.restart=link_restart_service,\.update=link_update_service/);
 });
 
 test("production browser plumbing contains no hand-maintained game ids", () => {

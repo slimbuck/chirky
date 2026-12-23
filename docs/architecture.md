@@ -129,11 +129,17 @@ No module has a display buffer, a context or a flip of its own.
 `link_bridge.h` carries the developer link's lines to and from
 `web/player.js`, which opens the link only when the page names a workshop:
 the workshop adds that one `<meta>` line as it serves `/play/`, and the
-built and published page has none. Told that the build has changed, the
-player asks for `build.json` and its lists again; a game's files and module
-are fetched each time it starts, and a module whose bytes have changed is
-loaded beside the old one under a name carrying its fingerprint, because a
-module stays loaded under its name for the life of the page.
+built and published page has none. `web/install.js` keeps the page's release
+in the browser and `web/sw.js`, a service worker that only reads, starts the
+console from it (`web/README.md`, "Installed copy"); both are the same on
+every site, and whether a console holds its build until told (`held`) is
+the one thing a workshop's page changes. Told to update, the player takes
+the release its site serves now, switches its `<base>` to it and reads its
+lists again, or loads the page when the console's own files changed; a
+game's files and module are fetched each time it starts, and a module whose
+bytes have changed is loaded beside the old one under a name carrying its
+fingerprint, because a module stays loaded under its name for the life of
+the page.
 `console_bridge.h` transports manifest metadata, raw input, localStorage mapping
 results and browser actions to the portable console. Display calibration is
 portable console code exposed by the Linux capability; fullscreen and muting

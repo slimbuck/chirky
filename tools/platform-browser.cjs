@@ -117,6 +117,10 @@ class CDP extends EventEmitter {
     if (value.exceptionDetails) throw new Error(JSON.stringify(value.exceptionDetails));
     return value.result.value;
   }
+  // These checks hold, replace and count the page's own requests, which a
+  // service worker would answer first: their pages are given no way to
+  // install the console. tools/install-browser.cjs checks the installed copy.
+  uninstalled() { return this.call('Page.addScriptToEvaluateOnNewDocument', { source: 'delete Navigator.prototype.serviceWorker;' }); }
   close() { this.ws.close(); }
 }
 
@@ -223,7 +227,7 @@ async function main() {
         const loaded=await page.eval(measure);assert.deepEqual(loaded,loading,'Loading must not resize or move the screen');return loaded;
       }
       try{
-        await page.call('Page.enable');await page.call('Runtime.enable');await page.call('Network.enable');
+        await page.call('Page.enable');await page.call('Runtime.enable');await page.call('Network.enable');await page.uninstalled();
         await page.call('Network.setCacheDisabled',{cacheDisabled:true});
         await page.call('Fetch.enable',{patterns:[{urlPattern:'*player.js'},{urlPattern:'*.wasm'}]});
         await page.call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:density,mobile:touch});
@@ -350,7 +354,7 @@ async function main() {
           report.failedRequests.push({url:p.response.url,status:p.response.status});
       });
       try {
-        await page.call('Page.enable');await page.call('Runtime.enable');await page.call('Network.enable');
+        await page.call('Page.enable');await page.call('Runtime.enable');await page.call('Network.enable');await page.uninstalled();
         await page.call('Network.setCacheDisabled',{cacheDisabled:true});
         await page.call('Emulation.setDeviceMetricsOverride',{width:mobile?390:1280,height:mobile?844:1000,deviceScaleFactor:1,mobile});
         await page.call('Emulation.setTouchEmulationEnabled',{enabled:mobile,maxTouchPoints:5});
@@ -427,7 +431,7 @@ async function main() {
       // Pausing again on a launcher key press can swallow its CDP key release.
       // A reload clears the probe and enables the checkpoint again.
       await page.call('Debugger.setBreakpointByUrl', {url:new URL('player.js',assetBase).href,lineNumber:readyLine,condition:'!globalThis.__platformProbe'});
-      await page.call('Page.addScriptToEvaluateOnNewDocument', {source:instrumentation});
+      await page.call('Page.addScriptToEvaluateOnNewDocument', {source:instrumentation});await page.uninstalled();
       await page.call('Emulation.setDeviceMetricsOverride', {width:mobile?390:1280,height:mobile?844:1000,deviceScaleFactor:1,mobile});
       await page.call('Emulation.setTouchEmulationEnabled', {enabled:mobile,maxTouchPoints:5});
       const state = () => page.eval('__platformProbe.state()');

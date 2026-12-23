@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { Live, tabPlan, watch, IGNORED } = require("./live");
+const { Live, watch, IGNORED } = require("./live");
 const { Console, Links } = require("./link");
 
 const web = (id, files, games = ["alpha", "beta"]) => ({ target: "web", id, source: `source of ${id}`,
@@ -12,24 +12,6 @@ const web = (id, files, games = ["alpha", "beta"]) => ({ target: "web", id, sour
   files: { "index.html": "page", "player.js": "player", "launcher.wasm": "launcher", "catalog.json": "catalog", "assets.json": "list", "configs.json": "confs",
     "alpha.js": "descriptor", "alpha.wasm": "alpha code", "runtime/games/alpha/assets/level.txt": "alpha level",
     "beta.js": "descriptor", "beta.wasm": "beta code", "runtime/games/beta/game.conf": "beta conf", ...files } });
-
-test("a tab does the least that runs what changed", () => {
-  const from = web("a1", {});
-  assert.equal(tabPlan(from, from, "alpha"), "nothing");
-  // The game on screen: its data, or its module.
-  assert.equal(tabPlan(from, web("a2", { "runtime/games/alpha/assets/level.txt": "new", "assets.json": "new list" }), "alpha"), "reload");
-  assert.equal(tabPlan(from, web("a2", { "alpha.wasm": "new" }), "alpha"), "reload");
-  // Another game's, or nobody in a game: only which build this is.
-  assert.equal(tabPlan(from, web("a2", { "alpha.wasm": "new" }), "beta"), "refresh");
-  assert.equal(tabPlan(from, web("a2", { "runtime/games/beta/game.conf": "new", "configs.json": "new" }), null), "refresh");
-  assert.equal(tabPlan(from, { ...from, id: "a2" }, "alpha"), "refresh");
-  // The console's own files, a game's descriptor, or the set of games: the page.
-  for (const name of ["player.js", "index.html", "launcher.wasm", "catalog.json", "alpha.js", "runtime/assets/launcher/mascot.ppm"])
-    assert.equal(tabPlan(from, web("a2", { [name]: "new" }), "alpha"), "restart", name);
-  assert.equal(tabPlan(from, web("a2", { "gamma.wasm": "code" }, ["alpha", "beta", "gamma"]), "alpha"), "restart");
-  // A build this workshop never saw cannot be compared.
-  assert.equal(tabPlan(undefined, from, "alpha"), "restart");
-});
 
 // A workshop with one Pi that is never reached and whatever tabs a test opens.
 function fixture() {
@@ -44,9 +26,11 @@ function fixture() {
     inTurn: (work) => { const result = turn.then(work); turn = result.catch(() => {}); return result; },
     buildPi: async () => { log.builds.push("pi"); if (state.fail) throw new Error(state.fail); return { target: "pi", ...state.tree }; },
     buildWeb: async () => { log.builds.push("web"); if (state.fail) throw new Error(state.fail); return web(state.tree.id, state.files); },
-    installPi: async (device, build) => { log.installs.push(`${device.name} ${build.id}`); return { output: `Installed build ${build.id} on ${device.name}.` }; } });
-  // A tab as the player would be: it answers commands, and takes the build
-  // it is told to by saying so.
+    installPi: async (device, build) => { log.installs.push(`${device.name} ${build.id}`); return { output: `Installed build ${build.id} on ${device.name}.` }; },
+    // The server's waits until the tab says it is that build (server.js).
+    updateTab: async (entry, build) => { await entry.command("update"); return `${entry.name} now has build ${build.id}.`; } });
+  // A tab as the player would be: it answers commands. What it does to
+  // take a build is its own (tests/install.test.cjs).
   const tab = (id, key, build = "a1") => {
     const sent = [], request = new (require("node:events").EventEmitter)();
     links.stream(request, { writeHead() {}, write(text) { if (text.startsWith("data: ")) sent.push(JSON.parse(text.slice(6))); }, end() {} }, id, key);
@@ -69,7 +53,6 @@ test("a console is pinned until it is told to follow, and then is brought to the
   const f = fixture();
   try {
     const one = f.tab("page-one-0001", "tab-key-0001");
-    f.live.remember(web("a1", {}));
     // Nobody follows: a change builds nothing and reaches nobody.
     f.state.tree = { id: "a2", source: "s2" };
     assert.equal(await f.live.pass("files changed"), null);
@@ -81,19 +64,33 @@ test("a console is pinned until it is told to follow, and then is brought to the
     assert.equal(first.update.consoles["pi-1"], "Installed build a2 on pi-1.");
     // Nothing new: nothing done.
     assert.equal(await f.live.pass("files changed"), null);
-    // The tab follows too. It is in alpha, and alpha's level changed.
-    one.entry.receive(JSON.stringify({ type: "status", mode: "game", game: "alpha", build: "a1" }));
-    f.state.files = { "runtime/games/alpha/assets/level.txt": "new" };
+    // The tab follows too: its target is built, and it is told to take it.
     const second = await f.live.follow(["web-1"]);
     assert.deepEqual(second.following, ["pi-1", "web-1"]);
-    assert.deepEqual([f.log.builds.slice(1), f.log.installs.length, one.commands], [["web"], 1, ["reload"]]);
-    assert.match(second.update.consoles["web-1"], /web-1 now has build a2: alpha started again/);
+    assert.deepEqual([f.log.builds.slice(1), f.log.installs.length, one.commands], [["web"], 1, ["update"]]);
+    assert.equal(second.update.consoles["web-1"], "web-1 now has build a2.");
     // Pinned again, it is left alone whatever changes.
     f.live.pin(["web-1", "pi-1"]);
     f.state.tree = { id: "a3", source: "s3" };
     assert.equal(await f.live.pass("files changed"), null);
-    assert.deepEqual([f.log.installs.length, one.commands], [1, ["reload"]]);
+    assert.deepEqual([f.log.installs.length, one.commands], [1, ["update"]]);
     await assert.rejects(f.live.follow(["web-9"]), /No console named "web-9"/);
+  } finally { f.stop(); }
+});
+
+test("a tab that does not take the build is reported, and tried again", async () => {
+  const f = fixture();
+  try {
+    const one = f.tab("page-one-0001", "tab-key-0001");
+    await f.live.follow(["web-1"]);
+    f.state.tree = { id: "a2", source: "s2" };
+    const updateTab = f.live.updateTab;
+    f.live.updateTab = async () => { throw new Error("web-1: Could not take the new build: network down"); };
+    const failed = await f.live.pass("files changed");
+    assert.deepEqual([failed.ok, failed.consoles["web-1"]], [false, "Not updated: web-1: Could not take the new build: network down"]);
+    f.live.updateTab = updateTab;
+    assert.equal((await f.live.pass("files changed")).consoles["web-1"], "web-1 now has build a2.");
+    assert.ok(one.commands.length);
   } finally { f.stop(); }
 });
 
@@ -101,7 +98,6 @@ test("a build that fails reaches no console, and says what the compiler said", a
   const f = fixture();
   try {
     const one = f.tab("page-one-0001", "tab-key-0001");
-    f.live.remember(web("a1", {}));
     await f.live.follow(["pi-1", "web-1"]);
     f.log.installs.length = 0;
     f.state.tree = { id: "a2", source: "s2" };
@@ -114,7 +110,7 @@ test("a build that fails reaches no console, and says what the compiler said", a
     f.state.fail = null; f.state.tree = { id: "a3", source: "s3" };
     const mended = await f.live.pass("files changed");
     assert.equal(mended.ok, true);
-    assert.deepEqual([f.log.installs, one.commands], [["pi-1 a3"], ["refresh"]]);
+    assert.deepEqual([f.log.installs, one.commands], [["pi-1 a3"], ["update"]]);
   } finally { f.stop(); }
 });
 
@@ -124,13 +120,12 @@ test("a tab keeps its name and its following when its page loads again", async (
     const one = f.tab("page-one-0001", "tab-key-0001");
     const two = f.tab("page-two-0001", "tab-key-0002");
     assert.deepEqual([one.entry.name, two.entry.name], ["web-1", "web-2"]);
-    f.live.remember(web("a1", {}));
     await f.live.follow(["web-1"]);
-    // The console's own code changed: the page is told to start again.
+    // The console's own code changed: the tab is told, and loads its page.
     f.state.tree = { id: "a2", source: "s2" }; f.state.files = { "player.js": "new" };
     const update = await f.live.pass("files changed");
-    assert.deepEqual([one.commands, two.commands], [["restart"], []]);
-    assert.match(update.consoles["web-1"], /the page started again/);
+    assert.deepEqual([one.commands, two.commands], [["update"], []]);
+    assert.equal(update.consoles["web-1"], "web-1 now has build a2.");
     // It goes, and comes back as a new page of the same tab on the new build.
     one.close();
     const again = f.tab("page-one-0002", "tab-key-0001", "a2");

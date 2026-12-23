@@ -52,7 +52,7 @@ $('#reload').onclick=()=>{if(!loading && (!dirty || confirm('Discard unsaved cha
 $('#character').onchange=()=>{const id=$('#character').value;if(dirty && !confirm('Discard unsaved changes?')){$('#character').value=current.id;return;}load(id).catch(e=>status(e.message,true));};
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 (async()=>{
- const data=await api('');schema=data.schema;$('#back').href='/#edit/'+encodeURIComponent(game);$('#play').href='/play/?game='+encodeURIComponent(game);
+ const data=await api('');schema=data.schema;$('#back').href='/#edit/'+encodeURIComponent(game);$('#play').href='/play/?update&game='+encodeURIComponent(game);
  if(data.workbench){$('#workbench').hidden=false;$('#workbench').href='/animation-workbench.html?game='+encodeURIComponent(game);$('#save').parentElement.append($('#workbench'));}
  for(const c of data.characters){const option=document.createElement('option');option.value=c.id;option.textContent=c.name+' ('+c.id+')';$('#character').append(option);}
  if(!data.characters.length)throw Error('No characters found.');await load(data.characters[0].id);

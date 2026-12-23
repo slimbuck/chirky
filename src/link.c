@@ -178,6 +178,7 @@ bool chirky_link_command(struct chirky_link *l,const char *command,unsigned requ
     if(IS("refresh",1))return s->refresh?s->refresh(host) || fail(l,"Could not read the build"):cannot(l,"read its build again");
     if(IS("reload",1))return s->reload?s->reload(host) || fail(l,"Could not reload"):cannot(l,"reload");
     if(IS("restart",1))return s->restart?s->restart(host) || fail(l,"Could not restart"):cannot(l,"restart itself");
+    if(IS("update",1))return s->update?s->update(host) || fail(l,"Could not update"):cannot(l,"update itself: it is given a build by a deploy");
     if(IS("launcher-reload",1))
         return s->launcher_reload?s->launcher_reload(host) || fail(l,"Could not read the launcher's menu"):cannot(l,"reload its launcher");
     if(IS("snapshot",1))return s->snapshot?s->snapshot(host,request) || fail(l,"No frame to capture"):cannot(l,"capture a frame");

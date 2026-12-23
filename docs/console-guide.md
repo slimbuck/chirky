@@ -223,9 +223,10 @@ and goes onto any console; a running game is stopped while its saves change
 and started again. A console that cannot do something says so (a tab has no
 timing overlay), and the command exits 1. The other commands are `reload`
 (start the game on screen again from its files), `refresh` (read again which
-build is installed), `restart` (a tab loads its page again),
-`launcher-reload`, `settings input`, `settings display`, `sound <id>`, `quit`
-and `poweroff`.
+build is installed), `restart` (a tab loads its page again), `update` (a tab
+takes the build the workshop serves now; a Pi is given its builds by
+`deploy`), `launcher-reload`, `settings input`, `settings display`,
+`sound <id>`, `quit` and `poweroff`.
 
 A console that is **following** takes each change to the project as it is
 saved, with no other step: edit a level, a sound or a line of a game's C,
@@ -235,7 +236,9 @@ The workshop builds first and sends nothing if the build fails; `updates`
 and the Devices panel show the compiler's message. A change to the console
 itself restarts the console (a tab loads its page again and returns to its
 game); a change that does not affect what is on screen restarts nothing.
-Every console starts **pinned** and a pinned console is never touched.
+Every console starts **pinned** and a pinned console is never touched: a
+pinned tab keeps its installed build through reloads, as a Pi does through
+restarts (`web/README.md`, "Installed copy").
 Following lasts while the workshop runs: start it again and every console
 is pinned.
 
@@ -267,6 +270,8 @@ A game that was on screen when the console restarted is started again.
 `node tools/device.cjs deploy <name>` does the same from a terminal;
 `--all` installs on every Pi and `--build <id>` puts back a build this
 checkout made earlier (they are kept in `build/store/` until `make clean`).
+Given a tab's name (`deploy web-1`) it builds the browser console and has
+that tab take it; a tab takes only the tree's build, not an earlier one.
 Saving a game's settings with **Save + reload** and playtesting a level from
 an editor install the same way. A playtest's start level is written to the
 Pi alone, so after one the Pi reports no build until the next install.

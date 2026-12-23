@@ -431,7 +431,7 @@ $("#saveLevelBrowser").addEventListener("click", () => {
   act($("#saveLevelBrowser"),"Saving and launching",async()=>{
     try {
       await saveLevel(false);
-      const url=`/play/?game=${encodeURIComponent(state.gameId)}${index>=0?`&level=${index}`:""}`;
+      const url=`/play/?update&game=${encodeURIComponent(state.gameId)}${index>=0?`&level=${index}`:""}`;
       if(player)player.location.href=url;else throw new Error("Saved. Allow pop-ups to open the browser player.");
     } catch(error) {if(player)player.close();throw error;}
   });

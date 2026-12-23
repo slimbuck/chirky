@@ -13,7 +13,7 @@ for(const [key,[label,min,max,step]] of Object.entries(fields)){
 function showValues(){for(const key of Object.keys(fields)){$(key).value=values[key];$(key+"-value").value=values[key];}}
 function status(text,error=false){$("status").textContent=text;$("status").classList.toggle("error",error);}
 async function request(url,options){const r=await fetch(url,options);if(!r.ok)throw Error((await r.json()).error||r.statusText);return r;}
-async function model(){const bytes=await (await request("/play/runtime/games/phosphor-run/assets/models/player.robot")).arrayBuffer();runtime.FS.writeFile("games/phosphor-run/assets/models/player.robot",new Uint8Array(bytes));}
+async function model(){const bytes=await (await request("/api/files/games/phosphor-run/assets/models/player.robot")).arrayBuffer();runtime.FS.writeFile("games/phosphor-run/assets/models/player.robot",new Uint8Array(bytes));}
 function fit(){const display=canvas.parentElement,stage=display.parentElement,density=window.devicePixelRatio||1;
   const scale=Math.max(1,Math.floor((stage.clientWidth-16)*density/320))/density;
   display.style.width=320*scale+"px";display.style.height=240*scale+"px";

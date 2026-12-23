@@ -52,24 +52,83 @@ On Windows with Emscripten installed in WSL, build with
 or HTTPS, with `.wasm` served as `application/wasm`. It needs no Pi or workshop
 API. Do not open `index.html` directly with `file://`.
 
-For live asset editing, run `node workshop/server.js` and open
-<http://localhost:3030/play/>. This uses the same player and WASM files but
-reads the current working-tree assets and configuration bundle.
+To work on the project, run `node workshop/server.js` and open
+<http://localhost:3030/play/?update>. The workshop builds the working tree
+(`make web`, when the build folder holds something else) and serves that
+build as a release, the way the published site does.
 
 A page served by the workshop also links back to it, so the tab can be
 listed, commanded and looked at like a Pi (`node tools/device.cjs list`,
 then `launch`, `snapshot`, `logs` or `saves` with the tab's name, such as
 `web-1`). The workshop adds the one `<meta name="chirky-workshop">` line
 that tells the player where; `build/web/index.html` has none, so a static or
-published copy opens no link. `node tools/device.cjs follow web-1` then keeps
-that tab on the project as it changes: `make web` runs for each save, and the
-tab restarts its game, or loads its page again when the console itself
-changed.
+published copy opens no link.
 
-The workshop serves runtime assets directly from the working tree. **Restart**
-reloads them without recompiling. The editor's **Save and play in browser**
-button saves locally and starts the selected campaign level. C changes require
-`make web`; standalone static-site assets must also be refreshed with `make web`.
+Such a tab keeps the build it has, like a Pi: a reload, or the browser
+starting again, brings back the same one, whatever has been edited since.
+It takes the tree's build when it is told to:
+
+- `node tools/device.cjs deploy web-1`, or **Settings, Update** in the tab;
+- `node tools/device.cjs follow web-1`, which then does so after every save;
+- a link with `?update`, which is what every **Play in browser** and **Save
+  and play in browser** button in the workshop opens;
+- a forced reload (Shift and reload).
+
+The game on screen starts again when its files changed, the page loads
+again when the console's did, and otherwise nothing restarts. A tree that
+does not build changes nothing and the tab's log has the compiler's message.
+A browser holds back a page that is not on screen, so a tab that has to load
+its page again finishes only once it is in view; `deploy` says so when it
+has waited a minute.
+
+## Installed copy
+
+A console in a browser is installed: its files stay in that browser, and it
+starts from them. There is one installed build for each site in each
+browser profile; tabs of one browser share it.
+
+- **Layout.** A site serves an entry page at its root, the service worker
+  `sw.js` beside it, and each release's files under
+  `releases/<SHA-256 of that release's build.json>/`. The entry's `<base>`
+  names its release, so everything a page loads comes from one build.
+  chirky.org, `node tools/publish-web.cjs --check` and the workshop's
+  `/play/` all serve this layout; `node tools/serve-web.cjs` serves the
+  build folder flat, and a flat page installs nothing.
+- **Keeping** (`web/install.js`, called by the player once the console has
+  started). The page asks the site which release it serves, fetches every
+  file it does not hold, checks each against the fingerprint `build.json`
+  lists, and only then records that release as the installed one; files
+  only an earlier release listed are then removed. Files are kept in Cache
+  Storage under their fingerprints, so a file two releases share is fetched
+  once, and an update that stops part-way leaves the installed build whole
+  and resumes where it stopped.
+- **Starting** (`web/sw.js`). The service worker answers the entry page and
+  the installed release's files from what is kept. It writes nothing, and
+  anything it does not hold goes to the site as before.
+- **Which build starts.** On a published site, the site's entry when it
+  answers within 3 seconds, and otherwise the installed one: a visitor is
+  moved to a new release by visiting, and plays without a network. A page
+  that started from the installed copy still asks the site, so a release
+  that arrived too slowly to start is fetched behind the game and starts
+  next time. No page loads itself again. From a workshop, the installed
+  one, until the tab is told to update (above).
+- **What is kept.** A published site keeps the console and each game once
+  it has been played; a workshop's tab keeps every game. `.conf` files are
+  never fetched: configuration travels in `configs.json`.
+- **Saves and settings** are in local storage, apart from all this, and no
+  install or update reads or writes them. After a game's first save the
+  page asks the browser to keep the site's storage (Firefox asks the
+  visitor); without that a browser may clear a site it considers unused,
+  the installed copy and the saves together.
+- **Without it.** A browser without service workers, or an address that is
+  not secure (anything but `https`, `localhost` and `127.0.0.1`), installs
+  nothing and fetches the console each visit. A forced reload goes round
+  the service worker to the site, and what it loads becomes the installed
+  build.
+
+`tests/install.test.cjs` runs the installer and the service worker against a
+site and a store of its own; `tools/install-browser.cjs` does the same in
+Chrome.
 
 ## Add a game to the browser
 
@@ -109,8 +168,10 @@ node tools/publish-web.cjs --check
 ```
 
 This exercises every game through the launcher at desktop/mobile sizes and
-checks gameplay, input, audio and lifecycle behavior. Reports and screenshots
-are saved in `build/publish-checks/`. See [AWS publishing](../deploy/WEB.md)
+checks gameplay, input, audio and lifecycle behavior, and then the installed
+copy (`tools/install-browser.cjs`). The first three checks hold and replace
+the page's own requests, so their pages are given no service worker. Reports
+and screenshots are saved in `build/publish-checks/`. See [AWS publishing](../deploy/WEB.md)
 for initial hosting setup, GitHub Actions, publishing, and deployed-byte checks.
 
 Cold startup begins launcher JavaScript, WASM and mascot downloads from HTML
@@ -120,8 +181,8 @@ pins every file to one immutable release directory. CloudFront compresses and
 caches those files; the player honors HTTP caching instead of forcing downloads.
 The root HTML uses `max-age=0,s-maxage=3600,must-revalidate`: browsers check
 CloudFront on each visit, but the edge can serve it for an hour without checking
-S3. Publishing invalidates `/` and `/index.html` after switching releases.
-Local previews and the workshop retain their no-store responses for iteration.
+S3. Publishing invalidates `/`, `/index.html` and `/sw.js` after switching
+releases. Local previews and the workshop retain their no-store responses.
 `--check` previews the versioned layout used in production, including root game
 links, rather than relying only on the flat development layout.
 

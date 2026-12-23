@@ -86,14 +86,14 @@ Three rules follow from the table.
 
 | Area | Today |
 | --- | --- |
-| Web build | `make web` on the developer's machine. `tools/web-assets.js` writes `build/web/build.json`: build id, source commit, per-game digests and a SHA-256 for every file. chirky.org serves each release under `releases/<identity>/`. |
+| Web build | `make web` on the developer's machine. `tools/web-assets.js` writes `build/web/build.json`: build id, source commit, per-game digests and a SHA-256 for every file. chirky.org serves each release under `releases/<identity>/`, and the workshop's `/play/` serves the tree's build the same way, built when it is asked for. |
 | Pi build | `make pi` on the developer's machine cross-compiles the console and every game into `build/pi/` in seconds and writes its `build.json`. The workshop installs it on a chosen Pi by copying only the files that differ. A Pi compiles nothing. Provisioning a new Pi still copies source and compiles there. |
 | Console control | One link to every console: one JSON line each way, the same commands on a Pi and in a browser tab (`src/link.h`). A Pi's console listens on `run/link.sock`, reached through one SSH session the workshop keeps open; a tab the workshop served calls back to it. `node tools/device.cjs` has a command for each action. `run/control.fifo` takes the same commands with no reply, and `run/status.json` holds the link's status line, for scripts on the Pi itself. Installing a build and restarting a console still use SSH directly, so they work on a console of any age. |
 | Live updates | A console marked as following takes each change to the tree as it is saved: the workshop watches the tree, builds the targets that have a follower, and sends each console what differs. A console restarts the least that runs the change. Every other console is pinned and is never touched. `node tools/device.cjs follow|pin|updates`. |
 | Buttonbrook's story | `games/bb-town/assets/story.json`, read when the game starts. Every build has the game layer read it on the developer's machine first and makes the town's files again when the buildings changed (`make bb-town`). |
 | What is running where | Every build has an id, shown in each console's Settings. The workshop lists its configured Pis, every tab linked to it, its own `/play/` build and the published site, with the id each reports and what each is showing. |
-| Browser install | None. Every visit fetches the build. |
-| Game data | Each game's files under `games/<id>/`, loaded through the asset calls. Buttonbrook's story and world are compiled in (`games/bb-town/play/data.h`), so content changes need a rebuild. |
+| Browser install | The console keeps its build in the browser (`web/install.js`) and a service worker starts it from there (`web/sw.js`). chirky.org keeps the console and each game once played, starts the site's newest release when it can reach it and the installed one when it cannot. A tab opened from the workshop keeps every game and stays on its build until it is told to take another. `web/README.md`, "Installed copy". |
+| Game data | Each game's files under `games/<id>/`, loaded through the asset calls. Buttonbrook's interface atlas and voice index are still compiled in (`games/bb-town/play/data.h`). |
 | Saved data | Games save through `save_read` and `save_write`: named records of up to 64 KiB each, as many as a game needs. A Pi keeps them as files in `saves/<game>/`, replaced atomically; a browser keeps them in local storage. Phosphor Run saves scores per level and Buttonbrook its progress; the other games save nothing yet. Each console has its own. The workshop can list, keep, put back and clear them over the link (`build/saves/`), and a save kept from one console loads on another. |
 | Tests | Scripted play and Node suites run on any machine. The Linux host's C tests run in the publish workflow, or on a Pi from a cross-built set with `make pi-test DEVICE=<name>`. |
 
@@ -317,14 +317,15 @@ Built.
   (`node tools/device.cjs updates`, the Devices panel and the workshop's own
   output).
 - A Pi is then given the files that differ, by the same deploy as an
-  install. A tab is told to take what the workshop now serves. Each
-  restarts the least that runs the change:
+  install. A tab is told to take what the workshop now serves (`update`,
+  stage 6): it fetches what differs itself and works out what to start
+  again. Each restarts the least that runs the change:
 
   | What changed | A Pi | A tab |
   | --- | --- | --- |
-  | Data or code of the game on screen | That game starts again (`reload`) | That game starts again (`reload`) |
-  | Data or code of another game, or nobody is in a game | Nothing restarts; the console reads which build it is (`refresh`) | Nothing restarts (`refresh`) |
-  | The console's code, the launcher's files, a game's manifest, the set of games | The console restarts, and a game on screen is started again | The page loads again (`restart`) and returns to its game |
+  | Data or code of the game on screen | That game starts again (`reload`) | That game starts again |
+  | Data or code of another game, or nobody is in a game | Nothing restarts; the console reads which build it is (`refresh`) | Nothing restarts |
+  | The console's code, the launcher's files, a game's manifest, the set of games | The console restarts, and a game on screen is started again | The page loads again and returns to its game |
 
 - In a tab a changed game module loads beside the old one under a name
   that carries its fingerprint, with no page load; the old one's memory
@@ -353,9 +354,8 @@ following; a data change while the Pi sat at its launcher restarted
 nothing. The pinned Pi's console process and its installed `build.json`
 were the same afterwards as before.
 
-Not done: a pinned tab is sent nothing, but the workshop serves every tab
-the working tree's files, so a pinned tab still reads them when it starts a
-game or loads its page. A tab keeps a build of its own from stage 6.
+A pinned tab used to read the working tree's files whenever it started a
+game or loaded its page. Since stage 6 a tab keeps a build of its own.
 
 ### 5. Buttonbrook's data as files
 
@@ -407,30 +407,70 @@ edited as text; and the interface's own wording is still in the code.
 
 ### 6. The browser console installs itself
 
-- A service worker keeps the build's files, keyed by fingerprint. chirky.org
-  then plays offline from the Home Screen and moves a returning player to a
-  new release in one step. A workshop-served console keeps its last build
-  when it is away from the workshop.
-- "Return to the published build" (or, from the workshop's address, "the
-  workshop's build") is an item in Settings and a link command. A browser's
-  own hard reload does not clear an installed copy and must not be relied on.
-- Installing needs a secure address: the developer's own machine qualifies,
-  and so does a phone reaching it through USB forwarding. The workshop's
-  address and chirky.org are different sites to a browser, so each has its
-  own installed build and its own saves.
+Built. `web/README.md`, "Installed copy", is the reference; this is what
+was decided and what was checked.
 
-- The player asks the browser to keep the site's storage. Without that a
-  browser may clear a site it considers unused, and it clears the installed
-  build and the saves together. A console added to the Home Screen is not
-  cleared this way.
-- Saves stay where they are, in local storage, apart from the installed
-  build. Replacing or resetting the build never reads or writes them.
+- Every site serves the console the way chirky.org already did: an entry
+  page that names one release, and that release's files under
+  `releases/<fingerprint of its build.json>/`. The workshop's `/play/` now
+  does the same (`workshop/site.js`), from `build/store/`, and builds the
+  tree first when the build folder holds something else. It keeps its last
+  30 releases, so a page goes on finding the files of the build it is
+  running. A tree that does not build is answered with the compiler's
+  message, and a console that asked keeps the build it has.
+- The page keeps a release in the browser's Cache Storage, each file under
+  its fingerprint (`web/install.js`): it fetches what it does not hold,
+  checks every fingerprint, and only then records the release as installed.
+  A service worker (`web/sw.js`) serves from that and writes nothing.
+- The two kinds of site differ in one rule, which page starts:
 
-Checks: chirky.org starts with the network off after one visit; a new
-release replaces the old one on the next visit with the network on; the
-installed files' fingerprints equal `build.json`'s; an update interrupted
-part-way starts the previous build; a save made before an update loads
-after it, and after "return to the published build".
+  | | chirky.org | A tab opened from the workshop |
+  | --- | --- | --- |
+  | Starts | The site's newest release; the installed one when the site does not answer within 3 seconds | The installed build, whatever the tree is now |
+  | Keeps | The console, and each game once it has been played | The console and every game |
+  | Moves to a new build | On the next visit, by itself | When told: `update` over the link (a deploy, or following), Settings, Update, a `?update` link, or a forced reload |
+
+  A tab is therefore a console like a Pi: it holds one build, shown in the
+  devices list, and a reload or a restart of the browser brings back the
+  same one. `node tools/device.cjs deploy web-1` gives it the tree's build,
+  and every "Play in browser" link in the workshop asks for it (`?update`).
+- `update` is a command of the link (`src/link.c`); a Pi answers that it is
+  given its builds by a deploy. The tab decides what to start again from
+  the two builds' lists of files, so the workshop no longer has to remember
+  which build each tab was sent.
+- The browser is asked to keep the site's storage after the first save is
+  written. Saves stay in local storage, apart from the installed copy,
+  which never reads or writes them.
+- Installing needs a secure address and a browser with service workers.
+  Without them the console runs as before, fetching each visit. The
+  workshop's address and chirky.org are different sites to a browser, so
+  each has its own installed build and its own saves; so are
+  `localhost:3030` and `127.0.0.1:3030`.
+
+Changed from the plan above the line it was written on: chirky.org does not
+fetch every game on a first visit (the build is 45 MB, 20 MB of it one
+game's voices), so a game that has never been played does not start
+offline; there is no "return to the published build" item, because the
+published site moves to its newest release by itself and a forced reload
+goes round the installed copy to the site, which is then installed.
+
+Checked in Chrome by `tools/install-browser.cjs`, which the publisher runs
+before anything is uploaded, against a site that serves three releases in
+turn: the console and a played game start with the site off the air after
+one visit; a new release starts on the next visit and replaces the
+installed one, and a site too slow to wait for starts the installed build
+and has its release installed behind it; the kept files are exactly the
+build's, each equal to its fingerprint; an update that fails part-way starts the build before it, and
+finishes on the next visit; a save is the same afterwards. Checked by hand
+with a tab opened from the workshop: a reload starts with the page and
+every file from the installed build; `deploy web-1` after a story change
+restarted the game on screen without loading the page, and after a change
+to the page's stylesheet loaded the page again on the new build; a story the game refuses left
+the tab's build alone and reported the game's message; a following tab took
+a save in 0.6 seconds; Settings showed Update and its result.
+
+Not checked: Safari and Firefox, a phone, and chirky.org itself, which has
+no service worker until this is published.
 
 ### 7. Release builds for the Pi
 

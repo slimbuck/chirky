@@ -10,9 +10,9 @@ const deploy = require("./deploy");
 const {Links, png} = require("./link");
 const saves = require("./saves");
 const {Live, watch} = require("./live");
+const {Site} = require("./site");
 const {readConfig, findDevice, command, ssh, scp, remote, describe} = require("./devices");
-const {assets: browserAssets, catalog: browserCatalog, configs: browserConfigs,
-  games: browserGames} = require("../tools/web-assets");
+const {assets: browserAssets, games: browserGames} = require("../tools/web-assets");
 
 const WORKSHOP = __dirname;
 const ROOT = path.resolve(WORKSHOP, "..");
@@ -29,13 +29,11 @@ const LINK = "/api/link";
 // Which consoles follow the tree, and what was last sent them (./live.js).
 let live = null;
 
-const browserPlayerFiles = new Set(["launcher", ...browserGames]
-  .flatMap(id => [`${id}.js`, `${id}.wasm`]));
-
-function isBrowserPlayerFile(relative) {
-  return ["index.html", "player.js", "style.css", "favicon.svg", "favicon.ico", "catalog.json", "build.json"].includes(relative) ||
-    browserPlayerFiles.has(relative);
-}
+// The browser console as this workshop serves it (./site.js): /play/ is a
+// page that names one release, and /play/releases/<identity>/ holds that
+// release's files and those of the builds before it.
+const site = new Site(path.join(ROOT, "build", "web"));
+const RELEASES = "/play/releases/";
 
 function parseConfig(text) {
   const values = {};
@@ -150,9 +148,9 @@ function contentType(file) {
     || "application/octet-stream";
 }
 
-function sendFile(response, file) {
+function sendFile(response, file, type = contentType(file)) {
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return json(response, 404, { error: "not found" });
-  response.writeHead(200, { "Content-Type": contentType(file), "Content-Length": fs.statSync(file).size,
+  response.writeHead(200, { "Content-Type": type, "Content-Length": fs.statSync(file).size,
     "Cache-Control": "no-store" });
   fs.createReadStream(file).pipe(response);
 }
@@ -220,12 +218,51 @@ async function buildPi() {
   catch(error) { throw Object.assign(new Error(`The Pi build failed.\n${error.message}`),{status:422}); }
   return manifests.check(JSON.parse(fs.readFileSync(path.join(ROOT,"build","pi","build.json"),"utf8")));
 }
-// The browser build of the tree as it is now, which /play/ serves.
+// The browser build of the tree as it is now.
 const webManifest=()=>manifests.check(JSON.parse(fs.readFileSync(path.join(ROOT,"build","web","build.json"),"utf8")));
 async function buildWeb() {
   try { await command("make",["web",`NODE=${process.execPath}`],600_000,{cwd:ROOT}); }
   catch(error) { throw Object.assign(new Error(`The browser build failed.\n${error.message}`),{status:422}); }
   return webManifest();
+}
+// What /play/ serves: the tree as it is now, kept as a release. Nothing is
+// built, and no turn is waited for, when the build folder already holds the
+// tree's build: a tab that has been told to update asks for this while the
+// workshop waits for it.
+async function currentWeb() {
+  const made=()=>{ try { return webManifest().source; } catch { return null; /* no browser build yet */ } };
+  if(made()!==treeIdentity().source)await inTurn(async()=>{ if(made()!==treeIdentity().source)await buildWeb(); });
+  return site.current();
+}
+// Have a linked tab take what /play/ serves, and wait until it says it is
+// that build. Its page may load again on the way, as a new link from the
+// same tab. build: the browser build's manifest.
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function updateTab(entry, build, timeoutMs=60_000) {
+  const now=()=>links.all().find(other=>other.target==="web" && other.linked && other.key===entry.key);
+  const has=()=>{const tab=now();return tab && (tab.status?.build || tab.hello.build)===build.id;};
+  if(has())return `${entry.name} already has build ${build.id}.`;
+  const said=entry.logs.length;
+  try { await entry.command("update"); }
+  catch(error) {
+    // A page from before `update` existed takes the site's page by loading again.
+    if(!/Unknown command/.test(error.message))throw error;
+    await entry.command("restart");
+  }
+  for(const until=Date.now()+timeoutMs;Date.now()<until;await delay(50)) {
+    if(has())return `${entry.name} now has build ${build.id}.`;
+    // What the page has said since: on this link, or on the one after it.
+    const tab=now(),refused=(tab===entry?tab.logs.slice(said):tab?.logs || []).find(line=>line.startsWith("Could not take the new build"));
+    if(refused)throw Object.assign(new Error(`${entry.name}: ${refused}`),{status:422});
+  }
+  // A page that went to load again and has not come back is most often one
+  // nobody is looking at: a browser does not start a page it is not showing.
+  throw Object.assign(new Error(now()?`${entry.name} has not taken build ${build.id}. Its log: node tools/device.cjs logs ${entry.name}`:
+    `${entry.name} went to load build ${build.id} and has not started again. A browser holds back a page that is not on screen: bring the tab into view.`),{status:504});
+}
+// Bring a linked tab to the tree as it is now.
+async function updateConsoleTab(entry) {
+  return {output:await updateTab(entry,(await currentWeb()).build)};
 }
 // Put a build on a console: the one named, kept from an earlier `make pi`,
 // or else the tree as it is now.
@@ -291,9 +328,13 @@ const routes = {
     json(response, 200, { ok: true, output: `${name}: ${commandText}`, result });
   },
 
-  async deploy(_request, response, device, id) {
+  // A Pi is given the build; a tab is told to take the one /play/ serves.
+  async deploy(_request, response, name, id) {
     if (id && !/^[a-f0-9]{7}(\+[a-f0-9]{4})?$/.test(id)) return json(response, 400, { error: "build must be an id such as 4852100 or 4852100+a61f" });
-    json(response, 200, { ok: true, ...await install(device, id) });
+    const entry = links.find(name);
+    if (entry.target !== "web") return json(response, 200, { ok: true, ...await install(findDevice(config, name), id) });
+    if (id) return json(response, 400, { error: `${name} is a browser tab: it takes the build this workshop serves, which is the tree as it is now.` });
+    json(response, 200, { ok: true, ...await updateConsoleTab(entry) });
   },
 
   async restart(_request, response, device) {
@@ -395,28 +436,47 @@ async function handle(request, response) {
     }
     if(request.method==="GET" && url.pathname.startsWith("/play/")) {
       const relative=decodeURIComponent(url.pathname.slice(6)) || "index.html";
-      // A build a tab is about to run, however it was made: knowing its files
-      // is what lets a later change restart only what it affects (live.js).
-      if(relative==="build.json")try { live?.remember(webManifest()); } catch { /* no browser build yet */ }
-      if(relative==="assets.json")return json(response,200,browserAssets());
-      if(relative==="configs.json")return json(response,200,browserConfigs());
-      if(relative==="catalog.json")return json(response,200,browserCatalog);
-      if(relative.startsWith("runtime/")) {
-        const asset=relative.slice(8);
-        if(!browserAssets().includes(asset))return json(response,404,{error:"not found"});
-        return sendFile(response,path.join(ROOT,asset));
-      }
-      if(!isBrowserPlayerFile(relative))
-        return json(response,404,{error:"not found"});
-      // The mark that tells this page it may link back here. It is added as
-      // the page is served: the built page, which is what gets published,
-      // has none, and a page without it opens no link.
       if(relative==="index.html") {
-        const page=fs.readFileSync(path.join(ROOT,"build","web","index.html"),"utf8").replace("<head>",`<head>\n<meta name="chirky-workshop" content="${LINK}">`);
+        // The tree as it is now, built if the build folder holds something
+        // else. A tree that does not build is answered with why, and a
+        // console that asked keeps the build it has.
+        let now;
+        try { now=await currentWeb(); }
+        catch(error) {
+          response.writeHead(422,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"});
+          return response.end(`This workshop could not build the browser console.\n\n${error.message}\n`);
+        }
+        // The mark that tells this page it may link back here. It is added as
+        // the page is served: the built page, which is what gets published,
+        // has none, and a page without it opens no link.
+        const page=site.entry(now.identity,RELEASES,`\n<meta name="chirky-workshop" content="${LINK}">`);
         response.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});
         return response.end(page);
       }
-      return sendFile(response,path.join(ROOT,"build","web",relative));
+      const release=/^releases\/([0-9a-f]{64})\/(.+)$/.exec(relative);
+      if(release) {
+        const build=site.build(release[1]);
+        if(!build)return json(response,404,{error:"This workshop no longer has that build"});
+        if(release[2]==="build.json") {
+          const text=Buffer.from(store.text(build));
+          response.writeHead(200,{"Content-Type":"application/json","Content-Length":text.length,"Cache-Control":"no-store"});
+          return response.end(text);
+        }
+        // As on the published site: configuration travels in configs.json.
+        const file=release[2].endsWith(".conf")?null:site.file(release[1],release[2]);
+        return file?sendFile(response,file,contentType(release[2])):json(response,404,{error:"not found"});
+      }
+      // What a site serves from its root beside the page: the service worker
+      // that keeps a release in the browser, and what the build folder holds.
+      if(relative==="sw.js" || relative==="build.json")return sendFile(response,path.join(ROOT,"build","web",relative));
+      return json(response,404,{error:"not found"});
+    }
+    // The working tree's own files, for this workshop's tools. A console
+    // reads a release.
+    if(request.method==="GET" && url.pathname.startsWith("/api/files/")) {
+      const asset=decodeURIComponent(url.pathname.slice(11));
+      if(!browserAssets().includes(asset))return json(response,404,{error:"not found"});
+      return sendFile(response,path.join(ROOT,asset));
     }
     if(url.pathname==="/api/robot-preview") {
       const preview=require("./robot-preview");
@@ -452,7 +512,7 @@ async function handle(request, response) {
     if (request.method === "POST" && url.pathname === "/api/control") return await routes.control(request, response, consoleName());
     if (request.method === "POST" && url.pathname === "/api/capture") return await routes.capture(request, response, consoleName(), Number(url.searchParams.get("frames") || 600));
     if (/^\/api\/saves(\/(kept|keep|put|clear))?$/.test(url.pathname)) return await routes.saves(request, response, consoleName(), url.pathname.split("/")[3], url);
-    if (request.method === "POST" && url.pathname === "/api/deploy") return await routes.deploy(request, response, device(), url.searchParams.get("build"));
+    if (request.method === "POST" && url.pathname === "/api/deploy") return await routes.deploy(request, response, consoleName(), url.searchParams.get("build"));
     if (request.method === "POST" && url.pathname === "/api/restart") return await routes.restart(request, response, device());
     if (request.method === "GET" && url.pathname === "/api/logs") return await routes.logs(request, response, consoleName());
     if (request.method === "POST" && url.pathname === "/api/snapshot") return await routes.snapshot(request, response, consoleName());
@@ -566,8 +626,7 @@ async function handle(request, response) {
 
 function startServer() {
   links = new Links(config.devices);
-  live = new Live({identity:treeIdentity,buildPi,buildWeb,installPi:installBuild,devices:config.devices,links,inTurn});
-  try { live.remember(webManifest()); } catch { /* no browser build yet */ }
+  live = new Live({identity:treeIdentity,buildPi,buildWeb,installPi:installBuild,updateTab,devices:config.devices,links,inTurn});
   // A following console that comes back may have missed a change.
   links.onHello = entry => { if(live.isFollowing(entry))live.changed(`${entry.name} arrived`); };
   watch(ROOT,()=>live.changed());
@@ -576,4 +635,4 @@ function startServer() {
   });
 }
 if (require.main === module) startServer();
-module.exports = {isBrowserPlayerFile};
+module.exports = {};
