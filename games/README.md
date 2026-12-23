@@ -6,7 +6,7 @@ Every immediate child directory is one independent game. A game contains:
 games/my-game/
   game.conf       launcher metadata and tweakable settings
   game.c          the loadable game module
-  editor.json     optional dashboard editor descriptions
+  editor.json     optional workshop editor descriptions
   assets/         ordinary images, sounds, maps, and other editable data
 ```
 
@@ -15,12 +15,12 @@ Required manifest keys in `game.conf`:
 ```ini
 id=my-game
 name=My Game
-description=One short line for the launcher and dashboard
+description=One short line for the launcher and workshop
 module=build/games/my-game.so
 ```
 
 The remaining keys belong to that game and may be changed without rebuilding.
-The dashboard's **Save + reload** action copies the settings to the Pi and
+The workshop's **Save + reload** action copies the settings to the Pi and
 reloads the active module.
 
 `game.c` exports `chirky_game_entry()` using the interface in
@@ -64,16 +64,16 @@ mapping and test screens, and ignores Linux key-autorepeat events.
 
 Adding a new game therefore means copying an existing folder, changing its
 manifest, code, settings, and assets, then choosing **Deploy + build** in the
-dashboard. The native host restarts at the launcher and discovers it
+workshop. The native host restarts at the launcher and discovers it
 automatically. The browser catalog is generated from the same `game.conf`; its
 `id` must match the directory and its `name`, `description`, and `module` are
-required. Rebuild with `make web`, restart the dashboard, and test selection
+required. Rebuild with `make web`, restart the workshop, and test selection
 from `/play/`; loading `/play/?game=<id>` directly is not a substitute for
 testing the launcher.
 
-## Dashboard editors
+## Workshop editors
 
-An optional `editor.json` exposes game-owned data to reusable dashboard tools.
+An optional `editor.json` exposes game-owned data to reusable workshop tools.
 Version 1 supports rectangular, single-character tilemaps and pixel sprites:
 
 ```json
@@ -131,7 +131,7 @@ native playback preview, horizontal flip and complete undo/redo.
 Games may add `catalog: "content.conf"` and `templates: {level: {...}, sprite: {...}}`
 to their version-1 editor document, keeping `editors: []` or explicit registrations.
 Catalog entries use `level.id=relative/path.txt` and `sprite.id=relative/path.sprite`.
-The dashboard expands each entry from its template; campaign order follows the
+The workshop expands each entry from its template; campaign order follows the
 level entries. Catalog games gain asset duplication and campaign reordering.
 
 Sprite files can contain multiple equal-sized frames separated by `---`, with

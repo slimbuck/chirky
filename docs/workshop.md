@@ -1,0 +1,379 @@
+# Chirky Workshop: building, deploying and inspecting consoles
+
+Status: a plan. Nothing in the "Stages" below is built unless a stage says
+so. When a stage lands, move its description into the document that owns the
+subject (`README.md`, `docs/architecture.md`, `web/README.md`) and leave a
+one-line pointer here.
+
+## The model
+
+There are two things that ship and one place that makes them. That place is
+Chirky Workshop, "the workshop" below. It is the development server in
+`workshop/` and the build commands, grown to cover both targets.
+
+| Piece | What it is | Where it runs |
+| --- | --- | --- |
+| Pi build | Console binary, game modules, assets | On each Pi |
+| Web build | Browser modules, assets, player page | chirky.org, or served by the workshop |
+| Chirky Workshop | Build commands, the development server, its page | The repository on a developer's machine |
+
+- The developer's machine is the only place anything is built or authored.
+  The working tree is the single source of code and data.
+- A console is a target. A Pi, a browser tab and a phone are the same kind of
+  thing to the workshop: each holds an installed build, reports what it is
+  running, takes commands and accepts updates.
+- A build is a set of files plus a list of them with a fingerprint each. That
+  list is the build's identity. An update is the files whose fingerprints
+  differ.
+- Releasing to players is unchanged: commit, push to main, and the publish
+  workflow rebuilds chirky.org from that commit. "Deploy" in this document
+  means sending a build to consoles on the developer's own network. See
+  "Where builds are made".
+- The workshop is not a product. It is not installed anywhere but a checkout,
+  and it is never reachable from the public site.
+
+Agents do most of the work in this repository. Every workshop action is
+therefore a command first and a button second: the page and the command line
+call the same server routes, and every command prints what it did and exits
+non-zero when it did not.
+
+## Where builds are made
+
+| Build | Made by | From | Goes to |
+| --- | --- | --- | --- |
+| Development | The workshop, in seconds | The working tree, committed or not | Consoles on the developer's network |
+| Release | The publish workflow on GitHub, in about ten minutes | A commit on main, from a clean checkout, after every test | chirky.org |
+
+Both exist today for the web build: `make web` locally, and
+`.github/workflows/publish.yml` on every push to main, which builds, tests
+and publishes without using anything from a developer's machine. A release
+is therefore never a build someone made by hand, and its identity never
+carries the modified mark.
+
+The two are kept, not merged. Live updates need a build within a second or
+two of a save, which a hosted workflow cannot give; a release needs a clean,
+tested, repeatable build, which a working tree cannot promise. Stage 7 gives
+the Pi the same release route the web build has.
+
+## Kinds of change
+
+Everything that can differ between two consoles, or between a console and
+the working tree, is one of these. Each has one place it is authored, one
+way it travels and one thing that identifies it.
+
+| What changes | Authored in | Reaches a console by | The console then | Identified by | Stage |
+| --- | --- | --- | --- | --- | --- |
+| Workshop tools (build commands, server, page, compilers) | The repository; compiler versions pinned in it | Does not: `git pull`, then `sh tools/setup.sh --check` | Is unaffected | The commit; the pinned versions | 2 |
+| Console code (`src/`, `include/`, `web/`) | The repository | A build | Restarts the console, or reloads the page | Build identity | 1, 2, 4 |
+| Game code | The repository | A build | Restarts that game | Build identity; the game's source digest | 1, 2, 4 |
+| Game data | The repository, by hand or through an editor | A build, often of one file | Restarts that game, or reloads the data where the game supports it | Build identity; the game's data digest | 4, 5 |
+| Saved data | The console, by playing | Nothing, unless a developer copies a save over the link | Uses it | Game, record name and the version the game wrote in it | 3 |
+| Device settings (calibration, television, sound output, button mapping, launcher order) | The console's own Settings | Nothing | Uses them | Reported in the devices list | 1 |
+| The Pi's system (operating system, graphics driver, service) | `provision/`, `deploy/`, `tools/pi-mesa` | Provisioning, by hand and rarely | Restarts | Reported in the link's `hello` | Later |
+
+Three rules follow from the table.
+
+- A console and its games always come from one build. A deploy compares
+  whole manifests, so a game module is never left running against a console
+  built from a different commit.
+- The left four rows flow one way, from the working tree outward. The saved
+  data and settings rows belong to the console and are never overwritten by
+  the rows above them.
+- A change that fails its own check reaches no console: code that does not
+  compile, data its editor or loader rejects.
+
+## Where things stand
+
+| Area | Today |
+| --- | --- |
+| Web build | `make web` on the developer's machine. `tools/web-assets.js` writes `build/web/build.json`: source commit, modified flag and a SHA-256 for every file. chirky.org serves each release under `releases/<identity>/`. |
+| Pi build | The workshop copies source to the Pi with `scp` and runs `make` there (gcc 14, Debian 13, 64-bit). Buttonbrook takes minutes. Nothing records what was installed. |
+| Pi cross-build | `tools/bb-town/cross.sh` builds Buttonbrook's module on a Mac in seconds with Homebrew clang and a copy of a Pi's headers and libraries. Buttonbrook only, and the copy lives outside the repository. |
+| Pi control | `run/control.fifo` takes one-line commands (`menu`, `launch <id>`, `snapshot`, `timing on`, `tv <id>`, ...), handled in `src/platform/linux/host.c`. `run/status.json` and `run/chirky.log` report back. All reached over SSH, one configured Pi at a time. |
+| Browser control | None. The workshop serves the working tree's build at `/play/`; a tab cannot be inspected, commanded or updated. |
+| Browser install | None. Every visit fetches the build. |
+| Game data | Each game's files under `games/<id>/`, loaded through the asset calls. Buttonbrook's story and world are compiled in (`games/bb-town/play/data.h`), so content changes need a rebuild. |
+| Saved data | Games save through `save_read` and `save_write`: named records of up to 64 KiB each, as many as a game needs. A Pi keeps them as files in `saves/<game>/`, replaced atomically; a browser keeps them in local storage. Phosphor Run saves scores per level and Buttonbrook its progress; the other games save nothing yet. Each console has its own; nothing copies them between consoles. |
+| Tests | Scripted play and Node suites run on any machine. The Linux host's tests run on a Pi or in the publish workflow. |
+
+## Decisions
+
+These hold across every stage.
+
+1. **One manifest format for both targets.** The Pi build gets the same
+   `build.json` the web build has, with the target named in it.
+2. **A console reads its identity; it is not compiled in.** The console reads
+   the installed `build.json` at start and after an update. A data-only
+   update then changes the identity without touching a binary, and a binary's
+   fingerprint does not depend on itself.
+3. **Per-game identity is separate from the build's.** `build.json` also
+   lists, for each game, a digest of its source and a digest of its data
+   files. These are the same on the Pi and in the browser, where the compiled
+   files necessarily differ. They are what two consoles compare before
+   playing together (`docs/platform-evolution.md`, "First foundation").
+4. **The Pi is reached over SSH and nothing else.** SSH already
+   authenticates and copies files. The console listens only on a local
+   socket in `run/`; it opens no network port.
+5. **A browser console calls the workshop, never the reverse, and only from
+   the workshop's own address.** The player opens the link only when its page
+   came from the workshop. The published package contains no workshop address
+   and the publisher checks that it makes no link request.
+6. **The link is for developers. It is not the game's network transport.**
+   Player-to-player networking gets its own service and its own server
+   (`docs/platform-evolution.md`).
+7. **No new dependencies in the server.** It stays plain Node. The browser
+   link uses a streamed HTTP response for messages to the console and
+   ordinary requests for messages from it, which needs no library.
+8. **Device settings are not part of a build.** `config/`, saves, `run/` and
+   `snapshots/` on a Pi, and local storage in a browser, are never written by
+   a deploy.
+9. **An update is complete or absent.** A console fetches every changed file
+   and checks each fingerprint before it switches to the new build. Losing
+   power, closing the tab or dropping the connection part-way leaves the
+   previous build whole. Once switched, the build is on disk: a refresh or a
+   restart of the machine brings back the same one.
+10. **A save outlives the build that wrote it.** A game versions its own
+    records and must start from a save written before any data or code
+    change: unknown items are dropped, missing fields take defaults, and a
+    record it cannot read is left alone and treated as no save, never
+    overwritten unasked. This is what makes a live data update safe to send
+    to a console someone is playing.
+11. **Code replacement only ever comes from the workshop.** Player-made
+   content, when it exists, stays data-only as `docs/platform-evolution.md`
+   describes. This plan does not change that.
+
+## Stages
+
+Each stage is usable on its own and ends with checks that can be run.
+
+### 1. Build identity on every console
+
+- `build.json` version 2: adds `target` (`web` or `pi`) and `games`, a map of
+  game id to `{source, data}` digests. `tools/web-package.cjs` accepts it.
+- Short form for people: the commit's first seven characters; when the tree
+  was modified, `+` and four characters of the manifest's own digest, so two
+  different modified builds read differently (`464c614`, `464c614+a3f2`).
+- The console shows the short form in Settings under the network name. The
+  Pi adds `build` and `games` to `run/status.json`; the browser player shows
+  the same line.
+- Done: the development server's folder, page, package and environment
+  variable are named for the workshop (`workshop/`,
+  `CHIRKY_WORKSHOP_PORT`); the name "dashboard" is gone from the
+  repository.
+- The single configured Pi becomes a list of devices. The workshop's page
+  and `GET /api/devices` show, per device: name, target, build, whether that
+  build is the working tree's current one, the running game, and the Pi's
+  television and sound settings.
+
+Checks: both Pis and a browser tab show the same short form after the same
+build; a one-file change gives a different short form; the publisher still
+verifies and publishes a version 2 package.
+
+### 2. Build for the Pi on the developer's machine
+
+- `make pi` cross-compiles the console and every game into `build/pi/`, laid
+  out exactly as an installed console (`build/chirky-host`,
+  `build/games/<id>.so`, `games/<id>/...`, `assets/...`), and writes
+  `build/pi/build.json`. It replaces `tools/bb-town/cross.sh`.
+- Toolchain: clang targeting `aarch64-linux-gnu`, `lld`, and a copy of a
+  Pi's headers and libraries (about 60 MB) kept in
+  `~/.cache/chirky/pi-sysroot`, beside the Emscripten SDK. See "Setting up".
+- `make` stays the build for the machine it runs on. The publish workflow
+  uses it for the Linux tests, and it still works on a Pi, but the workshop
+  no longer asks a Pi to compile.
+- Deploy compares the device's `build.json` with `build/pi/build.json`,
+  copies the files that differ to temporary names, renames them into place,
+  removes files that were in the old manifest and are not in the new one, and
+  writes `build.json` last. It then does the least that is needed: nothing
+  for a file no running game uses, restart the game for its module or data,
+  restart the console for the console binary.
+- The workshop keeps every file it builds under its fingerprint in
+  `build/store/`, and every build's manifest. Deploy and the browser's
+  updates both read from it, and `deploy <name> --build <id>` puts an
+  earlier build back on a console.
+- The compilers are pinned in the repository as the Emscripten version
+  already is: a file names the clang version and the identity of the Pi
+  headers and libraries, and `make pi` refuses to build with others.
+- Provisioning a new Pi installs a build; it does not install a compiler or
+  copy source.
+- `make pi-test DEVICE=<name>` cross-builds the Linux host's tests, runs them
+  on a Pi and reports the result, so those tests no longer need a source tree
+  there.
+
+Checks: `tests/bb-town/check.sh` and `tools/bb-town/capture.sh` give the
+approved results from a cross-built module; every game starts on both Pis
+from a cross-built console; frame timing on the Pi is no worse than the gcc
+build's (measure Phosphor Run and Buttonbrook before and after); a deploy
+with nothing changed copies nothing; a deploy never touches `config/`.
+
+### 3. One link to every console
+
+- The commands move out of the Linux host into the shared console code as
+  one function taking a command and returning a reply. Hosts supply only
+  what differs: capturing a frame, loading a module, replacing an asset.
+- The `hello` carries the link's version. A newer workshop must still be
+  able to list and update a console running an older build; updating never
+  depends on the console understanding a new message.
+- Messages are one JSON object per line: `hello` (name, target, build,
+  graphics driver), `status` on every change of screen or game, `log`,
+  `command` with a matching `result`, and `snapshot`.
+- Pi: the console listens on `run/link.sock`. The server keeps one SSH
+  session per Pi open to it. `run/control.fifo` and `run/status.json` remain
+  until everything that uses them has moved.
+- Browser: when served from the workshop, the player connects back to it.
+  A tab on the developer's machine, a second machine and the phone (through
+  the USB forwarding already used for the Pixel) all appear in the devices
+  list.
+- Saves are reachable over the link: list a game's records, copy one to the
+  workshop, put one on a console, clear one. The workshop keeps named saves
+  per game in the working tree's ignored `build/saves/` ("start of the
+  cave", "all armour"), so a point in a game can be put on any console, and
+  a console's own save can be set aside before a risky change and put back.
+  These go through the console's ordinary save store, so a Pi and a tab
+  take the same record.
+- Each game that saves keeps a few real saves from earlier versions in
+  `tests/saves/<game>/`, and a test loads every one with the current code.
+  A change that can no longer read an old save fails there, not on a
+  player's console.
+- `tools/device.cjs` gives every action a command: `list`, `deploy`,
+  `launch`, `menu`, `snapshot`, `logs`, `timing`, `saves`.
+
+Checks: the same `launch`, `snapshot` and `logs` commands work against a Pi
+and a browser tab, and each returns a picture of what that console is
+showing; chirky.org makes no link request (asserted by the publisher's browser
+check); closing the workshop leaves every console playing.
+
+### 4. Live updates
+
+- The workshop watches the tree. A changed file is classified by what it
+  belongs to: a game's data, a game's source, or the console.
+- Data: the file is sent to every device marked as following; the running
+  game restarts with it. Restarting is the rule for every game. A call that
+  lets a game take changed data without restarting is added with its first
+  consumer (stage 5), not before.
+- Game source: that game is rebuilt for each target that has a following
+  device, the module is sent, and the game restarts. On a Pi the new module
+  replaces the old. In the browser it loads as a new module under its
+  fingerprint; the old one's memory is reclaimed when the page next reloads.
+- Console source: full rebuild; the Pi restarts its console and the tab
+  reloads.
+- A device is either following (updates arrive as files change) or pinned
+  (it keeps its build until told otherwise). New devices start pinned.
+- Devices in one network session are updated together.
+
+Checks: saving a level in an existing editor reaches a Pi and a tab without
+a manual step; an edit that fails to compile changes no device and reports
+the compiler's message; a pinned device is never touched.
+
+### 5. Buttonbrook's data as files
+
+- Characters, story and world move from `games/bb-town/play/data.h` to
+  files under `games/bb-town/assets/`, loaded through the asset calls. The
+  format is designed with the editor that will write it.
+- The first data-reload call is added here, if restarting Buttonbrook on
+  every edit proves too slow to work with.
+
+Checks: `tests/bb-town/check.sh` reports all runs as approved with the data
+loaded from files, with no re-recording; the module no longer rebuilds when
+only data changes.
+
+### 6. The browser console installs itself
+
+- A service worker keeps the build's files, keyed by fingerprint. chirky.org
+  then plays offline from the Home Screen and moves a returning player to a
+  new release in one step. A workshop-served console keeps its last build
+  when it is away from the workshop.
+- "Return to the published build" (or, from the workshop's address, "the
+  workshop's build") is an item in Settings and a link command. A browser's
+  own hard reload does not clear an installed copy and must not be relied on.
+- Installing needs a secure address: the developer's own machine qualifies,
+  and so does a phone reaching it through USB forwarding. The workshop's
+  address and chirky.org are different sites to a browser, so each has its
+  own installed build and its own saves.
+
+- The player asks the browser to keep the site's storage. Without that a
+  browser may clear a site it considers unused, and it clears the installed
+  build and the saves together. A console added to the Home Screen is not
+  cleared this way.
+- Saves stay where they are, in local storage, apart from the installed
+  build. Replacing or resetting the build never reads or writes them.
+
+Checks: chirky.org starts with the network off after one visit; a new
+release replaces the old one on the next visit with the network on; the
+installed files' fingerprints equal `build.json`'s; an update interrupted
+part-way starts the previous build; a save made before an update loads
+after it, and after "return to the published build".
+
+### 7. Release builds for the Pi
+
+Depends only on stage 2.
+
+- The Pi's headers and libraries become a pinned download with a recorded
+  digest, so a hosted machine can make the same Pi build a developer's can.
+- The publish workflow runs `make pi` beside `make web` and publishes the
+  Pi package under the same release, with its own `build.json`.
+- `deploy <name> --release` puts the published build on a Pi, so a console
+  can be set to exactly what players have.
+
+Checks: a Pi package built by the workflow and one built locally from the
+same commit list the same per-game source and data digests; a Pi running
+the release build shows the same short form as chirky.org.
+
+## Setting up
+
+One command, run once per machine: `sh tools/setup.sh`. It is
+non-interactive, safe to run again, and `--check` only reports. It prints
+each thing it will fetch and from where before fetching it.
+
+| Needs | For | How |
+| --- | --- | --- |
+| Node 22 or newer | Server, tools, tests | Reported if missing; not installed for you |
+| Emscripten, version in `.emscripten-version` | Web build | Fetched to `~/.cache/chirky/emsdk-<version>` (today a manual step in `web/README.md`) |
+| clang with the `aarch64-linux-gnu` target, and `lld` | Pi build | Reported if missing, with the one command that installs it on this system |
+| A Pi's headers and libraries | Pi build | Copied from a named Pi over SSH to `~/.cache/chirky/pi-sysroot`, with a list of the packages and versions it came from |
+
+macOS and Linux are supported directly. Windows goes through WSL, as the
+web build already does.
+
+Day to day:
+
+```sh
+make web            # browser build
+make pi             # Pi build
+make test           # everything that runs on this machine
+npm start --prefix workshop           # the server, on 127.0.0.1:3030
+node tools/device.cjs list            # what is running where
+node tools/device.cjs deploy <name>   # send the current build
+```
+
+## What this leaves for later
+
+- **A session server for network play.** A browser cannot accept
+  connections, so two consoles need a server between them. It is a third
+  thing that ships, separate from the workshop; the workshop runs a local
+  copy for testing. The scripted-play host is the likely starting point if
+  that server runs a game's rules. Stage 1's per-game digests and stage 4's
+  "update a session together" are the parts of this plan it depends on.
+- **Saves that follow a player between consoles**, and shared score tables.
+  Both need a player identity and a service
+  (`docs/platform-evolution.md`, "Global scores"). Until then a save belongs
+  to the console it was made on.
+- **Larger saves.** A record is limited to 64 KiB and a browser's local
+  storage to a few megabytes for the whole site. Buttonbrook's progress is
+  under 1 KiB today. Raise the limit or move the browser's store only when a
+  game needs it.
+- **A Pi that updates itself from published releases**, for a console that
+  is not a developer's. Stage 7 publishes what it would fetch.
+- **A native desktop console.** Not planned. A workshop-served tab is the
+  local console. Revisit only if debugging a renderer in a browser proves
+  too costly in practice.
+
+## Open questions
+
+- What kind of network play Buttonbrook wants: seeing other players in the
+  town, a town whose state persists between visits, or shared tasks. This
+  decides whether consoles must compute identical results, which the Pi and
+  the browser do not do for some floating-point maths today.
+- Whether the Pis' customised graphics driver (`tools/pi-mesa`) is installed
+  by the same deploy or stays a separate, rarer step. Either way the link's
+  `hello` reports which driver a console is running.

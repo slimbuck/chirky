@@ -10,8 +10,8 @@ games -> include/chirky.h -> src runtime/render/assets
 ```
 
 The Pi/Linux and desktop/mobile browser console are equally supported targets.
-The local dashboard is a development and Pi administration tool, separate from
-the public static browser site. Bramble's director is an optional service,
+Chirky Workshop (`workshop/`) is a local development and Pi administration
+tool, separate from the public static browser site. Bramble's director is an optional service,
 not the console host. See [platform evolution](platform-evolution.md) for
 proposed content identity, online scores, submissions and network multiplayer; those
 features are not part of the implemented ABI described here.
@@ -60,7 +60,7 @@ cards and the cream/gold/navy palette are shared with mapping, button testing
 and the in-game pause overlay. See `assets/launcher/README.md` for the offline
 asset pipeline.
 Game manifests provide `launcher_order` (default 1000, with name as tie-breaker)
-for the native host, browser catalog and dashboard defaults. Existing complete
+for the native host, browser catalog and workshop defaults. Existing complete
 Pi launcher configurations remain explicit overrides. `launcher_icon` refers
 to a reviewed 20x20 PNG, compiled into a manifest-discovered portable icon
 registry by the launcher artwork pipeline. Shared menu drawing clips the icon
@@ -158,14 +158,14 @@ with the GPU service.
 
 The native host reads these manifests directly. `tools/game-catalog.js`
 validates the same manifests and generates `build/web/catalog.json`, which is
-consumed by the browser launcher, dashboard server, package validator, and
+consumed by the browser launcher, workshop server, package validator, and
 export. Do not add another hand-maintained game-id list.
 
 ## Validation
 
 `make test` runs the same console event trace with Linux and browser capabilities,
 then covers the portable runtime, real game modules, Linux host behavior,
-catalog generation, dashboard serving, and package validation. `make web`
+catalog generation, workshop serving, and package validation. `make web`
 builds one web host and a side module for each `games/*/game.c`, then generates the
 catalog and asset package. It also plays the scripted scenarios in `tests/play/`
 through the headless host and compares every frame and sound event with

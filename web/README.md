@@ -47,14 +47,14 @@ On Windows with Emscripten installed in WSL, build with
 `wsl make web NODE=node.exe`, then run the preview with Windows Node.js.
 
 `build/web/` is also a standalone static site: serve that directory over HTTP
-or HTTPS, with `.wasm` served as `application/wasm`. It needs no Pi or dashboard
+or HTTPS, with `.wasm` served as `application/wasm`. It needs no Pi or workshop
 API. Do not open `index.html` directly with `file://`.
 
-For live asset editing, run `node dashboard/server.js` and open
+For live asset editing, run `node workshop/server.js` and open
 <http://localhost:3030/play/>. This uses the same player and WASM files but
 reads the current working-tree assets and configuration bundle.
 
-The dashboard serves runtime assets directly from the working tree. **Restart**
+The workshop serves runtime assets directly from the working tree. **Restart**
 reloads them without recompiling. The editor's **Save and play in browser**
 button saves locally and starts the selected campaign level. C changes require
 `make web`; standalone static-site assets must also be refreshed with `make web`.
@@ -62,10 +62,10 @@ button saves locally and starts the selected campaign level. C changes require
 ## Add a game to the browser
 
 `make web` discovers every `games/*/game.c` and generates `catalog.json` from
-the adjacent manifests through `tools/game-catalog.js`. The dashboard,
+the adjacent manifests through `tools/game-catalog.js`. The workshop,
 packager, and browser launcher consume that same catalog; do not add another
 game-id list. `src/platform/web/host.c` asks the player for the generated
-launcher count and labels. After rebuilding, restart `dashboard/server.js`, open
+launcher count and labels. After rebuilding, restart `workshop/server.js`, open
 <http://127.0.0.1:3030/play/>, confirm the game appears, select it in the
 launcher, and check that both `<game>.js` and `<game>.wasm` return HTTP 200.
 A direct `?game=<id>` load only verifies the game route, not launcher
@@ -74,7 +74,7 @@ registration.
 Run these focused checks before the full suite:
 
 ```sh
-node --test dashboard/play.test.js tests/game_catalog.test.cjs tests/player_audio.cjs tests/web_package.cjs
+node --test workshop/play.test.js tests/game_catalog.test.cjs tests/player_audio.cjs tests/web_package.cjs
 make web
 ```
 
@@ -105,7 +105,7 @@ caches those files; the player honors HTTP caching instead of forcing downloads.
 The root HTML uses `max-age=0,s-maxage=3600,must-revalidate`: browsers check
 CloudFront on each visit, but the edge can serve it for an hour without checking
 S3. Publishing invalidates `/` and `/index.html` after switching releases.
-Local previews and the dashboard retain their no-store responses for iteration.
+Local previews and the workshop retain their no-store responses for iteration.
 `--check` previews the versioned layout used in production, including root game
 links, rather than relying only on the flat development layout.
 
@@ -280,7 +280,7 @@ Launcher order comes from each `game.conf`'s optional `launcher_order` integer
   preferences also persist locally.
 
 The public build currently provides play, not a public editor or submission
-service. Dashboard editing changes the developer's working tree. Personal
+service. Workshop editing changes the developer's working tree. Personal
 content drafts, shared leaderboards and multiplayer are planned separately;
 see [platform evolution](../docs/platform-evolution.md).
 
@@ -301,6 +301,6 @@ show the mapped physical controls. Both players press their punch button to
 rematch after a KO. A disconnected player pauses the match until an unassigned
 device joins. Menu opens the normal shared pause menu.
 
-Run `node tools/circuit-clash-browser.cjs` against the dashboard for the real
+Run `node tools/circuit-clash-browser.cjs` against the workshop for the real
 WASM check with two simulated identical pads and keyboard replacement. It checks
 independent movement and records fitted 4:3 gameplay/lobby screenshots.

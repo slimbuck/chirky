@@ -1,8 +1,8 @@
 {
-  "name": "chirky-dashboard",
+  "name": "chirky-workshop",
   "version": "0.1.0",
   "private": true,
-  "description": "Local development control panel for the Chirky Raspberry Pi",
+  "description": "Chirky Workshop: local editors, browser playtesting and Pi administration",
   "type": "commonjs",
   "scripts": {
     "start": "node server.js",

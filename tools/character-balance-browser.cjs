@@ -1,4 +1,4 @@
-// Real dashboard form, validation and save round trip without changing tuning.
+// Real workshop form, validation and save round trip without changing tuning.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process'),{CDP}=require('./platform-browser.cjs');
 const delay=ms=>new Promise(r=>setTimeout(r,ms));

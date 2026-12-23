@@ -15,13 +15,13 @@ comes from game manifests. These are useful boundaries to retain.
 | Area | Implemented today | Missing for the proposed features |
 | --- | --- | --- |
 | Games | Four unfinished games, including local two-player Circuit Clash, a GPU diagnostic, and Buttonbrook, a 3D town drawn through the GPU service | No network player-to-player sessions |
-| Content | Game-owned data, editor descriptions, validation and local dashboard saves | Personal content overlays and portable user-content packages |
+| Content | Game-owned data, editor descriptions, validation and local workshop saves | Personal content overlays and portable user-content packages |
 | Scores | Phosphor Run stores local per-level records | Online identity, board definitions, submission and verification |
 | Services | Bramble director exchanges revisioned world state | General player-facing services and real-time session transport |
-| Deployment | Dashboard copies source/assets and builds on one configured Pi; web publishes a static package | Content installation independent of developer source deployment |
+| Deployment | Workshop copies source/assets and builds on one configured Pi; web publishes a static package | Content installation independent of developer source deployment. Developer builds and deploys: see the plan in `docs/workshop.md` |
 | Release identity | Web `build.json` records source commit and file hashes | A shared native/web description of gameplay compatibility |
 
-The dashboard binds to loopback and holds Pi administration powers. Its
+The workshop binds to loopback and holds Pi administration powers. Its
 editors save into the developer's repository. The public site contains the
 player, not these authoring or administration APIs. The optional director is
 a private-network proof of concept without player authentication. Neither
@@ -75,7 +75,7 @@ deliberately. They must not replace C, JS, WASM or shared libraries, supply
 arbitrary service URLs, or change host configuration. Code contributions can
 still use the normal reviewed source/PR workflow.
 
-Extract reusable editor validation from the local dashboard as needed. A public
+Extract reusable editor validation from the local workshop as needed. A public
 editor should use a draft-storage adapter rather than invoking repository writes
 or SSH actions. A browser can persist drafts in IndexedDB and export/import
 them; a Pi can install the same validated package into a user-content directory.

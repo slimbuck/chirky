@@ -51,7 +51,7 @@ $("#saveLauncher").onclick=async()=>{
   try {
     const result=await api("/api/launcher",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({items:launcherDraft})});
     launcherItems=result.items;renderRemoteLauncher();$("#launcherEditor").classList.add("hidden");
-    $("#launcherSource").textContent="Configuration saved on the laptop and Pi.";setAction("Launcher updated on the dashboard and CRT.");
+    $("#launcherSource").textContent="Configuration saved on the laptop and Pi.";setAction("Launcher updated on the workshop and CRT.");
   } catch(error){$("#launcherSaveStatus").textContent=error.message;}
   finally {button.disabled=false;$("#launcherFields").inert=false;$("#cancelLauncher").disabled=false;$("#configureLauncher").disabled=false;}
 };

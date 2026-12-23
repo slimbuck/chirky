@@ -11,7 +11,7 @@ Avahi advertises the hostname through mDNS on the local network. A direct cable
 to a laptop without DHCP/internet sharing is not the normal setup. Connect the
 Pi to a router or switch on the same LAN as the development computer.
 
-Chirky boots and plays without a network or dashboard. Network access is for
+Chirky boots and plays without a network or workshop. Network access is for
 installation, updates, remote administration and optional game services.
 
 ## 1. Flash and prepare the card
@@ -120,8 +120,8 @@ later full installs. They become `chirky-shed.local` and `chirky-lounge.local`.
 Do not rely on automatic name-conflict suffixes. Each Pi has its own SSH host
 identity; the same development-computer public key can be authorised on each.
 
-The dashboard controls **one configured Pi at a time**. Put your target and
-key in the gitignored `dashboard/config.local.json`, preserving any other
+The workshop controls **one configured Pi at a time**. Put your target and
+key in the gitignored `workshop/config.local.json`, preserving any other
 local options you need:
 
 ```json
@@ -131,27 +131,27 @@ local options you need:
 }
 ```
 
-Restart `node dashboard/server.js` after editing. The status label shows this
-configured target. There is no automatic dashboard device picker or console
+Restart `node workshop/server.js` after editing. The status label shows this
+configured target. There is no automatic workshop device picker or console
 Network screen. The checked-in default remains `chirky.local` for one Pi.
 
-### Using dashboards on several computers
+### Using workshops on several computers
 
-Each computer can run its own repository checkout and local dashboard. Give
+Each computer can run its own repository checkout and local workshop. Give
 each computer its own SSH key, add its public key to the Pi user's
 `~/.ssh/authorized_keys` through an already authorised connection, and set that
-computer's `dashboard/config.local.json` to the same Pi hostname and its own
+computer's `workshop/config.local.json` to the same Pi hostname and its own
 private-key path. Test `ssh retro@chirky-shed.local` from each computer first.
 Wi-Fi and wired computers can both connect if the router puts them on the
-same LAN without client isolation. The dashboard binds to `127.0.0.1`, so
-open `http://127.0.0.1:3030/` on the computer running that dashboard.
+same LAN without client isolation. The workshop binds to `127.0.0.1`, so
+open `http://127.0.0.1:3030/` on the computer running that workshop.
 
-These dashboards have separate working trees but control the same Pi. They
+These workshops have separate working trees but control the same Pi. They
 do not coordinate ownership, launches, configuration writes or deployments.
 Have only one person/agent deploy or change console state at a time; another
-dashboard's restart or install can interrupt play and replace the deployed
-source/assets. Keep checkouts in sync through Git. Do not expose the dashboard
-publicly to solve multi-computer access; SSH and a local dashboard are enough.
+workshop's restart or install can interrupt play and replace the deployed
+source/assets. Keep checkouts in sync through Git. Do not expose the workshop
+publicly to solve multi-computer access; SSH and a local workshop are enough.
 
 ## Add or change Wi-Fi on an installed Pi
 
@@ -207,8 +207,8 @@ the connection through which you are currently administering the Pi.
    `sudo systemctl enable --now avahi-daemon`. `hostname -I` lists addresses
    for all connected interfaces; use `nmcli device show wlan0` to isolate Wi-Fi.
 5. Correct stale `host`, `identityFile` or `knownHostsFile` overrides in
-   `dashboard/config.local.json`, then restart the dashboard. A reachable Pi
-   with a stopped console may still appear offline in dashboard status; SSH
+   `workshop/config.local.json`, then restart the workshop. A reachable Pi
+   with a stopped console may still appear offline in workshop status; SSH
    and the service checks above distinguish that from a networking failure.
 
 Keep a small inventory of hostname, location, Wi-Fi name, Ethernet/Wi-Fi MAC
@@ -261,9 +261,9 @@ connection is verified.
 
 After installation, systemd starts `chirky-host` at boot and restarts it after
 a failure. `config/host.conf` selects `boot_game=launcher` or a game id.
-The dashboard's **Boot directly into** selector updates that setting.
+The workshop's **Boot directly into** selector updates that setting.
 
-The dashboard's **Install project on Pi** copies/builds software and restarts
+The workshop's **Install project on Pi** copies/builds software and restarts
 the console; it does not change hostname or network settings. Deployment
 preserves the Pi's existing configuration. Full `provision/install.ps1`
 reapplies OS settings and copies checked-in configuration; pass the correct
@@ -294,7 +294,7 @@ it.
 A Pi installed before the unit had that line gets it from the next
 **Install project on Pi**.
 
-The service installer retires the old `two-forty` service. Dashboard upgrades
+The service installer retires the old `two-forty` service. Workshop upgrades
 can copy a legacy installation into `/home/retro/chirky`; software-only
 deployment leaves the old hostname/networking intact.
 

@@ -44,7 +44,7 @@ static void jump_outcomes(void)
 }
 static void counter_study(void)
 {
-    /* Inputs match the dashboard study. Counter behaviour is shared with the
+    /* Inputs match the workshop study. Counter behaviour is shared with the
        Pi practice game; no collision or recovery is forced by the adapter. */
     for(int facing=-1;facing<=1;facing+=2)for(int kind=1;kind<=2;kind++)
     for(int gap=72;gap<=78;gap+=6)for(int delay=0;delay<=6;delay+=2) {
@@ -95,7 +95,7 @@ static void counter_study(void)
 }
 int main(void)
 {
-    /* Native validation of the same adapter used in the dashboard WASM. */
+    /* Native validation of the same adapter used in the workshop WASM. */
     host=&wb_host;
     assert(read_character(host,"games/circuit-clash/assets/characters/arthur.conf",&characters[0]));
     characters[1]=characters[0];assert(read_stage(host,"games/circuit-clash/assets/stages/dojo.conf",&stage));

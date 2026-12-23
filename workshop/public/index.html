@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Chirky Control Room</title>
-  <meta name="description" content="Local development control panel for the Chirky CRT console.">
+  <title>Chirky Workshop</title>
+  <meta name="description" content="Chirky Workshop: local editors, browser playtesting and Pi administration.">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
       <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-      <div><h1>Chirky</h1><p>The Chirky Joybox</p></div>
+      <div><h1>Chirky Workshop</h1><p>The Chirky Joybox</p></div>
     </div>
     <div class="connection"><span id="statusDot" class="status-dot"></span><span id="connectionText">Checking Pi…</span></div>
   </header>
 
-  <nav class="page-nav" aria-label="Dashboard"><a href="#console" data-page-link="console">Console</a><a href="#launcher" data-page-link="launcher">Launcher</a><a href="#edit" data-page-link="edit">Edit</a><a href="/play/" target="chirky-play">Play in browser</a></nav>
+  <nav class="page-nav" aria-label="Workshop"><a href="#console" data-page-link="console">Console</a><a href="#launcher" data-page-link="launcher">Launcher</a><a href="#edit" data-page-link="edit">Edit</a><a href="/play/" target="chirky-play">Play in browser</a></nav>
   <main>
     <p id="actionStatus" class="action-status" role="status" aria-live="polite">Ready.</p>
-    <div data-page="console" class="dashboard-page">
+    <div data-page="console" class="workshop-page">
       <div class="page-heading"><h2>Console</h2><p>See and control what’s running on the Pi.</p></div>
       <div class="hero-grid">      <article class="panel monitor-panel">
         <div class="panel-head"><div><span class="eyebrow">CRT output</span><h2>CRT snapshot</h2></div><button id="snapshotBtn" class="button primary">Take snapshot</button></div>
@@ -45,14 +45,14 @@
       <pre id="logs">Choose Refresh to read the console log.</pre>
     </details>
 </div>
-    <div data-page="launcher" class="dashboard-page hidden">
+    <div data-page="launcher" class="workshop-page hidden">
       <div class="page-heading"><h2>Launcher</h2><p>The console menu, controlled from here. Select an item to open it on the Pi.</p></div>
       <div class="launcher-layout"><section class="panel remote-menu"><div class="panel-head"><h2 id="remoteMenuTitle">Chirky</h2></div><div id="launcherItems"><p class="help-text">Loading menu…</p></div></section>
       <aside class="panel"><h2>Remote controls</h2><div class="session-actions"><button id="menuBtn" class="button">Show launcher on CRT</button><p>Exit the current game or settings screen.</p></div><div class="session-actions"><button id="reloadBtn" class="button">Restart current game</button></div><div class="session-actions"><button id="configureLauncher" class="button" disabled>Edit launcher</button><p>Names, order, and visibility apply here and on the CRT.</p><p id="launcherSource" class="help-text"></p></div></aside></div>
       <section id="launcherEditor" class="panel hidden"><div class="panel-head"><h2>Edit launcher</h2><button id="cancelLauncher" class="button">Cancel</button></div><p class="help-text">Move items within each menu, rename them, or hide them. Keep at least one item visible in each menu. Back is always available in Settings.</p><div id="launcherFields"></div><div class="editor-footer"><span id="launcherSaveStatus" role="status"></span><button id="saveLauncher" class="button primary">Apply to console</button></div></section>
     </div>
-    <div data-page="edit" class="dashboard-page hidden"><div class="page-heading"><h2>Edit</h2><p>Select a game to edit its levels, artwork, and settings on this laptop.</p></div><div id="editGames" class="games-grid"></div></div>
-    <div data-page="game" class="dashboard-page hidden"><nav class="breadcrumb" aria-label="Breadcrumb"><a href="#edit">Edit</a><span aria-hidden="true"> / </span><span id="gameBreadcrumb"></span></nav><div class="page-heading"><h2 id="gameTitle"></h2><p>Save locally, playtest in your browser, or send your changes to the Pi.</p></div><img id="gameArtwork" class="game-detail-cover hidden" width="288" height="216" alt=""><div id="gameTools"></div>
+    <div data-page="edit" class="workshop-page hidden"><div class="page-heading"><h2>Edit</h2><p>Select a game to edit its levels, artwork, and settings on this laptop.</p></div><div id="editGames" class="games-grid"></div></div>
+    <div data-page="game" class="workshop-page hidden"><nav class="breadcrumb" aria-label="Breadcrumb"><a href="#edit">Edit</a><span aria-hidden="true"> / </span><span id="gameBreadcrumb"></span></nav><div class="page-heading"><h2 id="gameTitle"></h2><p>Save locally, playtest in your browser, or send your changes to the Pi.</p></div><img id="gameArtwork" class="game-detail-cover hidden" width="288" height="216" alt=""><div id="gameTools"></div>
     <section id="editorPanel" class="panel editor-panel hidden">
       <div class="panel-head"><div><span class="eyebrow">Plain-text settings</span><h2 id="editorTitle">Game configuration</h2></div><button id="closeEditor" class="icon-button" aria-label="Close editor">×</button></div>
       <textarea id="configEditor" spellcheck="false" aria-label="Game configuration"></textarea>

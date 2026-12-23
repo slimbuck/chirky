@@ -224,7 +224,7 @@ to decide whether to remove or rewrite the robot renderer.
 
 ## Text and scenery atlas deployment — 3 October 2026
 
-The ABI 15 atlas renderer was deployed through the dashboard and measured on
+The ABI 15 atlas renderer was deployed through the workshop and measured on
 the same Pi at 320×240/60Hz, with its calibrated 298×222 viewport. The updated
 benchmark keeps the GPU robot mesh and asset services enabled for both paths.
 The comparison switches only text/scenery between their original rectangle

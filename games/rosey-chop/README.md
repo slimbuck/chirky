@@ -31,7 +31,7 @@ resets the timer, roses, wasp and particles. There are no further levels.
 
 ## Editing and building
 
-`make` discovers the game automatically. Deploy with the existing dashboard's
+`make` discovers the game automatically. Deploy with the existing workshop's
 **Deploy + build**, then select **Rosey Chop** in the launcher. This game
 requires no new runtime libraries. Its title instructions and result card are
 drawn with the host's interface service (ABI 18, `include/chirky_ui.h`), so the
@@ -40,7 +40,7 @@ font.
 
 `game.conf` exposes storm duration (15–300 seconds), wasp interval (4–60 seconds),
 wasp duration (2–12 seconds) and the sound device. Use Save + reload after changes.
-`assets/level-01.txt` is editable in the dashboard's level editor. Keep its fixed
+`assets/level-01.txt` is editable in the workshop's level editor. Keep its fixed
 24 by 16 dimensions, exactly one `S` spawn and at least one `d` dead rose.
 `r`, `p`, `a`, `w` are living roses and `.` is lawn. Art and the crossing paths are
 drawn with native rectangles in `render.c`; roses do not add collision obstacles.
@@ -61,5 +61,5 @@ Pi or DRM hardware.
 
 ## Title artwork
 
-`assets/artwork/splash.png` is the editable 288x216 image used by the dashboard;
+`assets/artwork/splash.png` is the editable 288x216 image used by the workshop;
 `splash.ppm` is its runtime export. See [artwork exports and generation prompt](../ARTWORK.md).

@@ -4,9 +4,9 @@
 /saves/
 /mesa/
 /snapshots/
-/dashboard/config.local.json
+/workshop/config.local.json
 /deploy/AWS.local.md
-/dashboard/captures/
+/workshop/captures/
 __pycache__/
 *.py[cod]
 /games/bramble-hollow/runtime/*

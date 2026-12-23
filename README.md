@@ -30,11 +30,11 @@ You can also build and play the browser version without any of that hardware.
   shows the whole frame, at 4:3 with nearest-neighbour presentation.
 - Keyboard and gamepad input on both targets, plus browser touch controls and
   mobile Home Screen launch.
-- A local Node.js dashboard for editing game data, browser playtesting and
-  deploying source/assets to one configured Pi over SSH/SCP.
+- Chirky Workshop, a local Node.js server for editing game data, browser
+  playtesting and deploying source/assets to one configured Pi over SSH/SCP.
 
-The installed Pi runs independently of the dashboard. The public browser site
-is a standalone static build; the dashboard is a local development tool.
+The installed Pi runs independently of the workshop. The public browser site
+is a standalone static build; the workshop is a local development tool.
 
 | Icon | Game | Current state |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ node tools/serve-web.cjs
 ```
 
 Open <http://127.0.0.1:3031/>. This serves the standalone site from `build/web/`
-without needing a Pi or dashboard. Re-run `make web` after changing code or
+without needing a Pi or workshop. Re-run `make web` after changing code or
 assets to refresh that build.
 
 On Windows, install the SDK in WSL and use `wsl make web NODE=node.exe`, then
@@ -89,15 +89,15 @@ bindings. Browser touch controls appear on mobile. See the
 [console guide](docs/console-guide.md) for remapping, input testing and CRT
 calibration, and each game's README for its actions.
 
-## Edit games with the dashboard
+## Edit games with Chirky Workshop
 
 From the repository root:
 
 ```sh
-node dashboard/server.js
+node workshop/server.js
 ```
 
-Open <http://127.0.0.1:3030/>. The dashboard has no third-party runtime
+Open <http://127.0.0.1:3030/>. The workshop has no third-party runtime
 dependencies. It edits files in your checkout and works with the Pi offline.
 All games expose settings; level and sprite editors appear where a game
 provides an editor description.
@@ -109,18 +109,18 @@ game to see data changes. C changes still require `make web`.
 Circuit Clash's **Animation workbench** previews the real movement simulation
 with frame scrubbing, live tuning and A/B takes. Build its local module with
 `wsl make animation-workbench NODE=node.exe`, then open it from the game's
-dashboard tools or Character balance page. See the
+workshop tools or Character balance page. See the
 [workbench guide](games/circuit-clash/README.md#animation-workbench).
 
 For Pi administration, override `host`, `user`, `remoteRoot` and optional
-`identityFile` in the gitignored `dashboard/config.local.json`; defaults are in
-[`dashboard/config.json`](dashboard/config.json), including `host: chirky.local`.
+`identityFile` in the gitignored `workshop/config.local.json`; defaults are in
+[`workshop/config.json`](workshop/config.json), including `host: chirky.local`.
 New installations use DHCP on Ethernet and Wi-Fi. Give multiple Pis unique
-hostnames and point the dashboard at one of them at a time. See
+hostnames and point the workshop at one of them at a time. See
 [Wi-Fi and network recovery](provision/README.md#finding-the-pi-after-a-network-change).
 SSH/SCP and working key-based
 SSH access are required. **Install project on Pi** copies and builds the project,
-then restarts the console. See the [console guide](docs/console-guide.md#dashboard-and-pi-administration)
+then restarts the console. See the [console guide](docs/console-guide.md#workshop-and-pi-administration)
 for launcher editing, snapshots and other Pi controls.
 
 ## Build and run on a Pi
@@ -163,7 +163,7 @@ that directory exists: see [`tools/pi-mesa/README.md`](tools/pi-mesa/README.md).
 | [`src/platform/linux/`](src/platform/linux/) | Native devices, module loading, networking and persistence |
 | [`src/platform/web/`](src/platform/web/), [`web/`](web/) | Emscripten bridge and browser input, presentation and services |
 | [`games/`](games/) | Game code, manifests, settings and assets |
-| [`dashboard/`](dashboard/) | Local editors, browser playtesting and Pi administration |
+| [`workshop/`](workshop/) | Local editors, browser playtesting and Pi administration |
 | [`director/`](director/) | Optional Bramble world service |
 | [`tools/`](tools/), [`tests/`](tests/) | Build tools, asset pipelines and validation |
 | [`deploy/`](deploy/), [`provision/`](provision/) | Static-site publication and Pi installation |
@@ -190,7 +190,7 @@ make web
 ```
 
 On Windows, use `wsl make test NODE=node.exe` and `wsl make web NODE=node.exe`.
-The regression suite covers games, the shared console, assets, input, dashboard
+The regression suite covers games, the shared console, assets, input, workshop
 and browser packaging without requiring a live Pi or access to DRM/input
 devices. It includes Linux-specific tests, so the full suite is not a native
 macOS test command. One step compiles a header as C++, so `make test` needs

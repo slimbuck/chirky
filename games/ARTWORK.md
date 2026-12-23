@@ -2,7 +2,7 @@
 
 Each game keeps two files with the same 288x216 pixels:
 
-- `assets/artwork/splash.png`: viewable/editable artwork, also shown by the dashboard.
+- `assets/artwork/splash.png`: viewable/editable artwork, also shown by the workshop.
 - `assets/artwork/splash.ppm`: binary P6 RGB export read by the game.
 
 After editing a PNG, run `powershell -File tools/export-splash.ps1` to update

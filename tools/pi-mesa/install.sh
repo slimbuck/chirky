@@ -99,7 +99,7 @@ if systemctl cat chirky.service 2>/dev/null | grep -Fqx "EnvironmentFile=-$root/
 else
     echo "chirky.service on this Pi does not read mesa/environment yet. Install the"
     echo "project from a checkout whose deploy/chirky.service has that line (the"
-    echo "dashboard, or: sudo sh deploy/install-service.sh), then check again."
+    echo "workshop, or: sudo sh deploy/install-service.sh), then check again."
 fi
 EOF
 

@@ -84,7 +84,7 @@ main { width: min(1180px, calc(100% - 36px)); margin: 24px auto 60px; display: g
 .page-nav a { color:var(--muted); text-decoration:none; padding:12px 20px; border-bottom:3px solid transparent; font-weight:650; }
 .page-nav a[aria-current] { color:var(--cyan); border-color:var(--cyan); }
 .page-nav a:hover { color:var(--ink); }
-.dashboard-page { display:grid; gap:20px; min-width:0; }
+.workshop-page { display:grid; gap:20px; min-width:0; }
 .page-heading h2 { font-size:28px; margin:0 0 5px; }
 .page-heading p,.help-text,.session-actions p { color:var(--muted); margin:0 0 16px; }
 .console-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
@@ -94,7 +94,7 @@ main { width: min(1180px, calc(100% - 36px)); margin: 24px auto 60px; display: g
 .asset-files { margin-top:18px; color:var(--muted); font-size:12px; }
 .asset-files summary { cursor:pointer; margin-bottom:10px; }
 .console-panel .games-grid { grid-template-columns:1fr; }
-.dashboard-page .editor-panel,.dashboard-page .level-editor-panel { scroll-margin-top:96px; min-width:0; }
+.workshop-page .editor-panel,.workshop-page .level-editor-panel { scroll-margin-top:96px; min-width:0; }
 button:focus-visible,a:focus-visible,select:focus-visible { outline:2px solid var(--cyan); outline-offset:4px; }
 @media(max-width:800px) { .console-grid { grid-template-columns:1fr; }.page-nav a { flex:1; text-align:center; padding:12px 8px; }.page-heading p { font-size:13px; } }
 

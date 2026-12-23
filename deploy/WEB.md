@@ -2,7 +2,7 @@
 
 Chirky builds and publishes its own static website. Slimbuck links to it; no
 second repository is needed for game releases. The public site contains only
-the browser build, never the dashboard, Pi control API, credentials, or director
+the browser build, never the workshop, Pi control API, credentials, or director
 server. The static games work without the optional local world director.
 
 ## One-time AWS setup

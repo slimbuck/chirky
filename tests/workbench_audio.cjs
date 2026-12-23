@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const moduleUrl='data:text/javascript;base64,'+fs.readFileSync('dashboard/public/workbench-audio.js').toString('base64');
+const moduleUrl='data:text/javascript;base64,'+fs.readFileSync('workshop/public/workbench-audio.js').toString('base64');
 async function player(){
  const {WorkbenchAudio}=await import(moduleUrl),created=[];
  const context={state:'running',destination:{},resume:async()=>{},decodeAudioData:async bytes=>({bytes}),
@@ -28,7 +28,7 @@ test('audio fetch failure is retryable and never starts playback by itself',asyn
  assert.equal(p.buffers.length,5);assert.equal(p.enabled,false);
 });
 test('actual workbench transport only auditions running playback, never rebuild or seek',()=>{
- const source=fs.readFileSync('dashboard/public/animation-workbench.js','utf8');
+ const source=fs.readFileSync('workshop/public/animation-workbench.js','utf8');
  const section=source.slice(source.indexOf('function rebuild('),source.indexOf('function labelFor('));
  const elements={live:{checked:false},listen:{value:'1'},play:{},gap:{checkValidity:()=>true},'counter-delay':{checkValidity:()=>true},'jump-delay':{checkValidity:()=>true}};
  const event=Array(89).fill(0);event[85]=1;event[86]=70;

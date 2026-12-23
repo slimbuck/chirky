@@ -105,7 +105,7 @@ and bottom, leaving a 288×216 playable area inside the physical 320×240 output
 Margins can be 0–32 horizontally and 0–24 vertically. All drawing is translated
 and clipped to this area at native pixel size; game cameras and UI use its logical
 dimensions. Back restores the previous area; Save persists it across restarts.
-The dashboard's level editor uses the connected Pi's viewport for its guides.
+The workshop's level editor uses the connected Pi's viewport for its guides.
 
 Horizontal and Vertical move the whole safe region one native pixel per step
 without changing its dimensions. Positive values move right/up; negative values
@@ -142,7 +142,7 @@ console's user must be in the `gpio` group; provisioning and the service file
 see to that.
 
 The launcher and Settings show the console's network name under the wordmark,
-such as `chirky-shed.local`: the name to give SSH and the dashboard.
+such as `chirky-shed.local`: the name to give SSH and the workshop.
 
 `run/status.json` reports all three as `name`, `tv` and `sound_output`, and
 `tv <id>` or `sound <id>` written to `run/control.fifo` sets one without a
@@ -169,16 +169,16 @@ configuration or assets. Restart the native host after manually editing
 `config/host.conf`. The native executable takes no command-line arguments.
 
 Snapshots are written as lossless PPM files under `snapshots/`. Press `F12`, or
-send `SIGUSR1` to the running process. The latter is the dashboard integration
+send `SIGUSR1` to the running process. The latter is the workshop integration
 point:
 
 ```sh
 pkill -USR1 -x chirky-host
 ```
 
-## Dashboard and Pi administration
+## Workshop and Pi administration
 
-Start the dashboard with `node dashboard/server.js` from the repository root,
+Start the workshop with `node workshop/server.js` from the repository root,
 then open <http://127.0.0.1:3030/>. **Console** shows the snapshot, current state,
 health, startup, installation, restart, power, and logs. **Launcher** mirrors the
 CRT menu: games, Settings, and Power Down. Browsing its Settings submenu does
@@ -195,15 +195,15 @@ to change it. Missing or invalid configuration falls back to the default menu.
 
 **Install project on Pi** copies and builds the laptop project, then restarts the
 console. **Restart console software** uses the existing Pi build. Put local SSH key paths in
-`dashboard/config.local.json`; that file is intentionally ignored by Git.
+`workshop/config.local.json`; that file is intentionally ignored by Git.
 The default target is `chirky.local`, advertised by the Pi through mDNS, with
 DHCP assigning its Ethernet/Wi-Fi addresses. For multiple Pis, give each a
-unique hostname and set `host` to the one this dashboard should control.
-Restart the dashboard after changing its configuration. See the
+unique hostname and set `host` to the one this workshop should control.
+Restart the workshop after changing its configuration. See the
 [provisioning guide](../provision/README.md#finding-the-pi-after-a-network-change)
 for Wi-Fi setup, old static installations and finding a Pi when `.local` fails.
-The dashboard displays its configured target; it does not scan for devices.
+The workshop displays its configured target; it does not scan for devices.
 
-The dashboard and CRT launcher both include a deliberate Pi power-down action.
-The dashboard asks for confirmation; the launcher keeps `POWER DOWN` separate
+The workshop and CRT launcher both include a deliberate Pi power-down action.
+The workshop asks for confirmation; the launcher keeps `POWER DOWN` separate
 from the game list and activates it with Primary.

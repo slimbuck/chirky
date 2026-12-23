@@ -111,7 +111,7 @@ context.restoreGState()
 
 guard let image = context.makeImage(), let bytes = context.data else { fail("no image") }
 let folder = root.appendingPathComponent("games/bb-town/assets/artwork")
-// The PNG is for people and the dashboard, the PPM for the game.
+// The PNG is for people and the workshop, the PPM for the game.
 writePNG(image, folder.appendingPathComponent("splash.png"))
 var ppm = Data("P6\n\(width) \(height)\n255\n".utf8)
 let pixels = bytes.bindMemory(to: UInt8.self, capacity: width * height * 4)

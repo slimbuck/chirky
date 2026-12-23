@@ -156,7 +156,7 @@ test: $(GAME_TARGETS) play-test
 	$(NODE) --test tests/circuit_art.cjs
 	python3 tests/circuit_sounds.py
 	$(NODE) --test tests/workbench_audio.cjs
-	$(NODE) --test dashboard/character-tuning.test.js
+	$(NODE) --test workshop/character-tuning.test.js
 	$(NODE) --test tests/launcher_art.cjs
 	$(NODE) --test tests/ui_atlas.cjs
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/ui_service.c -o /tmp/ui-service-test
@@ -193,7 +193,7 @@ test: $(GAME_TARGETS) play-test
 	/tmp/gpu-timing-test
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/director_client.c src/platform/linux/director_client.c -pthread -o /tmp/director-client-test
 	/tmp/director-client-test
-	$(NODE) --test dashboard/editors.test.js dashboard/ppm.test.js dashboard/launcher.test.js dashboard/play.test.js dashboard/robot-preview.test.js tests/robot_asset.test.cjs tests/architecture.test.cjs tests/director_server.test.mjs tests/game_catalog.test.cjs tests/player_audio.cjs tests/player_input.cjs tests/web_package.cjs
+	$(NODE) --test workshop/editors.test.js workshop/ppm.test.js workshop/launcher.test.js workshop/play.test.js workshop/robot-preview.test.js tests/robot_asset.test.cjs tests/architecture.test.cjs tests/director_server.test.mjs tests/game_catalog.test.cjs tests/player_audio.cjs tests/player_input.cjs tests/web_package.cjs
 	sh tests/service_install.sh
 	python3 tests/provision.py
 	mkdir -p build

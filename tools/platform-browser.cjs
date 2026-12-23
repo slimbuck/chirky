@@ -1,4 +1,4 @@
-// Read-only integration checks against the running dashboard. No npm dependencies.
+// Read-only integration checks against the running workshop. No npm dependencies.
 // node tools/platform-browser.cjs [http://localhost:3030/play/] [output-directory]
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

@@ -39,7 +39,7 @@ campaign starting position; the default is zero.
 
 ## Editing
 
-Use **Edit levels** or **Edit sprites & animations** in the dashboard. The asset
+Use **Edit levels** or **Edit sprites & animations** in the workshop. The asset
 selector lists every campaign level and named animation. **Duplicate as new asset**
 creates a new file and registers it in the catalog; save your edits first. New
 levels join the end of the campaign. Use **Earlier/Later in campaign** to reorder.
@@ -58,7 +58,7 @@ the game module if needed, and launches it. For a level, it sets that level as t
 remote playtest start without changing local `game.conf`. A later full deploy
 restores local campaign settings. A failed upload/build reports that the local
 save succeeded, so retrying does not lose edits or cause a stale-hash conflict.
-Restart an already-running dashboard after updating its server code.
+Restart an already-running workshop after updating its server code.
 
 ## Data layout and format
 
@@ -111,7 +111,7 @@ All frames have identical dimensions, at most 128×128, with up to 64 frames.
 `# ticks=N` sets the duration of every frame in 60 Hz ticks (1–600, default 6).
 Animations loop. Palette keys are `. n s c a w r g`: transparent, navy, steel,
 cyan, amber, white, coral and phosphor. Colours are resolved from `game.conf` by
-both the renderer and dashboard.
+both the renderer and workshop.
 
 ## Runtime structure and extension points
 
@@ -136,7 +136,7 @@ made deliberately at the host boundary. Do not encode future game rules in the
 editor or animation loader. The Makefile compiles every `.c` in each game's folder
 and rebuilds when its headers change.
 
-The dashboard separates HTTP/deployment (`server.js`), catalog and validation
+The workshop separates HTTP/deployment (`server.js`), catalog and validation
 (`editors.js`), general controls (`public/app.js`) and asset interaction/history/
 preview (`public/asset-editor.js`). Existing explicit `editor.json` registrations
 for other games remain supported.
@@ -145,19 +145,19 @@ for other games remain supported.
 
 From the repository root on Linux/WSL: `make test`. The tests cover shipped data,
 malformed animations/catalogs, duplication, ordering, campaign transitions,
-replay, selected start, animation timing and cleanup. On Windows, run the dashboard
-suite with `npm test --prefix dashboard`. Runtime tests use a stub host and do not
+replay, selected start, animation timing and cleanup. On Windows, run the workshop
+suite with `npm test --prefix workshop`. Runtime tests use a stub host and do not
 require the CRT or change the running Pi session.
 
 ## Title artwork
 
-`assets/artwork/splash.png` is the editable 288x216 image used by the dashboard;
+`assets/artwork/splash.png` is the editable 288x216 image used by the workshop;
 `splash.ppm` is its runtime export. See [artwork exports and generation prompt](../ARTWORK.md).
 
 ## Robot studio and GPU model
 
 Run `make robot-preview` (`wsl make robot-preview NODE=node.exe` on Windows),
-restart the dashboard after server changes, and open **Edit → Phosphor Run →
+restart the workshop after server changes, and open **Edit → Phosphor Run →
 Robot studio**. Choose any of the six clips, face either direction, pause, step,
 scrub, slow playback, or change robot size from 1× to 10×. This is the same C
 pose evaluator and GPU renderer used in play, with an independent preview camera.
@@ -288,7 +288,7 @@ silhouette cell share each frame's dimensions and one-texel transparent gutters.
 Particles use the silhouette with their original colour override. All animation
 frames preserve the text grid's top-down order, size and baseline. The manifest
 is `assets/scenery-atlas.json`; there is no separately edited runtime atlas.
-Build with `make web` / `make` as usual; dashboard sprite edits take effect on
+Build with `make web` / `make` as usual; workshop sprite edits take effect on
 reloading the game. Both hosts copy and upload each page once, release game
 images on unload, and batch one textured quad per visible frame.
 

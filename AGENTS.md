@@ -20,13 +20,14 @@ checks (`tests/bb-town/check.sh` for the game layer, on any machine;
 from that source: a native module on the Pi, a WebAssembly side module in the
 browser, like every other game.
 
-The local Node dashboard edits working-tree game data and controls one
+Chirky Workshop (`workshop/`, "the workshop" below) is the local Node
+development server. It edits working-tree game data and controls one
 configured Pi at a time over SSH/SCP, normally at `chirky.local` with DHCP.
-Multiple Pis need unique hostnames; the dashboard is not a device-discovery service. It
+Multiple Pis need unique hostnames; the workshop is not a device-discovery service. It
 copies source/assets and invokes the Pi build. The installed console runs
-without the dashboard. The public browser build is a separate static site;
+without the workshop. The public browser build is a separate static site;
 the checked-in publishing target is chirky.org. Do not expose the development
-dashboard or its Pi administration routes as a public player service.
+workshop or its Pi administration routes as a public player service.
 
 Phosphor Run stores device-local scores through the host save callbacks.
 Bramble's optional director supplies eventually-consistent world state; it is
@@ -36,12 +37,15 @@ and network multiplayer are future work, not existing platform features.
 Read `README.md` for operation, `docs/architecture.md` for code ownership,
 `docs/platform-api.md` for the current ABI, and `docs/platform-evolution.md`
 for the proposed sequence for online services, local content and multiplayer.
+`docs/workshop.md` is the plan for how builds are made on the developer's
+machine, identified, and sent to Pi and browser consoles; read it before
+changing a build, deploy or workshop path.
 Keep implemented behavior distinct from proposals when updating these files.
 
 ## Future Platform Work
 
 - Preserve standalone single-player operation. Optional online services must
-  not block game frames or make the dashboard necessary for normal play.
+  not block game frames or make the workshop necessary for normal play.
 - Design new game-facing services for both native and browser hosts. Keep
   transport, credentials and device identity outside game code; use explicit
   capabilities and unavailable states where support differs.
@@ -112,7 +116,7 @@ For rendering or asset changes:
    device pixel densities on desktop and mobile, as well as native-resolution assets. Do not
    approve a visual change from code review or an atlas preview alone.
 5. Run `wsl make test NODE=node.exe` and `wsl make web NODE=node.exe` on Windows.
-6. When asked to deploy, use the dashboard deployment path, launch the game,
+6. When asked to deploy, use the workshop deployment path, launch the game,
    confirm `/api/status`, inspect a real Pi snapshot, and compare the deployed
    asset hash with the tested local asset. A successful build or deploy response
    alone is not visual verification.
@@ -190,14 +194,14 @@ script syntax, file formats and what is and is not reproducible.
   `browser_level_setting=<key>` only when browser campaign links must override
   a numeric game setting.
 - The launcher in `src/platform/web/host.c` obtains its count and labels from
-  the generated catalog through `web/player.js`. The dashboard allowlist and
+  the generated catalog through `web/player.js`. The workshop allowlist and
   package validator consume that same catalog.
 - A successful `make web`, a present `build/web/<game>.wasm`, or a working
   direct `/play/?game=<id>` URL does not prove launcher integration. Restart
-  the dashboard after server changes, open `http://127.0.0.1:3030/play/`,
+  the workshop after server changes, open `http://127.0.0.1:3030/play/`,
   verify the game is visible, select it through the launcher, and check that the
   resulting JS and WASM requests return 200 without console errors.
-- Run `dashboard/play.test.js`, `tests/player_audio.cjs`, and
+- Run `workshop/play.test.js`, `tests/player_audio.cjs`, and
   `tests/game_catalog.test.cjs` and `tests/web_package.cjs` for browser-catalog
   changes, followed by
   `wsl make test NODE=node.exe` and `wsl make web NODE=node.exe` on Windows.

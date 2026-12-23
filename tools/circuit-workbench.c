@@ -1,4 +1,4 @@
-/* Dashboard-only simulation adapter. No duplicate movement or animation logic. */
+/* Workshop-only simulation adapter. No duplicate movement or animation logic. */
 #include "../games/circuit-clash/game.c"
 #include "viewport.h"
 #ifdef __EMSCRIPTEN__

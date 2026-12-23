@@ -87,7 +87,7 @@ to schema 2 with these four additional fields.
 
 ## Character balance
 
-Open **Edit games / Circuit Clash / Character balance** in the dashboard, or
+Open **Edit games / Circuit Clash / Character balance** in the workshop, or
 `/balance.html?game=circuit-clash`. It lists every character definition and
 shows all six moves side by side. Numeric controls cover timings, damage,
 reach, hitbox height, stun, knockback, movement, weight, guard and animation.
@@ -191,7 +191,7 @@ the full crouching move definitions, seven missing power/geometry fields for
 each air move, and the three block fields, then select the 22-cell atlas.
 Older versions also require walk durations, fall gravity, jump buffering and
 the kick/kneel layout introduced in versions 2-4. Use Arthur's complete current
-definition as a reference. No dashboard or network connection is needed to play.
+definition as a reference. No workshop or network connection is needed to play.
 
 ## Contact feedback
 
@@ -225,7 +225,7 @@ and defender; active-frame counts and on-block differences above exclude it.
 ## Animation workbench
 
 Build the local preview with `wsl make animation-workbench NODE=node.exe`, then
-open `/animation-workbench.html?game=circuit-clash` in the dashboard. The game
+open `/animation-workbench.html?game=circuit-clash` in the workshop. The game
 tools and Character balance page both link to it. This development module is
 separate from the public player and is not installed on the Pi.
 
@@ -282,7 +282,7 @@ and combat reactions.
 
 `tools/circuit-workbench.c` compiles the actual game simulation and pose selector
 into a small development WASM module. It captures the game's own sprite draw
-rectangle, source cell and facing. The dashboard displays those existing atlas
+rectangle, source cell and facing. The workshop displays those existing atlas
 pixels at 1:1 inside the native viewport; CSS presentation uses integer physical
 pixel scales. Movement and pose selection are not duplicated in JavaScript.
 Each A/B instance has isolated simulation state. Deterministic reset/replay

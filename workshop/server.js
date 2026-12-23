@@ -8,18 +8,18 @@ const { spawn } = require("child_process");
 const {assets: browserAssets, catalog: browserCatalog, configs: browserConfigs,
   games: browserGames} = require("../tools/web-assets");
 
-const DASHBOARD = __dirname;
-const ROOT = path.resolve(DASHBOARD, "..");
-const PUBLIC = path.join(DASHBOARD, "public");
-const CAPTURES = path.join(DASHBOARD, "captures");
+const WORKSHOP = __dirname;
+const ROOT = path.resolve(WORKSHOP, "..");
+const PUBLIC = path.join(WORKSHOP, "public");
+const CAPTURES = path.join(WORKSHOP, "captures");
 const HOST_CONFIG = path.join(ROOT, "config", "host.conf");
 const config = {
-  ...JSON.parse(fs.readFileSync(path.join(DASHBOARD, "config.json"), "utf8")),
-  ...readOptionalJson(path.join(DASHBOARD, "config.local.json")),
+  ...JSON.parse(fs.readFileSync(path.join(WORKSHOP, "config.json"), "utf8")),
+  ...readOptionalJson(path.join(WORKSHOP, "config.local.json")),
 };
 const configuredRemoteRoot=config.remoteRoot;
 let legacyInstallation=false;
-if (process.env.CHIRKY_DASHBOARD_PORT) config.port=Number(process.env.CHIRKY_DASHBOARD_PORT);
+if (process.env.CHIRKY_WORKSHOP_PORT) config.port=Number(process.env.CHIRKY_WORKSHOP_PORT);
 fs.mkdirSync(CAPTURES, { recursive: true });
 
 const browserPlayerFiles = new Set(["launcher", ...browserGames]
@@ -493,9 +493,9 @@ async function startServer() {
   try {
     const result=await ssh(`if [ -f ${configuredRemoteRoot}/build/chirky-host ]; then printf current; elif [ -f ${legacyRoot}/build/two-forty-host ]; then printf legacy; fi`);
     if(result.stdout==="legacy") {config.remoteRoot=legacyRoot;legacyInstallation=true;}
-  } catch { /* The editing portal also works while the Pi is offline. */ }
+  } catch { /* The editors also work while the Pi is offline. */ }
   http.createServer(handle).listen(config.port,"127.0.0.1",()=>{
-    console.log(`Chirky dashboard: http://127.0.0.1:${config.port}`);
+    console.log(`Chirky Workshop: http://127.0.0.1:${config.port}`);
   });
 }
 if (require.main === module) startServer();

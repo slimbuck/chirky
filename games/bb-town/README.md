@@ -107,7 +107,7 @@ The picture is a frame of the game itself, `tools/bb-town/title-town.png`,
 with the title lettered over it; the icon is Pip's face from the same frame,
 one pixel in three. The frame is frame 16 of the lab's camera sweep at
 320 x 240: add `run=140 320 240 --sweep --stages --capture` to `game.conf`,
-play the game in a browser through the dashboard, and save that frame of the
+play the game in a browser through the workshop, and save that frame of the
 canvas. `init` asks for `assets/artwork/splash.ppm` and `render` shows it
 (`splash_draw`, `include/splash_art.h`) until the first picture of the town is
 drawn, so on a calibrated television it shows its middle.

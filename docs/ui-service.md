@@ -311,6 +311,6 @@ Not yet measured on a Pi. See the remaining steps.
   or run.
 - Run `sh tools/texture-tests.sh` on Linux for the Mesa GLES2 comparison. Only
   the WebGL half ran here.
-- Deploy to a Pi through the dashboard, launch Rosey Chop, take a snapshot of
+- Deploy to a Pi through the workshop, launch Rosey Chop, take a snapshot of
   the title and a result card, and compare with the references at 1x. Check the
   frame time of a result card on the CRT.

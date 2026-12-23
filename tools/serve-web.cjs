@@ -1,4 +1,4 @@
-// Standalone preview of the exact publishable build, without dashboard or Pi APIs.
+// Standalone preview of the exact publishable build, without workshop or Pi APIs.
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');

@@ -62,7 +62,7 @@ test("console decisions have one portable owner and both adapters consume it",()
 
 test("production browser plumbing contains no hand-maintained game ids", () => {
   const plumbing = ["web/player.js", "tools/web-assets.js", "tools/web-package.cjs",
-    "dashboard/server.js"];
+    "workshop/server.js"];
   for (const file of plumbing) {
     const text = source(file);
     for (const game of gameCatalog().games)
@@ -105,15 +105,15 @@ test("the console's Mesa is optional and no installation step removes it", () =>
   assert.doesNotMatch(unit, /^Environment=|LD_LIBRARY_PATH|GBM_BACKENDS_PATH/m);
   assert.match(source("tools/pi-mesa/install.sh"), /LD_LIBRARY_PATH=%s\/mesa\\nGBM_BACKENDS_PATH=%s\/mesa\\n/);
 
-  // The dashboard and the installer copy named source directories over the
+  // The workshop and the installer copy named source directories over the
   // checkout and delete only what they name. <root>/mesa is in neither list.
-  const server = source("dashboard/server.js");
+  const server = source("workshop/server.js");
   const copied = server.match(/const sources = \[([^\]]*)\]/);
-  assert.ok(copied, "the dashboard's deploy list");
+  assert.ok(copied, "the workshop's deploy list");
   assert.doesNotMatch(copied[1], /mesa/);
   assert.doesNotMatch(source("provision/install.ps1"), /mesa/);
   const removals = [];
-  for (const file of ["dashboard/server.js", "Makefile", "deploy/install-service.sh",
+  for (const file of ["workshop/server.js", "Makefile", "deploy/install-service.sh",
     "provision/install-chirky.sh", "provision/provision-pi.sh"])
     for (const match of source(file).matchAll(/\brm\s+-[a-zA-Z]*\s[^;&|`\n]*/g)) removals.push(`${file}: ${match[0].trim()}`);
   assert.ok(removals.length >= 3, "the removal commands were found");
