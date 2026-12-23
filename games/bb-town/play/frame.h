@@ -122,19 +122,30 @@ FrameResult renderFrame(World &world, double hour, double t, const std::vector<G
   {
     int i = 0;
     auto contact = [&](double x, double z, bool car) {
+      // Slots 320..379 hold 15 contacts. The last four floats are camera data.
+      if (i >= 15) return;
       float *c = uni + 320 + i * 4;
       if ((world.room || battle) && i > 0) { c[0] = 400; c[1] = 400; c[2] = 1; c[3] = 1; }
       else { c[0] = x; c[1] = z; c[2] = car ? 0.64 : 1.03; c[3] = car ? 0.59 : 1.34; }
       i++;
     };
     Critter h = pose(hero);
-    contact(h.x, h.z, false);
-    for (const Critter &r : residents) { Critter p = pose(r); contact(p.x, p.z, false); }
+    if (playtime.active()) {
+      Point p = playtime.centre();
+      if (playtime.spinning()) contact(400, 400, false);
+      else contact(p.x, p.z + 3.6*sin(playtime.angle()), false);
+    } else contact(h.x, h.z, false);
+    for (const Critter &r : residents) {
+      if (dist(r, hero) > 19) continue;
+      Critter p = pose(r);
+      contact(p.x, p.z, false);
+    }
     for (const Ride &v : rides) contact(v.x, v.z, v.type == "car");
+    while (i < 15) contact(400, 400, false);
   }
   // The interface is laid out last, from this frame's camera and poses.
   // What is in reach changes slowly: look every fourth frame.
-  if (!(nearTick++ & 3)) near = battle ? std::optional<Option>() : nearest();
+  if (!(nearTick++ & 3)) near = battle || playtime.active() ? std::optional<Option>() : nearest();
   drawInterface();
   // Whatever went wrong while the frame was posed, the renderer is not
   // handed what came of it.
@@ -223,7 +234,8 @@ void uiAct() {
 // someone is talking.
 void simulate(double dt) {
   if (panel.empty() && !dialog) {
-    if (battle) updateEncounter(dt);
+    if (playtime.active()) playgroundStep(dt);
+    else if (battle) updateEncounter(dt);
     else if (!mining) motion(dt);
     if (mining) finishMining();
   } else hero.speed = 0;
@@ -408,7 +420,7 @@ bool Loop::turn() {
   if (tv || travel || !inputScript.empty()) {
     const int controls = pressed | held;
     // START is the menu. On the measured route it starts the lap again.
-    if (pressed & 64 && !travel) {
+    if (pressed & 64 && !travel && !playtime.active()) {
       if (!panel.empty()) closePanel();
       else openPanel(lastPage);
       pressed = 0;
@@ -434,6 +446,9 @@ bool Loop::turn() {
       if (pressed & 32) { static const double hours[3] = {8.74, 17.62, 21.4}; hour = hours[lighting = (lighting + 1) % 3]; }
       keys = Keys();
       keys.ArrowLeft = controls & 1; keys.ArrowRight = controls & 2; keys.ArrowUp = controls & 4; keys.ArrowDown = controls & 8; keys.KeyQ = controls & 16;
+    } else if (playtime.active()) {
+      keys = Keys();
+      playgroundInput(pressed);
     } else if (!panel.empty()) {
       keys = Keys();
       menuInput(pressed);

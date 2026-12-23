@@ -34,6 +34,13 @@ int solution(const Puzzle &w) {
 
 // Coordinates are [east, south].
 std::vector<Place> places;
+Site park;
+struct Coin { Text id; double x, z; };
+std::vector<Coin> coins;
+// The park plan is shared by scenery, the map, collision and ride animation.
+Point swingSeat(int i) { return {park.x - 3.85 + 2.35 * i, park.z}; }
+Point spinner() { return {park.x + 2.9, park.z}; }
+Point blanket() { return {park.x + 4.6, park.z + 3.15}; }
 Critter playerStyle;
 // A resident's i is its place in the list.
 std::vector<Critter> residents;
@@ -168,13 +175,38 @@ bool loadStory() {
     b.wall = F::colour(built[i], "wall", at);
     b.roof = F::colour(built[i], "roof", at);
     b.trim = F::colour(built[i], "trim", at);
-    b.theme = F::oneOf(built[i], "theme", at, {"home", "cafe", "post", "books", "bike", "art"});
+    b.theme = F::oneOf(built[i], "theme", at, {"home", "cafe", "post", "books", "bike", "art", "greens", "music"});
+    if (built[i].has("sign")) {
+      b.sign = F::text(built[i], "sign", at);
+      if (b.sign.size() > 8 || b.sign.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ") != Text::npos)
+        F::wrong(at + ".sign", "must be 1 to 8 capitals A-Z");
+    }
+    if (built[i].has("item") || built[i].has("price") || built[i].has("tool")) {
+      b.item = F::text(built[i], "item", at);
+      b.price = F::whole(built[i], "price", at, 1, 99);
+      if (built[i].has("tool")) {
+        b.tool = F::text(built[i], "tool", at);
+        for (const Place &other : places)
+          if (b.tool == other.tool) F::wrong(at + ".tool", "is already sold at " + other.name);
+      }
+    }
     // A building south of the green faces north; its door is on that side.
     b.dir = b.z > 12 ? -1 : 1;
     b.door = b.z + (b.z > 12 ? -1 : 1) * 3.55;
     if (postcards.count(b.id)) F::wrong(at + ".id", "is another place's id too: " + b.id);
     postcards[b.id] = F::text(built[i], "postcard", at);
     places.push_back(b);
+  }
+
+  park = F::site(s["park"], "park");
+  coins.clear();
+  const Json &trail = F::list(s, "coins", "story", 0, 64);
+  for (size_t i = 0; i < trail.size(); i++) {
+    const Text at = F::entry("coins", i);
+    const Json &c = trail[i];
+    Coin coin{F::text(c, "id", at), F::number(c, "x", at), F::number(c, "z", at)};
+    for (const Coin &other : coins) if (other.id == coin.id) F::wrong(at + ".id", "must be unique");
+    coins.push_back(coin);
   }
 
   rides.clear();
@@ -264,7 +296,8 @@ bool loadStory() {
 // same text to know when the files must be made again.
 Text townStamp() {
   Json made = Json::list();
-  for (const Place &b : places) made.push(Json::list().push(b.id).push(b.x).push(b.z).push(b.wall).push(b.roof).push(b.trim).push(b.theme));
+  for (const Place &b : places) made.push(Json::list().push(b.id).push(b.x).push(b.z).push(b.wall).push(b.roof).push(b.trim).push(b.theme).push(b.sign));
+  made.push(Json::list().push(park.x).push(park.z));
   for (const Deposit &d : deposits) made.push(Json::list().push(d.x).push(d.z));
   for (const Site *p : {&special.forge, &special.cave}) made.push(Json::list().push(p->x).push(p->z));
   // FNV-1a, 64 bits.
@@ -276,6 +309,6 @@ Text townStamp() {
 }
 
 // What stop() puts back (keep.h).
-static const Kept kept_story{wish, residents, rides, wishes, emberLines, verseLine, encore, encoreBy, hints, numberWords, places, playerStyle,
+static const Kept kept_story{park, coins, wish, residents, rides, wishes, emberLines, verseLine, encore, encoreBy, hints, numberWords, places, playerStyle,
                              quests, speeches, questNews, postcards, deposits, special, pieces};
 } }  // namespace bb

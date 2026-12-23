@@ -220,6 +220,16 @@ std::vector<MenuRow> menuRows() {
       row.walk = g;
       rows.push_back(row);
     }
+    for (const auto &stop : std::vector<Spot>{
+           Spot(park.x, 8.5, "High Street"), Spot(park.x, park.z-2, park.name),
+           Spot(swingSeat(0).x, park.z-1.3, "Swings"), Spot(spinner().x, park.z-2.35, "Roundabout"),
+           Spot(blanket().x, blanket().z, "Picnic blanket")}) {
+      MenuRow row;
+      row.label = stop.name;
+      row.colour = TEAL;
+      row.spot = row.walk = stop;
+      rows.push_back(row);
+    }
     for (const Place &b : places) {
       MenuRow row;
       row.label = b.name;
@@ -262,7 +272,12 @@ std::vector<MenuRow> menuRows() {
       row.label = "Satchel";
       row.icon = questIcon();
       row.title = "In your satchel";
-      row.text = gearList();
+      row.text = coinsText(purse.money) + ". " + gearList();
+      for (const Place &b : places) {
+        if (ownsTool(b)) row.text += " · " + b.item;
+        auto snack = purse.food.find(b.id);
+        if (snack != purse.food.end()) row.text += " · " + b.item + " × " + std::to_string(snack->second);
+      }
       rows.push_back(row);
     }
     for (const Critter &r : residents) {
@@ -509,12 +524,14 @@ void drawMenu() {
     // The town from above: the brook, four lanes, and everyone in it.
     const double mx = 11, my = 31, mw = 146, mh = 118;
     // It hides the drawing kit's at.
-    const auto at = [&](const auto &o) -> std::array<double, 2> { return {mx + round(mw * (0.5 + o.x * 0.01825)), my + round(mh * (0.5 + o.z * 0.02023))}; };
+    const auto at = [&](const auto &o) -> std::array<double, 2> { return {mx + round(mw * (0.55 + o.x * 0.0162)), my + round(mh * (0.5 + o.z * 0.02023))}; };
     fill(mx - 1, my - 1, mw + 2, mh + 2, HEDGE);
     fill(mx, my, mw, mh, MEADOW);
-    for (const double l : {0.18, 0.73}) fill(mx + round(mw * l), my, round(mw * 0.09), mh, SAND);
+    for (const double l : {0.26, 0.75}) fill(mx + round(mw * l), my, round(mw * 0.09), mh, SAND);
     for (const double l : {0.25, 0.65}) fill(mx, my + round(mh * l), mw, round(mh * 0.1), SAND);
-    fill(mx + round(mw * 0.464), my, round(mw * 0.11), mh, WATER);
+    fill(mx + round(mw * 0.511), my, round(mw * 0.11), mh, WATER);
+    const auto [gx,gz] = at(park);
+    fill(gx-15,gz-10,31,21,HEDGE);
     for (const MenuRow &r : rows) {
       if (!r.colour) continue;
       const auto [px, py] = at(*r.spot);
@@ -803,8 +820,12 @@ void drawHud() {
   card(W - 4 - tw, 4, tw, 16);
   sprite(hour < 6 || hour >= 18 ? "moon" : "sun", W - tw, 8);
   drawText(uiText, time, W - tw + 12, 16);
+  const Text wallet = coinsText(purse.money);
+  double width = textWidth(uiBold, wallet) + 12;
+  card(W-4-width, 23, width, 16, GOLD);
+  drawText(uiBold, wallet, W-width+2, 35);
   // What the action button does here, or how to play.
-  const Text label = near ? near->label : Text();
+  const Text label = near ? fitText(uiBold, near->label, W - 39 - capExtra("A")) : Text();
   if (!label.empty()) {
     const double lw = textWidth(uiBold, label) + 30 + capExtra("A"), x = round((W - lw) / 2);
     card(x, H - 25, lw, 19);
@@ -945,6 +966,32 @@ void drawBattle() {
     drawText(uiText, "Retreat", x + 19 + capExtra("B"), H - 18, WHITE);
   }
 }
+void drawPlayground() {
+  const Playground &p = playtime;
+  const double x = innerWidth/2, y = innerHeight-42;
+  card(x-104, 5, 208, 19);
+  drawText(uiBold, p.spinning() ? "Roundabout" : "Swings", x-97, 18);
+  const Text progress = p.spinning() ? std::to_string((int)floor(p.phase/TAU)) + "/2 turns"
+                                     : std::to_string(p.kicks%4) + "/4 kicks";
+  centred(uiText, progress, x, 18, TEAL);
+  const Text wallet = coinsText(purse.money);
+  drawText(uiBold, wallet, x+97-textWidth(uiBold, wallet), 18, AMBER);
+  if (p.flash > 0) {
+    card(x-49, 29, 98, 18, GOLD);
+    centred(uiBold, p.message, x, 42);
+  }
+  card(x-108,y,216,37);
+  fill(x-81,y+7,162,8,INK);
+  if (p.spinning()) {
+    fill(x-80,y+8,round(160*p.speed/5.4),6,TEAL);
+    buttonRow({{"A","Tap to spin"},{"B","Hop off"}}, y+20);
+  } else {
+    fill(x-38,y+7,77,8,p.ready() ? hex3("53ce64") : TEAL);
+    fill(x-2+round(80*cos(p.phase)),y+4,5,14,AMBER);
+    fill(x-1+round(80*cos(p.phase)),y+5,3,12,GOLD);
+    buttonRow({{"A","Kick in green"},{"B","Hop off"}}, y+20);
+  }
+}
 void drawInterface() {
   uiCount = 0;
   capCount = 0;
@@ -953,11 +1000,13 @@ void drawInterface() {
   else if (wish) drawWish();
   else if (dialog) drawSpeech();
   else if (battle) drawBattle();
+  else if (playtime.active()) drawPlayground();
   else drawHud();
   if (!dialog && t < toastUntil) {
-    const double tw = textWidth(uiBold, toastText) + 18, x = round((innerWidth - tw) / 2);
+    const Text message = fitText(uiBold, toastText, innerWidth - 26);
+    const double tw = textWidth(uiBold, message) + 18, x = round((innerWidth - tw) / 2);
     card(x, 40, tw, 19, INK, std::nullopt);
-    drawText(uiBold, toastText, x + 9, 53, WHITE);
+    drawText(uiBold, message, x + 9, 53, WHITE);
   }
 }
 

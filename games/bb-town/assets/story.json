@@ -81,8 +81,8 @@
       "fur": "a36950",
       "coat": "45aa9b",
       "accent": "ffd344",
-      "x": -20.6,
-      "z": 5.3,
+      "x": -23.2,
+      "z": 5.7,
       "scale": 1.11,
       "hint": "Morning buns! Get them while they’re round!",
       "chat": "Have a sniff. Cinnamon and a pinch of stardust."
@@ -115,16 +115,16 @@
     },
     {
       "name": "Clover",
-      "role": "Your friend",
+      "role": "The musician",
       "kind": "bun",
       "fur": "ffddba",
-      "coat": "78aa4f",
+      "coat": "238d98",
       "accent": "ef7057",
-      "x": 9.8,
-      "z": 12.9,
+      "x": -18.7,
+      "z": 5.7,
       "scale": 0.94,
-      "hint": "If you see Bean, tell him I found his missing sock.",
-      "chat": "Just the one sock, mind."
+      "hint": "Four coins for a ukulele, Pip. One for each string!",
+      "chat": "I tried to tune the piano. Now the kettle sings along."
     },
     {
       "name": "Rowan",
@@ -138,6 +138,32 @@
       "scale": 1.015,
       "hint": "That dragon was once small enough to sleep in my pocket.",
       "chat": "I still keep a biscuit in my pocket for her. A very big biscuit."
+    },
+    {
+      "name": "Moss",
+      "role": "The greengrocer",
+      "kind": "cat",
+      "fur": "f7d5a0",
+      "coat": "489653",
+      "accent": "f58831",
+      "x": 11.6,
+      "z": 12.4,
+      "scale": 0.95,
+      "hint": "Going for a picnic? There’s a lovely spot by the roundabout.",
+      "chat": "I planted ten carrots in a row. Now they all want to be first!"
+    },
+    {
+      "name": "Basil",
+      "role": "The artist",
+      "kind": "fox",
+      "fur": "ce7145",
+      "coat": "674397",
+      "accent": "ffcc58",
+      "x": -27.9,
+      "z": 5.7,
+      "scale": 1,
+      "hint": "Three coins will get you a brush and paints at Paintbox!",
+      "chat": "I mixed every colour in the shop. I call it Puddle."
     }
   ],
   "places": [
@@ -155,13 +181,16 @@
     {
       "id": "bakery",
       "name": "Honeybun Bakery",
-      "x": -21,
+      "x": -24.8,
       "z": 0,
-      "wall": "ffb7a3",
-      "roof": "99534f",
-      "trim": "ae474c",
+      "wall": "edac83",
+      "roof": "a8532f",
+      "trim": "ed9326",
       "theme": "cafe",
-      "postcard": "Bram’s first batch of buns rolled all the way down the hill. Gran still calls it the Great Bun Run."
+      "postcard": "Bram’s first batch of buns rolled all the way down the hill. Gran still calls it the Great Bun Run.",
+      "sign": "BAKERY",
+      "item": "Honey bun",
+      "price": 2
     },
     {
       "id": "post",
@@ -194,7 +223,8 @@
       "roof": "426c82",
       "trim": "d65b42",
       "theme": "books",
-      "postcard": "Fig drew a map of a tunnel under the river. It starts somewhere under these floorboards…"
+      "postcard": "Fig drew a map of a tunnel under the river. It starts somewhere under these floorboards…",
+      "sign": "BOOKS"
     },
     {
       "id": "bike",
@@ -205,7 +235,8 @@
       "roof": "429392",
       "trim": "d35c47",
       "theme": "bike",
-      "postcard": "Dot’s sketch of a bicycle for two has a third seat for a very small passenger."
+      "postcard": "Dot’s sketch of a bicycle for two has a third seat for a very small passenger.",
+      "sign": "BIKES"
     },
     {
       "id": "aunt",
@@ -231,25 +262,29 @@
     },
     {
       "id": "paint",
-      "name": "Paintbox",
-      "x": -21,
-      "z": 18,
+      "name": "Basil’s Studio",
+      "x": -28.2,
+      "z": -18,
       "wall": "ffdb8d",
       "roof": "c76045",
       "trim": "329698",
       "theme": "art",
-      "postcard": "A paw print signed by Bean. He says the paint was already on his paws when he got here."
+      "postcard": "A paw print signed by Bean. He says the paint was already on his paws when he got here.",
+      "sign": "STUDIO"
     },
     {
-      "id": "cafe",
-      "name": "Pebble Café",
+      "id": "greens",
+      "name": "Pipkin Greens",
       "x": 10,
       "z": 18,
-      "wall": "fec7a4",
-      "roof": "a75864",
-      "trim": "2d827c",
-      "theme": "cafe",
-      "postcard": "Clover’s secret picnic recipe. Two slices of bread, one enormous strawberry and a good friend."
+      "wall": "ffcea2",
+      "roof": "236849",
+      "trim": "5da348",
+      "theme": "greens",
+      "sign": "GREENS",
+      "item": "Carrot",
+      "price": 1,
+      "postcard": "A carrot with two legs. Moss says it walked to the market all by itself."
     },
     {
       "id": "bell",
@@ -261,6 +296,36 @@
       "trim": "c88143",
       "theme": "books",
       "postcard": "The day Gran cast the first flower bell, every bird in Buttonbrook sang along."
+    },
+    {
+      "id": "music",
+      "name": "Clover’s Music",
+      "x": -20.1,
+      "z": 0,
+      "wall": "ffda97",
+      "roof": "15586f",
+      "trim": "1da9a3",
+      "theme": "music",
+      "postcard": "Four little birds on a washing line. Clover drew a note under each one and played their song.",
+      "sign": "MUSIC",
+      "item": "Ukulele",
+      "price": 4,
+      "tool": "ukulele"
+    },
+    {
+      "id": "paintbox",
+      "name": "Paintbox",
+      "x": -29.5,
+      "z": 0,
+      "wall": "ffc39a",
+      "roof": "51408e",
+      "trim": "9261c6",
+      "theme": "art",
+      "sign": "PAINTBOX",
+      "item": "Paint set",
+      "price": 3,
+      "postcard": "Basil’s first rainbow. He ran out of blue, so he borrowed a little bit of sky.",
+      "tool": "paint-set"
     }
   ],
   "rides": [
@@ -531,5 +596,57 @@
       "The moonstone is singing!",
       "Take it to Kit. Tell him Ember needs her stars back."
     ]
-  }
+  },
+  "park": {
+    "name": "Button Park",
+    "x": -24.8,
+    "z": 17.5
+  },
+  "coins": [
+    {
+      "id": "lane1",
+      "x": -12,
+      "z": 8.7
+    },
+    {
+      "id": "lane2",
+      "x": -15,
+      "z": 8.7
+    },
+    {
+      "id": "lane3",
+      "x": -18,
+      "z": 8.7
+    },
+    {
+      "id": "lane4",
+      "x": -21,
+      "z": 8.7
+    },
+    {
+      "id": "lane5",
+      "x": -24.8,
+      "z": 7
+    },
+    {
+      "id": "lane6",
+      "x": -27,
+      "z": 8.7
+    },
+    {
+      "id": "lane7",
+      "x": -30,
+      "z": 8.7
+    },
+    {
+      "id": "lane8",
+      "x": -24.8,
+      "z": 12
+    },
+    {
+      "id": "lane9",
+      "x": -24.8,
+      "z": 14.4
+    }
+  ]
 }

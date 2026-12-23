@@ -48,7 +48,8 @@ const FLAGS = ['-std=c++17', '-O0', '-ffp-contract=off', '-fno-math-errno', '-w'
 // The stamp of a story's town: FNV-1a, 64 bits, of the text townStamp() makes.
 function stamp(story) {
   const made = [
-    ...story.places.map((b) => [b.id, b.x, b.z, b.wall, b.roof, b.trim, b.theme]),
+    ...story.places.map((b) => [b.id, b.x, b.z, b.wall, b.roof, b.trim, b.theme, b.sign ?? '']),
+    [story.park.x, story.park.z],
     ...story.deposits.map((d) => [d.x, d.z]),
     ...[story.sites.forge, story.sites.cave].map((p) => [p.x, p.z]),
   ];
@@ -62,7 +63,7 @@ function readStory(file = path.join(ASSETS, 'story.json')) {
   try { return { text, story: JSON.parse(text) }; } catch (error) { throw new Error(`games/bb-town/assets/story.json is not JSON: ${error.message}`); }
 }
 
-const newest = () => Math.max(...SOURCES.map((name) => path.join(ROOT, name))
+const newest = () => Math.max(...[...SOURCES, 'tests/bb-town/outing.h'].map((name) => path.join(ROOT, name))
   .concat(fs.readdirSync(path.join(ROOT, 'games', 'bb-town', 'play')).map((name) => path.join(ROOT, 'games', 'bb-town', 'play', name)))
   .map((file) => fs.statSync(file).mtimeMs));
 

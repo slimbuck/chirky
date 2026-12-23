@@ -71,6 +71,7 @@ for file in town.json town.poses town.vox; do
   cmp -s "$town/$file" "games/bb-town/assets/$file" || { echo "games/bb-town/assets/$file is not what the game layer makes now: run make bb-town"; rm -r "$town"; exit 1; }
 done
 rm -r "$town"
+play "$out/traces/new/outing.trace" 0 --fresh --outing || exit 1
 [ -n "$record" ] && : > "$sums.new"
 bad=0 runs=0
 while read -r label frames rest; do

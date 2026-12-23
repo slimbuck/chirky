@@ -7,6 +7,7 @@
 #include <unordered_set>
 #include "model.h"
 #include "json.h"
+#include "park.h"
 
 namespace bb { namespace {
 
@@ -34,7 +35,8 @@ double rewardTime = -20,
   t = 0,
   hour = 8.74;
 int stage = 0;
-double yaw = 0.335,
+constexpr double porchYaw = .335;
+double yaw = porchYaw,
   pitch = 0.31,
   zoom = 11.36,
   orbit = yaw,
@@ -66,6 +68,13 @@ static uint8_t saveBytes[65536];
 static Json play_record(const Place *in) {
   Json d = Json::record();
   d.set("v", 1);
+  d.set("money", purse.money);
+  Json picked = Json::list(), basket = Json::record();
+  for (const Text &id : purse.found) picked.push(id);
+  for (const auto &item : purse.food) basket.set(item.first, item.second);
+  Json tools = Json::list();
+  for (const Text &id : purse.tools) tools.push(id);
+  d.set("picked", picked).set("basket", basket).set("tools", tools);
   d.set("reflective", reflective);
   d.set("roughness", roughness);
   d.set("stage", stage);
@@ -156,14 +165,43 @@ bool load(const Json &d) {
     (!riding.isNull() && !(riding.isNumber() && floor(riding.n) == riding.n && riding.n >= 0 && riding.n < rides.size()))
   )
     return false;
+  // Older saves predate the shops. Keep only ids still in this story.
+  purse = Purse{};
+  purse.money = (int)clamp(play_whole(d["money"]), 0, 999);
+  // Keep postcards and indoor saves when a shop changes hands. Return the
+  // three coins paid for each leftover roll or berry tart.
+  auto placeId = [](const Text &id) -> Text {
+    if (!postcards.count(id)) {
+      if (id == "butcher") return "paintbox";
+      if (id == "cafe") return "music";
+    }
+    return id;
+  };
+  for (const char *old : {"butcher", "cafe"}) {
+    const int n = play_whole(d["basket"][old]);
+    if (!postcards.count(old) && n > 0 && n <= 99) purse.money = (int)min(999, purse.money + 3*n);
+  }
+  for (const Json &id : d["picked"].items)
+    for (const Coin &c : coins)
+      if (id.str() == c.id && !includes(purse.found, c.id)) { purse.found.push_back(c.id); break; }
+  for (const Place &b : places) if (b.price) {
+    if (!b.tool.empty()) {
+      for (const Json &id : d["tools"].items)
+        if (id.str() == b.tool) { purse.tools.push_back(b.tool); break; }
+      continue;
+    }
+    const int n = play_whole(d["basket"][b.id]);
+    if (n > 0 && n <= 99) purse.food[b.id] = n;
+  }
+  playtime = Playground{};
+  lunchUntil = 0;
   reflective = !(d["reflective"].kind == Json::Bool && !d["reflective"].n);
   if (number(d["roughness"])) roughness = clamp(d["roughness"].n);
   english = d["english"].truth();
   std::vector<Text> kept;
   for (const Json &id : d["cards"].items) {
-    bool known = false;
-    for (const Place &b : places) if (id.isText() && b.id == id.str()) known = true;
-    if (known) kept.push_back(id.str());
+    const Text key = placeId(id.str());
+    if (postcards.count(key) && !includes(kept, key)) kept.push_back(key);
   }
   cards = kept;
   if (!(play_metShared && &d == &fresh)) {
@@ -192,11 +230,18 @@ bool load(const Json &d) {
   ride = !riding.isNull() ? &rides[(size_t)riding.n] : nullptr;
   // The first frame is always the town; a room is entered on the next.
   resumeIndoor = nullptr;
+  const Text roomId = placeId(d["indoor"].str());
   for (const Place &b : places)
-    if (d["indoor"].isText() && b.id == d["indoor"].str()) {
+    if (b.id == roomId) {
       resumeIndoor = &b;
       break;
     }
+  // Scenery may have moved since this save. Never resume inside a new wall.
+  if (!resumeIndoor && !indoor && !clear(hero.x, hero.z, .38)) {
+    ride = nullptr;
+    hero.x = -9;
+    hero.z = 6.23;
+  }
   swordReady = d["swordReady"].truth();
   mined = play_whole(d["mined"]);
   armour = (int)clamp(play_whole(d["armour"]), 0, 3);
@@ -240,6 +285,11 @@ std::vector<Option> options() {
   if (indoor) {
     std::vector<Option> choices;
     choices.push_back(play_option(0, 4.016, "Go outside", 1.86, [] { enter(nullptr); }));
+    // Keep the postcard side of the counter clear for the walk back to the exit.
+    if (indoor->price && hero.z > -.25)
+      choices.push_back(play_option(-.86, .74, ownsTool(*indoor) ? indoor->item + " in satchel" :
+                                    "Buy " + indoor->item + " · " + coinsText(indoor->price),
+                                    1.92, [] { buy(*indoor); }));
     if (!includes(cards, indoor->id))
       choices.push_back(play_option(
         0,
@@ -287,6 +337,15 @@ std::vector<Option> options() {
       v.type
     ));
   }
+  if (abs(hero.x-park.x) < 6.39 && abs(hero.z-park.z) < 4.1) {
+    for (int i = 0; i < 2; i++) {
+      Point seat = swingSeat(i);
+      list.push_back(play_option(seat.x, seat.z, "Hop on swing", 2.17, [i] { board(i); }));
+    }
+    Point wheel = spinner(), rug = blanket();
+    list.push_back(play_option(wheel.x, wheel.z, "Ride roundabout", 3.13, [] { board(2); }));
+    list.push_back(play_option(rug.x, rug.z, purse.food.empty() ? "Check picnic basket" : "Eat a snack", 1.85, picnic));
+  }
   for (const Option &o : adventureOptions()) list.push_back(o);
   return list;
 }
@@ -327,7 +386,7 @@ void enter(const Place *b) {
   tilt = indoor ? 0.53 : 0.406;
   zoomSet = indoor ? 10.7 : 11.36;
   opening = true;
-  toast(b ? b->name : "Buttonbrook");
+  toast(b ? (ownsTool(*b) ? b->item + " in satchel" : b->price ? b->item + " · " + coinsText(b->price) + " at the till" : b->name) : "Buttonbrook");
   chime();
   save();
 }
@@ -416,7 +475,7 @@ bool clear(double x, double z, double r) {
   if (indoor) {
     if (abs(x) > 4.72 - r || abs(z) > 4.37 - r) return false;
   } else {
-    if (abs(x) > 25.36 - r || abs(z) > 22.72 - r) return false;
+    if (x < -31.5 + r || x > 25.36 - r || abs(z) > 22.72 - r) return false;
   }
   for (const Obstacle &o : world->obstacles) if (abs(x - o.x) < r + o.w && abs(z - o.z) < r + o.d) return false;
   return true;
@@ -526,6 +585,7 @@ void motion(double dt) {
   if (clear(hero.x + dx * dt, hero.z, r)) hero.x += dx * dt;
   if (clear(hero.x, hero.z + dz * dt, r)) hero.z += dz * dt;
   double moved = hypot(hero.x - ox, hero.z - oz);
+  if (!indoor && !ride) collectCoin();
   if (moved > 0.0001) hasMoved = true;
   if (route.size() && moved < 0.00001) route.clear();
   hero.speed = moved / dt;
@@ -579,7 +639,44 @@ void camera(double dt) {
   }
   if (route.size() && !indoor && stage == 1 && goal() && dist(hero, *goal()) < 4.38) orbit = -2.74;
   if (route.size() && !indoor && includes({2, 4, 6, 8}, stage) && goal() && dist(hero, *goal()) < 7.5) orbit = 0.32;
+  // On a map walk, turn towards the shop before reaching the door, even
+  // across the river where the grocer faces the other side of the road.
+  if (!indoor && !route.empty() && !keys.KeyQ && !keys.KeyR && dist(hero,route.back()) < 4.5) {
+    for (const Place &shop : places) {
+      if (!shop.sign.empty() && hypot(route.back().x-shop.x, route.back().z-shop.door) < .8) {
+        if (cos(orbit)*shop.dir < .5) orbit = shop.dir < 0 ? PI : 0;
+        break;
+      }
+    }
+  }
   if (route.size() || (hasMoved && !indoor && tilt == 0.31)) b = max(0.487, b);
+  if (playtime.active()) {
+    Point p = playtime.centre();
+    x = p.x;
+    z = p.z;
+    a = playtime.spinning() ? .34 : playtime.seat == 0 ? .49 : -.49;
+    b = playtime.spinning() ? .48 : .24;
+    d = playtime.spinning() ? 11.8 : 12.7;
+    y = playtime.spinning() ? 1.6 : 2.28;
+  } else if (!dialog && !indoor) {
+    // Reveal the fascia above the awning as the player approaches the row.
+    double street = clamp((park.x+9-x)/3)*clamp((z+1)/4)*clamp((13-z)/3);
+    if (orbit == porchYaw) a = mix(a, .09, street);
+    double green = clamp((10-dist(hero,park))/4);
+    d += 6.1*street + 4.1*green;
+    y += 1.34*street + .72*green;
+    b = max(b, .57*green);
+    z -= 1.36*street;
+    // Leave room below the quest panel for a single shop's sign.
+    double front = 0;
+    for (const Place &shop : places) if (!shop.sign.empty()) {
+      double along = (hero.z-shop.z)*shop.dir;
+      front = max(front, clamp((7-abs(hero.x-shop.x))/3) * clamp(along/3) *
+                         clamp((11-along)/3) * clamp(cos(a)*shop.dir));
+    }
+    y += 1.18*front*(1-street);
+    d += 2.6*front*(1-street);
+  }
   if (dialog) {
     const Critter *o = dialog->who;
     if (indoor) a = 0;
@@ -671,6 +768,7 @@ void populate(double dt) {
   }
   details(t);
   if (!indoor) {
+    parkActors();
     for (Ride &v : rides) {
       if (&v == ride) vehicle(v, true, t);
       else parked(v, t);
@@ -721,13 +819,14 @@ void populate(double dt) {
       );
     }
   }
+  if (playtime.active()) return;
   if (dialog) hero.yaw = angle(hero.yaw, yaw + (dialog->who->x > hero.x ? 0.36 : -0.36), ease(8, dt));
   critter(
     pose(hero),
     t,
     (dialog && dialog->who == &hero) || (wish && currentSpeech && currentSpeech->actor == "Pip")
       ? "talk"
-      : stage == 9 && panel == "end"
+      : (stage == 9 && panel == "end") || (!indoor && t < lunchUntil)
         ? "happy"
         : "",
     ride ? ride->type : Text(),

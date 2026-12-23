@@ -111,12 +111,12 @@ using MouthShape = std::array<double, 7>;
 // One of `wishes`: a counting puzzle. kind is "fill", "pair", "fade" or "join".
 struct Puzzle { Text kind, who, title; int a = 0, b = 0; Text line; };
 // A building. dir is 1 (door to the south) or -1; door is the door's z.
-struct Place { Text id, name; double x = 0, z = 0; Text wall, roof, trim, theme; double dir = 1, door = 0; };
+struct Place { Text id, name; double x = 0, z = 0; Text wall, roof, trim, theme, sign, item, tool; int price = 0; double dir = 1, door = 0; };
 // A character with a body: each of `residents`, `hero` (playerStyle plus a
 // position) and `dragonStyle`. The script had three shapes of object here and
 // one set of functions that took any of them (critter, expression, drawEyes,
 // pose, say), so they are one struct; a field a shape lacked keeps its
-// default and is never read for it. `i` is the cast number: 0-9 for
+// default and is never read for it. `i` is the cast number: 0-11 for
 // residents, 12 for Ember, absent for Pip, where the script wrote `o.i ?? 13`
 // (i.value_or(13)), `o.i === undefined` (!i) and `o.i || 0` (i.value_or(0)).
 // pose() and populate() make altered copies ({...o, x, z, yaw}); a copy is
@@ -128,7 +128,7 @@ struct Critter {
   double x = 0, z = 0, scale = 0;
   Text hint, chat;
   std::optional<int> i;
-  double homeX = 0, homeZ = 0, yaw = 0, step = 0, speed = 0;
+  double homeX = 0, homeZ = 0, yaw = 0, step = 0, speed = 0, lean = 0;
 };
 // quests[stage] was [title, task, goal]: goal is a resident's name, "ore",
 // "forge", "cave" or "" (see goal()).

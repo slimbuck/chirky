@@ -19,11 +19,11 @@ test("the town's files were made from the story's buildings", () => {
   assert.equal(town().story, stamp(story()));
   // What the stamp covers, and what it leaves out.
   const s = story();
-  for (const change of [(x) => { x.places[2].x += 1; }, (x) => { x.places[2].roof = '112233'; }, (x) => { x.deposits[0].z -= 1; }, (x) => { x.sites.forge.x += 1; }]) {
+  for (const change of [(x) => { x.park.z -= 1; }, (x) => { x.places[1].sign = 'BUNS'; }, (x) => { x.places[2].x += 1; }, (x) => { x.places[2].roof = '112233'; }, (x) => { x.deposits[0].z -= 1; }, (x) => { x.sites.forge.x += 1; }]) {
     const other = story(); change(other);
     assert.notEqual(stamp(other), stamp(s));
   }
-  for (const change of [(x) => { x.places[2].name = 'Elsewhere'; x.places[2].postcard = 'A card.'; }, (x) => { x.residents[0].x += 1; }, (x) => { x.quests[0].title = 'Another'; }]) {
+  for (const change of [(x) => { x.places[2].name = 'Elsewhere'; x.places[2].postcard = 'A card.'; }, (x) => { x.places[1].price++; x.coins[1].x++; }, (x) => { x.residents[0].x += 1; }, (x) => { x.quests[0].title = 'Another'; }]) {
     const other = story(); change(other);
     assert.equal(stamp(other), stamp(s));
   }
@@ -49,6 +49,13 @@ test('the game layer makes a town from the story, with the stamp this tool works
 
 test('a story the code cannot play is refused, naming the entry', () => {
   const refused = [
+    [(s) => { s.places[1].sign = 'buns'; }, /places\[1\]\.sign must be 1 to 8 capitals/],
+    [(s) => { s.places[1].tool = ''; }, /places\[1\]\.tool must be text/],
+    [(s) => { s.places[0].tool = 'brush'; }, /places\[0\]\.item must be text/],
+    [(s) => { s.places[1].tool = 'paint-set'; }, /\.tool is already sold/],
+    [(s) => { s.places[1].price = -1; }, /places\[1\]\.price must be a whole number/],
+    [(s) => { delete s.park.z; }, /park\.z must be a number/],
+    [(s) => { s.coins[1].id = s.coins[0].id; }, /coins\[1\]\.id must be unique/],
     [(s) => { s.residents[3].kind = 'owl'; }, /story\.json: residents\[3\]\.kind must be one of: bun, cat, bear, fox/],
     [(s) => { s.residents[1].name = s.residents[0].name; }, /residents\[1\]\.name is another resident's name too: Mum/],
     [(s) => { delete s.residents[2].hint; }, /residents\[2\]\.hint must be text, and not empty/],

@@ -8,6 +8,7 @@
 // the place, and in the order, the script made it. Do not move one.
 #pragma once
 #include "model.h"
+#include "highstreet.h"
 
 namespace bb { namespace {
 
@@ -383,7 +384,7 @@ World *town() {
       }
   }
   for (double z : {-10.0, 10.0}) {
-    for (int j = -27; j <= 27; j++)
+    for (int j = -31; j <= 27; j++)
       if (abs(j - 1) > 3 && abs(abs(j) - 15) > 3) {
         for (double s : {-1.0, 1.0}) soft("ffdbab", j, 0.041, z + s * 2.467, 0.949, 0.112, 0.24);
         if (j % 3 == 0) box("ffebb9", j, 0.041, z, 1.121, 0.015, 0.113);
@@ -440,6 +441,10 @@ World *town() {
     if (k % 4 == 0) tube("81b743", x - s * 0.854, -0.217, z, 0.597, 0.043, 0.687);
   }
   for (const Place &b : places) {
+    if (!b.sign.empty()) {
+      shopfront(b);
+      continue;
+    }
     house(b);
     for (int i = 0; i < 5; i++) {
       for (double s : {-1.0, 1.0}) {
@@ -479,7 +484,7 @@ World *town() {
     {-13.12, 2.57, 1.141},
     {-4.8, -4, 1.34},
 
-    {-23.62, 4.63, 1},
+    {-30.8, -5.2, 1},
     {-18.12, -4, 1.17},
     {6, 2.2, 0.99},
     {5.74, -4, 1.33},
@@ -491,7 +496,7 @@ World *town() {
     {6, 17, 1.09},
     {24, 16, 1.35},
     {-6, 18, 1.19},
-    {-24, 15, 1.4},
+    {-30.1, 12.6, .94},
   })
     tree(where[0], where[1], where[2], true);
   for (int j = -26; j <= 26; j += 4) {
@@ -503,7 +508,7 @@ World *town() {
     tree(j, 24, 1.44);
     {
       double s = 1 + rand() * 0.57;
-      tree(-26, j, s);
+      tree(-34.6, j, j > 0 && j < 14 ? 1. : s);
     }
     if (abs(j - 10) > 4) {
       double s = 1 + rand() * 0.56;
@@ -512,16 +517,24 @@ World *town() {
     for (double side : {-1.0, 1.0}) {
       double z = side * (35 + rand() * 5),
         high = 10 + rand() * 17;
+      // Clear the wider park camera at the southern edge of town.
+      if (j < -6 && side > 0) z += 12;
       bud("88bc64", j * 1.5, 0, z, 17, high, 18);
     }
   }
+  // A low western ridge closes the view past the end of High Street.
+  for (int j=-2; j<=2; j++) bud("85b968", -50, 0, j*14, 16, 13+3*cos(j*4), 20);
+  tree(-30, 24, 1.32);
+  tree(-30, -24, 1.32);
+  parkGrounds();
   for (int i = 0; i < 950; i++) {
     double x = rand() * 50 - 25,
       z = rand() * 44 - 22;
     bool built = false;
     for (const Place &b : places)
-      if (abs(b.x - x) < 1.104 && abs(b.z - z) < 7) { built = true; break; }
+      if (abs(b.x - x) < (b.sign.empty() ? 1.104 : 2.5) && abs(b.z - z) < 7) { built = true; break; }
     if (
+      (abs(x - park.x) < 6.5 && abs(z - park.z) < 4.15) ||
       (abs(x - 8.55) < 2.4 && abs(z + 16) < 2.13) ||
       abs(abs(z) - 10) < 3.393 ||
       abs(abs(x) - 15) < 3.415 ||
@@ -646,7 +659,13 @@ World *inside(const Place &b) {
         ball(brass, x + j * 0.607, 0.679, -2.349, 0.113, 0.121, 0.142);
       }
       block(x, -3.039, 2.802, 1.237);
-      if (b.theme == "bike") {
+      if (b.theme == "music") {
+        at(x - s*.59, 1.3, -3, 0, [&] { drum(b.trim); });
+        at(x + s*.48, 1.3, -3, 0, [&] { ukulele(s < 0 ? "e94e44" : "ffac2f"); }, 0, -s*.16, .85);
+      } else if (b.theme == "greens" || b.theme == "art") {
+        for (int j=-1;j<=1;j++)
+          at(x + j*.77, 1.31, -3, 0, [&] { produce(b.theme, j+1); });
+      } else if (b.theme == "bike") {
         double wide = 0.951 + rand();
         ring(ink, x, 1.966, -3, wide, 1.335);
       } else if (b.theme == "cafe")
@@ -674,6 +693,7 @@ World *inside(const Place &b) {
         }
     }
   }
+  if (b.price) shopCounter(b);
   if (b.theme == "bike") {
     Ride display;
     display.x = 2.74;
@@ -683,6 +703,10 @@ World *inside(const Place &b) {
     display.i = 2;
     display.type = "bike";
     vehicle(display);
+  } else if (b.theme == "art") {
+    easel();
+  } else if (b.theme == "music") {
+    uprightPiano();
   } else {
     tube(wood, 2.873, 0.542, 0.137, 0.394, 1.108, 0.39);
     tube("cd8041", 2.873, 1.136, 0.137, 2.359, 0.168, 2.359);

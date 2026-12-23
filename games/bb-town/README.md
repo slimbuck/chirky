@@ -9,6 +9,32 @@ It was written in its own repository and brought here as a snapshot of that
 repository's commit `f1b17a0` (branch `claude/pi-optimize`), without its
 history: the experiments and older copies of the game stay there.
 
+## High Street and Button Park
+
+From the front step, open the map with Start (Enter on a keyboard). Choose
+High Street and press A (N) to walk to the crossing. Or walk west along the
+southern road. Coins go straight into Pip’s purse on foot. Across the road
+from the shops, Button Park has two swings, a roundabout and a picnic blanket.
+There are separate map stops for the rides and the blanket.
+
+* Walk up to either swing and press A to sit down. Kick with A as the marker
+  crosses the green strip at the bottom of each arc. Four good kicks earn a
+  coin. Misses cost nothing and you can start moving again from a standstill.
+* Press A to board the roundabout, then tap A to spin it. It coasts when you
+  stop tapping. Two full turns earn a coin. B (M) gets off either ride.
+* Honeybun Bakery sits between Paintbox and Clover’s Music. Pipkin Greens is
+  across the river, opposite Story Nook. Walk up to a striped counter inside.
+  A buys the item shown at the bottom of the screen. The postcard is at the back.
+  Journal → Satchel lists purchases. Press A at the blanket to eat one snack.
+* Paintbox sells a paint set for three coins. The brush and paints stay in
+  the satchel. Clover sells a ukulele for four coins. Pip can buy each once.
+  Painting and music lessons are future activities.
+
+The purse, tool IDs, collected coin IDs and snacks by shop ID travel with the existing
+progress record. Older records start with empty pockets. A saved game resumes
+on foot beside a playground ride. None of these activities changes the Moon
+Song quest.
+
 ## Layout
 
 | Path | What it is |
@@ -17,6 +43,8 @@ history: the experiments and older copies of the game stay there.
 | `game.cpp` | The module's entry (`init`, `update`, `render`, `shutdown`) and the game layer's one translation unit. It stands between the console and the two halves below. |
 | `play/` | The game layer: world, characters, story, menus, interface. It decides what is in each frame and hands the renderer a list of parts, a block of numbers for the camera and lights, and the interface's quads. `play/host.h` is everything it asks of what runs it. |
 | `engine/` | The renderer: sun shadows, bounced light, the camera pass, lighting, silver, the effects, the interface. It knows nothing of the story. `engine/video.cpp` is its one translation unit. |
+| `play/highstreet.h` | The shopfronts, lettering, displays, counters and park grounds. |
+| `play/park.h` | The purse, shopping and picnic actions, playground motion and live models. |
 | `assets/story.json` | The story: Pip, the residents, the buildings, the bikes and cars, the quests and what is said at each, the puzzles, the postcards. Read when the game starts. See "The story" below. |
 | `assets/town.*` | The town made from the story's buildings: `town.json`, `town.poses`, `town.vox`. The game layer makes them on the developer's machine (`make bb-town`) and `tests/bb-town/check.sh` holds them to that. |
 | `assets/voices.pak` | Every recorded line, one after another: mono 16-bit samples. `play/data.h` has where each begins. |
@@ -39,7 +67,9 @@ in two or three seconds and the game is ready two seconds after that.
 |---|---|
 | `player` | Pip's name, kind (`bun`, `cat`, `bear`, `fox`), three colours and scale. |
 | `residents` | Each resident: name, role, kind, colours, where they stand (`x` east, `z` south), scale, and the two lines they say when met (`hint`, then `chat`). |
-| `places` | Each building: `id`, name, position, wall, roof and trim colours, the `theme` of its room (`home`, `cafe`, `post`, `books`, `bike`, `art`) and its `postcard`. |
+| `places` | Each building: `id`, name, position, wall, roof and trim colours, the `theme` of its room (`home`, `cafe`, `post`, `books`, `bike`, `art`, `greens`, `music`) and its `postcard`. Optional `sign` (1–8 uppercase letters) selects a 4.7-unit shopfront. Set `item` and `price` (1–99 coins) together for a food counter. Add a unique, stable `tool` ID for a permanent satchel item instead. |
+| `park` | Name and centre of the play green. Equipment, the crossing, lamp posts and map stops follow its x position. Keep the gate on the south side of the road at z = 10. |
+| `coins` | Collectible positions with unique, stable `id` strings. Changing an ID makes it a fresh pickup. |
 | `rides` | Each bike or car: where it is parked and which way it faces. |
 | `deposits`, `sites`, `armour` | The three iron deposits, the anvil and the lair's mouth, and the names of the three pieces of armour. |
 | `quests` | One entry for each of the ten stages: `title`, `task`, `goal` (a resident's name, `ore`, `forge`, `cave` or nothing), the `news` shown when the stage is reached, and the `speech` its resident gives. A speech entry is a line, or `{"puzzle": n}` where puzzle `n` is asked. |
@@ -55,7 +85,7 @@ interface's own wording (menus, the journal, the camera's hints) is in
 `play/interface.h` and `play/play.h`, not in the file.
 
 A line of speech is the key its recording is looked up by (`play/data.h`).
-Change a line and it is spoken by rule (`play/speech.h`) until it is
+Change a line and it is spoken by rule (`play/speech.h`) for mouth animation and stays silent until it is
 recorded again; `make bb-town` lists the story's lines that have no
 recording.
 
@@ -65,7 +95,7 @@ machine by `tools/bb-town/town.cjs`, which every build runs first
 
 - The game layer, built for this machine, reads the story. A story it would
   refuse fails the build with the game's own message and reaches no console.
-- The town's files are made again when the story's buildings, deposits or
+- The town's files are made again when the story's buildings, signs, park, deposits or
   sites are no longer the ones they were made from. `town.json` carries a
   stamp of those (`townStamp`, `play/story.h`); the game refuses a town
   whose stamp is not its story's. The town is made here, and committed,
@@ -74,7 +104,7 @@ machine by `tools/bb-town/town.cjs`, which every build runs first
 
 `make bb-town` does both whatever has changed, and writes any of the town's
 files that differs at all. Run it after a change to the scenery's code
-(`play/scenery.h`), and commit the town's files with the change that caused
+(`play/scenery.h` or `play/highstreet.h`), and commit the town's files with the change that caused
 them.
 
 ## How a frame is made
@@ -174,10 +204,10 @@ installs it.
 
 ## Checking
 
-- `tests/bb-town/check.sh` plays 61 scripted runs through the game layer with
+- `tests/bb-town/check.sh` checks shop and park interactions and plays 65 scripted runs through the game layer with
   a renderer that records what it is asked and draws nothing. No GPU, a few
   seconds. A change to `play/` that is meant to change nothing leaves it at
-  "61 of 61 runs as approved"; the script says how to approve one that is
+  "65 of 65 runs as approved"; the script says how to approve one that is
   meant to.
 - `tests/bb-town/story.test.cjs` (part of `make test`) checks that the town's
   files are the story's town, and that the game refuses a story it could not

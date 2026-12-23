@@ -30,6 +30,7 @@
 #include "../../games/bb-town/play/play.h"
 #include "../../games/bb-town/play/interface.h"
 #include "../../games/bb-town/play/frame.h"
+#include "outing.h"
 
 namespace bb { namespace {
 // Counted from the first time a run asks.
@@ -101,7 +102,11 @@ int main(int argc, char **argv) {
   for (size_t run = 0; run < runs.size(); run++) {
     const bool last = run + 1 == runs.size();
     bb::keptAs = last ? "" : "run" + std::to_string(run) + "-";
-    if (startGame(runs[run])) while (bb::step()) {}
+    if (startGame(runs[run])) {
+      if (bb::hasArg("--outing")) bb::checkOuting();
+      else while (bb::step()) {}
+      if (bb::hasArg("--full-album")) assert(bb::cards.size() == bb::places.size());
+    }
     if (bb::ending.over) return leaveNow();
     bb::endPlay();
     bb::stop();

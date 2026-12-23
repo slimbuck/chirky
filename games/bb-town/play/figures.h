@@ -44,7 +44,7 @@ void critter(const Critter &o, double t, const Text &mode, const Text &riding, d
   bool talk = mode == "talk",
     wave = mode == "wave",
     happy = mode == "happy";
-  double jump = happy ? max(0, sin(t * 6)) : 0;
+  double jump = happy && riding.empty() ? max(0, sin(t * 6)) : 0;
   double bounce = (1 - abs(cos(phase))) * 0.082 * moving + breath * 0.016 + jump * 0.31;
   bool worry = mode == "talk" && dialog && dialog->advance && stage == 4;
   bool car = riding == "car",
@@ -59,7 +59,10 @@ void critter(const Critter &o, double t, const Text &mode, const Text &riding, d
       for (double s : {-1.0, 1.0}) {
         double z = s * walk * 0.28,
           y = 0.155 + max(0, -cos(phase) * s) * 0.19 * moving + jump * 0.31;
-        if (bike) {
+        if (riding == "swing") {
+          y = .14 + .17 * cos(phase);
+          z = .57 + .09 * cos(phase);
+        } else if (bike) {
           y = 0.12 + s * cos(phase) * 0.16;
           z = 0.1 + s * sin(phase) * 0.16;
         }
@@ -104,6 +107,8 @@ void critter(const Critter &o, double t, const Text &mode, const Text &riding, d
             double x = (0.387 + sin(theta) * (reach ? 0.58 : 0.398)) * s,
               y = 0.135 - cos(theta) * 0.42,
               z = !riding.empty() ? (bike ? 0.644 : 0.528) : reach ? 0.384 : -walk * s * 0.31 + 0.054;
+            if (riding == "swing") { x = s*.85; y = .14; z = 0; }
+            if (riding == "roundabout") { x = s*.75; y = .36; z = -.32; }
             if (pip && s == 1 && riding.empty() && (stage == 1 || stage >= 7)) {
               double swing = mining ? sin(clamp((t - mining->start) / 0.72) * PI) : battle && battle->swing ? battle->swing : 0;
               const double extendedPick = crafted && reflective && stage == 1 ? 1 - swing : 0;
@@ -205,12 +210,26 @@ void critter(const Critter &o, double t, const Text &mode, const Text &riding, d
                 puff(accent, 0, 0.551, 0.492, 1.06, 0.111, 0.59);
                 ball(brass, 0, 0.774, 0, 0.135, 0.1, 0.135);
               }
+              if (i == 8) {
+                for (int s : {-1,1}) {
+                  rod(navy, {s*.73,.02,0}, {s*.55,.52,0}, .097);
+                  rod(navy, {s*.55,.52,0}, {0,.706,0}, .097);
+                  puff(navy, s*.697, .015, .02, .275, .56, .482);
+                  puff(accent, s*.776, .015, .02, .284, .46, .41);
+                  ball(brass, s*.897, .015, .02, .074, .221, .215);
+                }
+              }
+              if (i == 11) {
+                puff(coat, -.09, .63, .16, 1.21, .36, 1.02, .18);
+                bud(coat, -.1, .84, .16, .115, .19, .12, -.2);
+              }
               drawEyes(o, face, t, breath);
               if (i == 3) rod("95634f", {-0.062, 0.084, 0.734}, {0.062, 0.084, 0.734}, 0.026);
               ball(kind == "bear" ? "56303a" : "9d4343", 0, -0.081, 0.629, 0.121, 0.08, 0.078);
               drawMouth(o, face, mode, mood, t);
             },
-            nod - 0.065 - face.tilt,
+            // Keep Pip looking ahead while the seat tips through the arc.
+            nod - 0.065 - face.tilt + (riding == "swing" ? .55 * o.lean : 0),
             (talk ? 0.083 * sin(t * 5.7) : 0.044 * sin(stamp * 2.2)) - 0.065 * walk);
         },
         0,
