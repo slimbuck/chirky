@@ -227,6 +227,13 @@ script syntax, file formats and what is and is not reproducible.
   anti-aliased text in two faces, rounded panels and button caps. Do not build
   a second font or panel renderer inside a game. `docs/ui-service.md` has the
   calls and an example; Rosey Chop is the reference consumer.
+- What a button cap looks like belongs to the console and follows the device
+  in use: an SNES pad's own colours, a key on a keyboard, the on-screen
+  buttons' colours on a touch screen (`ui_cap_look` in `src/ui.h`). A game
+  passes a colour only for a controller the console does not know. Never draw
+  a cap, hard-code a button's letter or colour, or describe a button by its
+  colour in a game; a game with its own picture lists where its caps go and
+  has the console draw them after `gpu_end` (Buttonbrook, `bb_caps`).
 - Layout lives in the portable `src/ui.h` and is shared by both hosts. Do not
   add host-specific text layout, a size or scale argument, or run-time
   resampling of glyphs.

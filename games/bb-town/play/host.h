@@ -32,11 +32,12 @@ double random();
 // Start that sequence from a known place, for a scripted run.
 void seedRandom(uint32_t seed);
 
-// What is printed on the controller's button for the game's main action
-// (primary: act, talk, choose) or its other one (back, and the camera): one
-// or two characters, such as "A". The console knows; it differs from one
-// controller to the next and changes when the buttons are mapped again.
-Text buttonName(bool primary);
+// How wide the console draws the cap of the game's main button (primary: act,
+// talk, choose) or its other one (back, and the camera), in pixels. The cap,
+// what is printed on it and its colour are the console's: they differ from
+// one controller to the next and change when the buttons are mapped again.
+// It is 11 pixels high and at least as wide.
+int capWidth(bool primary);
 
 // What stop() puts back (keep.h).
 static const Kept kept_host{args, keptAs};

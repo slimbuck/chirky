@@ -28,6 +28,11 @@ void chirky_console_catalog(struct chirky_console *c,const struct console_game *
     c->selected_game=c->settings_option=0;
     c->menu_offset=c->menu_velocity=0;
 }
+void chirky_console_device_rows(struct chirky_console *c)
+{
+    if(c->capabilities&CONSOLE_CAN_TV)launcher_add(&c->launcher,"tv","TV",CONSOLE_TV,true);
+    if(c->capabilities&CONSOLE_CAN_SOUND_OUTPUT)launcher_add(&c->launcher,"sound-output","Sound",CONSOLE_SOUND_OUTPUT,true);
+}
 static void apply_display(struct chirky_console *c)
 { if(c->services.display)c->services.display(c->services.context,&c->display); }
 static void leave_display(struct chirky_console *c)
@@ -324,8 +329,23 @@ void chirky_console_render(struct chirky_console *c,const struct chirky_host_api
             console_draw_controller_profile(api,c->controller_name,c->controller_option,c->settings_message);
         else console_draw_controller_settings(api,&c->setup,c->input_test,c->selected_option,c->settings_message,c->menu_offset,c->controller_count,c->input_options&CONSOLE_HIDE_KEYBOARD_MAPPING,c->controller_activity_frames?c->controller_activity_id:0,c->controller_ids);
         break;
-    case SCREEN_SETTINGS:console_page(api,art,"Settings");console_draw_settings_menu(api,&c->launcher,c->settings_option,c->menu_offset);break;
-    default:console_draw_launcher(api,art,&c->launcher,c->selected_game,c->menu_offset);break;
+    case SCREEN_SETTINGS: {
+        /* A row with choices reads "TV: Sony Trinitron". */
+        char rows[LAUNCHER_MAX][64];const char *labels[LAUNCHER_MAX+1];
+        int count=launcher_count(&c->launcher,true);
+        for(int i=0;i<count;i++) {
+            const struct launcher_item *item=launcher_at(&c->launcher,true,i);
+            const char *value=c->services.setting_value?
+                c->services.setting_value(c->services.context,(enum console_action)item->action):NULL;
+            if(value){snprintf(rows[i],sizeof(rows[i]),"%s: %s",item->label,value);labels[i]=rows[i];}
+            else labels[i]=item->label;
+        }
+        labels[count]="Back";
+        console_page(api,art,"Settings");console_device_name(api,c->device_name);
+        console_draw_settings_menu(api,labels,count+1,c->settings_option,c->menu_offset);break;
+    }
+    default:console_draw_launcher(api,art,&c->launcher,c->selected_game,c->menu_offset);
+        console_device_name(api,c->device_name);break;
     }
     if(c->loading)console_draw_loading(api);
 }

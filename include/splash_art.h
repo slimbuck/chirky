@@ -35,7 +35,7 @@ static inline bool splash_load_file(struct splash_art *art, const char *path)
     valid=valid && (separator=='\n' || separator==' ' || separator=='\t');
     if (valid) {
         size_t bytes=(size_t)width*height*3;
-        art->pixels=malloc(bytes);
+        art->pixels=(unsigned char *)malloc(bytes); /* the cast is for C++ games */
         valid=art->pixels && fread(art->pixels,1,bytes,file)==bytes;
     }
     fclose(file);

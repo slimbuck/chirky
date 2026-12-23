@@ -325,7 +325,28 @@ struct host {
     bool last_keyboard;
     enum controller_profile controller_labels;
     int safe_x,safe_y,safe_offset_x,safe_offset_y;
+    /* Settings a console may offer (docs/console-guide.md): the television's
+       picture timing and where sound comes out. tv is the saved choice and
+       tv_active the one the display is running. */
+    bool tv_supported,sound_output_supported;
+    int tv,tv_active,sound_output;
+    drmModeModeInfo tv_base;
+    char device_name[80];
 };
+
+/* Picture timings a television may need, as the horizontal front porch and
+   sync pulse in pixel clocks. The first is the mode the board starts in.
+   A Sony Trinitron shows a green cast and buzzes on the standard pulse; one
+   clock more on its leading edge clears both (H 10 of the sweep recorded in
+   docs/console-guide.md). */
+static const struct tv_timing { const char *id,*name; int front,pulse; } tv_timings[]={
+    {"standard","Standard",16,32},{"sony","Sony Trinitron",15,33}};
+enum { TV_TIMINGS=sizeof(tv_timings)/sizeof(tv_timings[0]) };
+/* Sound leaves on the PWM pins the board routes to the television's SCART
+   lead (GPIO 18 and 19) or on the Pi's own 3.5 mm socket (GPIO 40 and 41). */
+static const struct sound_output { const char *id,*name; } sound_outputs[]={
+    {"tv","TV"},{"jack","Speaker socket"}};
+enum { SOUND_OUTPUTS=sizeof(sound_outputs)/sizeof(sound_outputs[0]) };
 
 static struct input_device *controller_by_id(struct host *host,uint32_t id)
 {
@@ -561,7 +582,7 @@ static bool save_bindings(const struct host *host)
         char *key=trim(parsed), *separator=strchr(key,'=');
         if (separator) *separator=0;
         key=trim(key);
-        if (player_binding_for_key(key)<0 && binding_button_for_key(key)<0 && legacy_binding_for_key(key)<0 && snes_binding_for_key(key)==-1 && strcmp(key,"safe_x") && strcmp(key,"safe_y") && strcmp(key,"safe_offset_x") && strcmp(key,"safe_offset_y") && strcmp(key,"input_version"))
+        if (player_binding_for_key(key)<0 && binding_button_for_key(key)<0 && legacy_binding_for_key(key)<0 && snes_binding_for_key(key)==-1 && strcmp(key,"safe_x") && strcmp(key,"safe_y") && strcmp(key,"safe_offset_x") && strcmp(key,"safe_offset_y") && strcmp(key,"input_version") && strcmp(key,"tv") && strcmp(key,"sound_output"))
             fputs(line,target);
     }
     bool failed=source && ferror(source);
@@ -569,6 +590,8 @@ static bool save_bindings(const struct host *host)
     fputs("\ninput_version=5\n",target);
     fprintf(target,"safe_x=%d\nsafe_y=%d\n",host->safe_x,host->safe_y);
     fprintf(target,"safe_offset_x=%d\nsafe_offset_y=%d\n",host->safe_offset_x,host->safe_offset_y);
+    fprintf(target,"tv=%s\n",tv_timings[host->tv].id);
+    if(host->sound_output>=0)fprintf(target,"sound_output=%s\n",sound_outputs[host->sound_output].id);
     for (int i=0;i<CHIRKY_BUTTON_COUNT;i++) {
         write_binding(target,button_config_keys[i],&host->bindings[i]);
         write_binding(target,keyboard_config_keys[i],&host->keyboard_bindings[i]);
@@ -622,19 +645,25 @@ static void keyboard_name(const struct controller_binding *binding, char *name, 
     snprintf(name,capacity,"KEY %u",binding->code);
 }
 
-static void button_label(void *context, enum chirky_button button,
-                         char *text, size_t capacity)
+/* The legend of a button on the device last used, and what that device is. */
+static enum ui_cap_device button_source(struct host *host, enum chirky_button button,
+                                        char *text, size_t capacity)
 {
-    struct host *host=context;
-    if(button<0 || button>=CHIRKY_BUTTON_COUNT){copy_text(text,capacity,"UNBOUND");return;}
+    if(button<0 || button>=CHIRKY_BUTTON_COUNT){copy_text(text,capacity,"UNBOUND");return UI_CAP_GENERIC;}
     struct input_device *device=controller_by_id(host,host->last_controller_id);
     if(!device && !host->last_keyboard)
         for(int i=0;i<host->inputs.count;i++)if(host->inputs.devices[i].controller && host->inputs.devices[i].fd>=0){device=&host->inputs.devices[i];break;}
-    if(!host->last_keyboard && device && device_bindings(host,device)[button].kind!=BINDING_NONE)
-        controller_binding_label(&device_bindings(host,device)[button],device_label_profile(host,device),text,capacity);
-    else keyboard_name(&host->keyboard_bindings[button],text,capacity);
-
+    if(!host->last_keyboard && device && device_bindings(host,device)[button].kind!=BINDING_NONE) {
+        enum controller_profile profile=device_label_profile(host,device);
+        controller_binding_label(&device_bindings(host,device)[button],profile,text,capacity);
+        return profile==CONTROLLER_SNES?UI_CAP_SNES:UI_CAP_GENERIC;
+    }
+    keyboard_name(&host->keyboard_bindings[button],text,capacity);
+    return UI_CAP_KEYBOARD;
 }
+static void button_label(void *context, enum chirky_button button,
+                         char *text, size_t capacity)
+{ button_source(context,button,text,capacity); }
 
 static bool draw_mesh(void *context,const struct chirky_mesh_vertex *v,size_t count,float ambient)
 {
@@ -695,12 +724,15 @@ static void write_status(const struct host *host)
     if (file == NULL) return;
     fprintf(file, "{\n  \"pid\": %ld,\n  \"mode\": \"%s\",\n  \"game\": \"%s\",\n"
                   "  \"width\": %u,\n  \"height\": %u,\n  \"refresh\": %u,\n"
-                  "  \"viewport_width\": %d,\n  \"viewport_height\": %d,\n  \"profiling\": %s,\n  \"loading\": %s\n}\n",
+                  "  \"viewport_width\": %d,\n  \"viewport_height\": %d,\n  \"profiling\": %s,\n  \"loading\": %s,\n"
+                  "  \"name\": \"%s\",\n  \"tv\": \"%s\",\n  \"sound_output\": \"%s\"\n}\n",
             (long)getpid(), (const char *[]){"launcher","settings","input","setup","test","display","game","paused"}[current_screen(host)],
             host->active_game ? host->active_game->id : "",
             host->mode.hdisplay, host->mode.vdisplay, host->mode.vrefresh,
             host->api.screen_width, host->api.screen_height,
-            host->frame_timing_enabled || host->trace.spans?"true":"false",host->pending_game?"true":"false");
+            host->frame_timing_enabled || host->trace.spans?"true":"false",host->pending_game?"true":"false",
+            host->device_name,host->tv_supported?tv_timings[host->tv_active].id:"",
+            host->sound_output_supported?sound_outputs[host->sound_output<0?0:host->sound_output].id:"");
     fclose(file);
     rename("run/status.json.tmp", "run/status.json");
 }
@@ -762,8 +794,10 @@ static void load_launcher(struct host *host)
     configure_console(host);
     struct console_game games[MAX_GAMES];
     for(int i=0;i<host->game_count;i++)games[i]=(struct console_game){host->games[i].id,host->games[i].name,host->games[i].diagnostic};
-    chirky_console_catalog(&host->console,games,host->game_count,CONSOLE_CAN_POWER|CONSOLE_CAN_DISPLAY|CONSOLE_CAN_TIMING);
+    chirky_console_catalog(&host->console,games,host->game_count,CONSOLE_CAN_POWER|CONSOLE_CAN_DISPLAY|CONSOLE_CAN_TIMING|
+        (host->tv_supported?CONSOLE_CAN_TV:0)|(host->sound_output_supported?CONSOLE_CAN_SOUND_OUTPUT:0));
     launcher_read(&host->console.launcher,"config/launcher.conf");
+    chirky_console_device_rows(&host->console);
 }
 static void ensure_launcher(struct host *host) {
     if(!host->console.launcher.count)load_launcher(host);
@@ -822,6 +856,7 @@ static void load_host_config(struct host *host)
     host->safe_x=CHIRKY_SAFE_X; host->safe_y=CHIRKY_SAFE_Y;
     host->safe_offset_x=host->safe_offset_y=0;
     host->frame_timing_enabled=false;
+    host->tv=0;host->sound_output=-1; /* -1: leave the pins as the board set them */
     host->console.timing_start_held=host->console.timing_start_toggled=false;
     int input_version=0;
     struct controller_binding player2[CHIRKY_BUTTON_COUNT];
@@ -842,6 +877,8 @@ static void load_host_config(struct host *host)
         else if (!strcmp(key,"safe_offset_x")) { int n=atoi(value); if(n>=-32 && n<=32)host->safe_offset_x=n; }
         else if (!strcmp(key,"safe_offset_y")) { int n=atoi(value); if(n>=-24 && n<=24)host->safe_offset_y=n; }
         else if (!strcmp(key,"input_version")) input_version=atoi(value);
+        else if (!strcmp(key,"tv")) { for(int i=0;i<TV_TIMINGS;i++)if(!strcmp(value,tv_timings[i].id))host->tv=i; }
+        else if (!strcmp(key,"sound_output")) { for(int i=0;i<SOUND_OUTPUTS;i++)if(!strcmp(value,sound_outputs[i].id))host->sound_output=i; }
         else if (!strcmp(key,"controller_labels")) host->controller_labels=
             !strcmp(value,"snes-pico")?CONTROLLER_SNES:CONTROLLER_GENERIC;
         else {
@@ -1069,11 +1106,84 @@ static enum mapping_save_result save_keyboard_service(void *context,unsigned pro
     if(save_bindings(host))return MAPPING_SAVED;
     memcpy(target,original,sizeof(original));return MAPPING_FAILED;
 }
+/* Runs a system tool and waits for it: a few milliseconds, from a menu. */
+static bool run_tool(const char *const arguments[])
+{
+    pid_t child = fork();
+    if (child == 0) {
+        int quiet = open("/dev/null", O_WRONLY);
+        if (quiet >= 0) { dup2(quiet, STDOUT_FILENO); dup2(quiet, STDERR_FILENO); }
+        execvp(arguments[0], (char *const *)arguments);
+        _exit(127);
+    }
+    int status = 0;
+    while (child > 0 && waitpid(child, &status, 0) < 0 && errno == EINTR) {}
+    return child > 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+/* Moves the sound pins. The unused pair is parked: the television's low, so
+   its lead carries no hum, and the socket's as the board leaves it. */
+static bool apply_sound_output(struct host *host)
+{
+    if(!host->sound_output_supported || host->sound_output<0)return false;
+    bool tv=!strcmp(sound_outputs[host->sound_output].id,"tv");
+    const char *const on[]={"pinctrl","set",tv?"18,19":"40,41",tv?"a5":"a0",NULL};
+    const char *const off_tv[]={"pinctrl","set","40,41","ip",NULL};
+    const char *const off_jack[]={"pinctrl","set","18,19","op","dl",NULL};
+    bool ok=run_tool(on) && run_tool(tv?off_tv:off_jack);
+    printf("Sound output: %s%s\n",sound_outputs[host->sound_output].id,ok?"":" (not applied)");
+    fflush(stdout);
+    return ok;
+}
+
+/* The mode for a timing: the board's own mode with the sync pulse moved. */
+static drmModeModeInfo tv_mode(const struct host *host,int timing)
+{
+    drmModeModeInfo mode=host->tv_base;
+    mode.hsync_start=mode.hdisplay+tv_timings[timing].front;
+    mode.hsync_end=mode.hsync_start+tv_timings[timing].pulse;
+    if(timing)mode.type=1u<<5; /* DRM_MODE_TYPE_USERDEF */
+    return mode;
+}
+
+static uint32_t framebuffer_for_bo(struct host *host, struct gbm_bo *bo);
+/* Called between completed flips, on the buffer that is on screen. */
+static void apply_tv(struct host *host)
+{
+    drmModeModeInfo mode=tv_mode(host,host->tv);
+    uint32_t fb=framebuffer_for_bo(host,host->front_bo);
+    if(!fb || drmModeSetCrtc(host->drm_fd,host->crtc_id,fb,0,0,&host->connector_id,1,&mode)) {
+        fprintf(stderr,"TV timing %s rejected, errno %d\n",tv_timings[host->tv].id,errno);
+        host->tv=host->tv_active;
+        return;
+    }
+    host->tv_active=host->tv;host->mode=mode;
+    printf("TV timing: %s %u %u %u %u\n",tv_timings[host->tv].id,mode.hdisplay,mode.hsync_start,mode.hsync_end,mode.htotal);
+    fflush(stdout);
+    write_status(host);
+}
+
 static void action_service(void *context,enum console_action action)
 {
     struct host *host=context;
     if(action==CONSOLE_POWER)power_down_pi();
     if(action==CONSOLE_TIMING)host->frame_timing_enabled=!host->frame_timing_enabled;
+    if(action==CONSOLE_TV && host->tv_supported) {
+        /* The display follows in next_frame; a timing it refuses is undone there. */
+        host->tv=(host->tv+1)%TV_TIMINGS;save_bindings(host);
+    }
+    if(action==CONSOLE_SOUND_OUTPUT && host->sound_output_supported) {
+        host->sound_output=((host->sound_output<0?0:host->sound_output)+1)%SOUND_OUTPUTS;
+        apply_sound_output(host);save_bindings(host);write_status(host);
+    }
+}
+static const char *setting_value_service(void *context,enum console_action action)
+{
+    struct host *host=context;
+    if(action==CONSOLE_TV && host->tv_supported)return tv_timings[host->tv].name;
+    if(action==CONSOLE_SOUND_OUTPUT && host->sound_output_supported)
+        return sound_outputs[host->sound_output<0?0:host->sound_output].name;
+    return NULL;
 }
 static void display_service(void *context,const struct console_display *display)
 {
@@ -1086,14 +1196,15 @@ static bool save_display_service(void *context) { return save_bindings(context);
 static void configure_console(struct host *host)
 {
     host->console.services=(struct console_services){host,load_game_platform,unload_service,
-        save_keyboard_service,action_service,display_service,save_display_service,controller_info_service,save_controller_service,keyboard_conflict_service};
+        save_keyboard_service,action_service,display_service,save_display_service,controller_info_service,save_controller_service,keyboard_conflict_service,
+        setting_value_service};
+    host->console.device_name=host->device_name;
     host->console.display=(struct console_display){host->safe_x,host->safe_y,host->safe_offset_x,host->safe_offset_y};
 }
 static void open_settings_screen(struct host *host,int option)
 {
     ensure_launcher(host);
-    if(option<2)chirky_console_open(&host->console,option?CONSOLE_DISPLAY:CONSOLE_INPUT);
-    else for(int i=0;i<host->game_count;i++)if(host->games[i].diagnostic){load_game(host,i);break;}
+    chirky_console_open(&host->console,option?CONSOLE_DISPLAY:CONSOLE_INPUT);
     write_status(host);
 }
 
@@ -1115,8 +1226,13 @@ static void process_control(struct host *host)
         open_settings_screen(host,0);
     } else if (!strcmp(line,"settings display")) {
         open_settings_screen(host,1);
-    } else if (!strcmp(line,"settings hardware")) {
-        open_settings_screen(host,2);
+    } else if (!strncmp(line,"tv ",3) && host->tv_supported) {
+        /* As the Settings row, by name: "tv sony". */
+        for(int i=0;i<TV_TIMINGS;i++)if(!strcmp(line+3,tv_timings[i].id)){host->tv=i;save_bindings(host);}
+    } else if (!strncmp(line,"sound ",6) && host->sound_output_supported) {
+        for(int i=0;i<SOUND_OUTPUTS;i++)if(!strcmp(line+6,sound_outputs[i].id)) {
+            host->sound_output=i;apply_sound_output(host);save_bindings(host);write_status(host);
+        }
     } else if (strcmp(line, "poweroff") == 0) {
         power_down_pi();
     } else if (strcmp(line, "snapshot") == 0) {
@@ -1200,9 +1316,9 @@ static void ui_panel_api(void *context,const struct chirky_ui_panel *panel)
 static int ui_button_cap_api(void *context,enum chirky_button action,int x,int y,struct chirky_ui_colour colour)
 {
     char label[CHIRKY_INPUT_LABEL_SIZE]="";
-    button_label(context,action,label,sizeof(label));
+    enum ui_cap_device device=button_source(context,action,label,sizeof(label));
     struct ui_gpu_target target=ui_target(context);struct ui_sink sink=ui_gpu_sink(&target);
-    return ui_button_cap(&sink,label,x,y,colour);
+    return ui_button_cap_for(&sink,device,(int)action,label,x,y,colour);
 }
 
 /* GPU service (include/chirky_gpu.h). The screen target is the EGL surface;
@@ -1340,6 +1456,14 @@ static bool choose_display(struct host *host)
     host->connector_id = connector->connector_id;
     host->crtc_id = crtc_id;
     host->mode = connector->modes[0];
+    /* Timings are offered only on the mode they were measured against. */
+    host->tv_base = host->mode;
+    host->tv_supported = host->mode.clock==6400 && host->mode.hdisplay==320 && host->mode.vdisplay==240 &&
+        host->mode.hsync_start==336 && host->mode.hsync_end==368 && host->mode.htotal==407 &&
+        host->mode.vsync_start==243 && host->mode.vsync_end==246 && host->mode.vtotal==262;
+    if (!host->tv_supported) host->tv = 0;
+    host->tv_active = host->tv;
+    host->mode = tv_mode(host, host->tv);
     host->saved_crtc = drmModeGetCrtc(host->drm_fd, crtc_id);
     printf("DRM mode: %s %ux%u @ %u Hz\n", host->mode.name,
            host->mode.hdisplay, host->mode.vdisplay, host->mode.vrefresh);
@@ -1960,6 +2084,7 @@ static bool next_frame(struct host *host)
        and one it left kept is not shown at all. settle_flip is false only
        when the host is stopping. */
     if(host->flip_pending && !ahead && !settle_flip(host))return true;
+    if(host->tv!=host->tv_active && !host->flip_pending && host->front_bo != NULL)apply_tv(host);
     if(!ahead && host->kept_bo != NULL) {
         gbm_surface_release_buffer(host->gbm_surface, host->kept_bo);
         host->kept_bo=NULL;
@@ -2144,6 +2269,14 @@ int main(void)
         .gpu_begin=gpu_begin_api,.gpu_end=gpu_end_api,
         .director_connect=director_connect_api,.director_event=director_event_api,
         .director_state=director_state_api,.save_read=save_store_read,.save_write=save_store_write};
+    /* The name this console answers to on the network. */
+    char hostname[64]="";
+    if(gethostname(hostname,sizeof(hostname)-1)==0 && hostname[0] && strcmp(hostname,"localhost"))
+        snprintf(host.device_name,sizeof(host.device_name),"%s.local",hostname);
+    const char *const probe[]={"pinctrl","get","40,41",NULL};
+    host.sound_output_supported=run_tool(probe);
+    apply_sound_output(&host);
+    load_launcher(&host); /* again, now that the display and the pins are known */
     host.assets=asset_store_create();
     host.director=director_client_create();
     if(!host.assets || !host.director){fprintf(stderr,"Could not start host services\n");cleanup(&host);return EXIT_FAILURE;}

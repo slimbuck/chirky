@@ -15,6 +15,9 @@ struct Overlay {
   // The script fills "next" before paint(). paint() hands it to the frame
   // being queued, so each of two frames in flight keeps its own list.
   vector<int16_t> next, frame;
+  // The button caps travel with the quads (three int16 each, seam.h); the
+  // console draws them. "capsShown" belongs to the picture drawn last.
+  vector<int16_t> capsNext, capsFrame, capsShown;
   vector<Vertex> vertices;
   void init() {
     if (atlas.empty()) return;
@@ -71,6 +74,7 @@ void main(){gl_FragColor=texture2D(atlas,uv)*colour;}
   // upwards and which is across by down pixels. Without "fresh" the quads
   // are the ones drawn last time.
   void draw(int left, int top, int across, int down, bool fresh) {
+    if (fresh) capsShown = capsFrame;
     if (!program) return;
     if (fresh) {
       const size_t quads = frame.size() / Words;
@@ -118,4 +122,6 @@ static void uiQuads(const int16_t *quads, unsigned count) {
   if (count > Overlay::Limit) count = Overlay::Limit;
   overlay.next.assign(quads, quads + size_t(count) * Overlay::Words);
 }
+// Before each paint(), with the quads: this frame's button caps.
+static void uiCaps(const int16_t *caps, unsigned count) { overlay.capsNext.assign(caps, caps + size_t(count) * 3); }
 static const Kept keptUi{overlay};

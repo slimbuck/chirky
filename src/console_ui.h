@@ -197,13 +197,18 @@ static inline void console_draw_launcher(const struct chirky_host_api *api,const
     console_scroll_list(api,labels,ids,count,selected,offset,28,api->screen_height-78);
     console_menu_footer(api,false);
 }
-static inline void console_draw_settings_menu(const struct chirky_host_api *api,const struct launcher_config *launcher,int selected,float offset)
+/* labels ends with the row that goes back. */
+static inline void console_draw_settings_menu(const struct chirky_host_api *api,const char *const *labels,int count,int selected,float offset)
 {
-    const char *labels[LAUNCHER_MAX+1];int count=launcher_count(launcher,true);
-    for(int i=0;i<count;i++)labels[i]=launcher_at(launcher,true,i)->label;
-    labels[count]="Back";
-    console_scroll_list(api,labels,NULL,count+1,selected,offset,28,api->screen_height-78);
+    console_scroll_list(api,labels,NULL,count,selected,offset,28,api->screen_height-78);
     console_menu_footer(api,true);
+}
+/* The console's network name, small, under the wordmark or page title. */
+static inline void console_device_name(const struct chirky_host_api *api,const char *name)
+{
+    if(!name || !*name)return;
+    int h=api->screen_height,x=(api->screen_width-230)/2+76;
+    launcher_text(api,x,h-54,name,0,console_muted,launcher_navy,api->screen_width-8,0,h);
 }
 static inline void console_draw_controller_profile(const struct chirky_host_api *api,const char *name,int selected,const char *message)
 {

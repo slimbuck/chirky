@@ -66,7 +66,7 @@ validate() {
         echo "MISSING: user $chirky_user" >&2
         failures=$((failures + 1))
     else
-        for group in audio video render input; do
+        for group in audio video render input gpio; do
             if ! id -nG "$chirky_user" | tr ' ' '\n' | grep -qx "$group"; then
                 echo "MISSING: $chirky_user membership in $group" >&2
                 failures=$((failures + 1))
@@ -152,7 +152,7 @@ sed -i \
 rm -f "$temporary"
 
 python3 "$project_root/provision/configure-hostname.py" "$chirky_hostname"
-for group in audio video render input; do
+for group in audio video render input gpio; do
     getent group "$group" >/dev/null 2>&1 && usermod -aG "$group" "$chirky_user"
 done
 systemctl enable ssh >/dev/null

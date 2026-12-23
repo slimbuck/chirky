@@ -124,11 +124,49 @@ static inline const char *ui_cap_label(const char *label,char out[CHIRKY_INPUT_L
     return out;
 }
 
-/* A cap for one label, with its bottom-left corner at x,y. The ink, not the
-   advance, is centred, so a single letter sits in the middle of its circle.
-   Returns the width; a clear colour or a NULL sink only measures. */
-static inline int ui_button_cap(const struct ui_sink *sink,const char *label,int x,int y,
+/* What a cap looks like follows what the player is holding, not the game: a
+   key for a keyboard, the pad's own colours for a controller the console
+   knows, the on-screen buttons' colours for touch. Only a controller the
+   console does not know is drawn in the colour the game passed. */
+enum ui_cap_device { UI_CAP_GENERIC, UI_CAP_KEYBOARD, UI_CAP_SNES, UI_CAP_TOUCH };
+struct ui_cap_look { struct chirky_ui_colour fill,ink,lip; bool key; };
+
+static inline struct ui_cap_look ui_cap_look(enum ui_cap_device device,int action,const char *label,
     struct chirky_ui_colour colour)
+{
+    const struct chirky_ui_colour white={255,255,255,255},dark={37,36,51,255},
+        coral={250,114,110,255},teal={85,212,194,255},slate={92,90,108,255};
+    struct ui_cap_look look={colour,white,colour,false};
+    if(device==UI_CAP_KEYBOARD) {
+        /* A key: a light face over a darker front edge. Primary and
+           Secondary carry the colours the browser's own key legend uses. */
+        look=(struct ui_cap_look){{228,226,236,255},dark,{140,136,160,255},true};
+        if(action==CHIRKY_BUTTON_PRIMARY){look.fill=coral;look.lip=(struct chirky_ui_colour){178,70,76,255};}
+        if(action==CHIRKY_BUTTON_SECONDARY){look.fill=teal;look.lip=(struct chirky_ui_colour){44,142,132,255};}
+    } else if(device==UI_CAP_SNES) {
+        /* The four face buttons of a Super Famicom or European pad. */
+        look.fill=slate;
+        if(label && label[0] && !label[1])switch(label[0]) {
+            case 'A':look.fill=(struct chirky_ui_colour){214,50,54,255};break;
+            case 'B':look.fill=(struct chirky_ui_colour){244,196,48,255};look.ink=dark;break;
+            case 'X':look.fill=(struct chirky_ui_colour){44,96,204,255};break;
+            case 'Y':look.fill=(struct chirky_ui_colour){34,150,78,255};break;
+        }
+    } else if(device==UI_CAP_TOUCH) {
+        look.fill=slate;
+        if(action==CHIRKY_BUTTON_PRIMARY){look.fill=coral;look.ink=dark;}
+        if(action==CHIRKY_BUTTON_SECONDARY){look.fill=teal;look.ink=dark;}
+    }
+    look.fill.a=look.lip.a=look.ink.a=colour.a;
+    return look;
+}
+
+/* A cap for one button, with its bottom-left corner at x,y. The ink, not the
+   advance, is centred, so a single letter sits in the middle of its circle.
+   Returns the width, which depends on the label alone; a clear colour or a
+   NULL sink only measures. colour's opacity fades the whole cap. */
+static inline int ui_button_cap_for(const struct ui_sink *sink,enum ui_cap_device device,int action,
+    const char *label,int x,int y,struct chirky_ui_colour colour)
 {
     const struct ui_face *face=&ui_faces[CHIRKY_UI_FONT_BOLD];
     char compact[CHIRKY_INPUT_LABEL_SIZE];
@@ -148,14 +186,31 @@ static inline int ui_button_cap(const struct ui_sink *sink,const char *label,int
     int ink=right>left?right-left:0,width=ink+(characters>1?UI_CAP_PADDING:1)*2;
     if(width<UI_CAP_SIZE)width=UI_CAP_SIZE;
     if(!colour.a)return width;
-    const struct ui_shape *cap=&ui_shape_cap;
-    ui_emit(sink,x,y,5,UI_CAP_SIZE,cap->x,cap->y,5,UI_CAP_SIZE,colour);
-    ui_emit(sink,(int64_t)x+5,y,width-10,UI_CAP_SIZE,cap->x+5,cap->y,1,UI_CAP_SIZE,colour);
-    ui_emit(sink,(int64_t)x+width-5,y,5,UI_CAP_SIZE,cap->x+6,cap->y,5,UI_CAP_SIZE,colour);
+    struct ui_cap_look look=ui_cap_look(device,action,label,colour);
+    int baseline=y+2;
+    if(look.key) {
+        /* Square corners one pixel deep, from the atlas's one solid texel:
+           the front edge is the bottom two rows, the face the nine above. */
+        int sx=ui_shape_box.x+4,sy=ui_shape_box.y+4;
+        ui_emit(sink,(int64_t)x+1,y,width-2,1,sx,sy,1,1,look.lip);
+        ui_emit(sink,x,(int64_t)y+1,width,1,sx,sy,1,1,look.lip);
+        ui_emit(sink,x,(int64_t)y+2,width,UI_CAP_SIZE-3,sx,sy,1,1,look.fill);
+        ui_emit(sink,(int64_t)x+1,(int64_t)y+UI_CAP_SIZE-1,width-2,1,sx,sy,1,1,look.fill);
+        baseline=y+3;
+    } else {
+        const struct ui_shape *cap=&ui_shape_cap;
+        ui_emit(sink,x,y,5,UI_CAP_SIZE,cap->x,cap->y,5,UI_CAP_SIZE,look.fill);
+        ui_emit(sink,(int64_t)x+5,y,width-10,UI_CAP_SIZE,cap->x+5,cap->y,1,UI_CAP_SIZE,look.fill);
+        ui_emit(sink,(int64_t)x+width-5,y,5,UI_CAP_SIZE,cap->x+6,cap->y,5,UI_CAP_SIZE,look.fill);
+    }
     if(ink && ui_coordinate(x) && ui_coordinate(y))
-        ui_text(sink,CHIRKY_UI_FONT_BOLD,x+(width-ink+1)/2-left,y+2,label,
-            (struct chirky_ui_colour){255,255,255,colour.a});
+        ui_text(sink,CHIRKY_UI_FONT_BOLD,x+(width-ink+1)/2-left,baseline,label,look.ink);
     return width;
 }
+
+/* The cap of a controller the console does not know: the caller's colour. */
+static inline int ui_button_cap(const struct ui_sink *sink,const char *label,int x,int y,
+    struct chirky_ui_colour colour)
+{ return ui_button_cap_for(sink,UI_CAP_GENERIC,-1,label,x,y,colour); }
 
 #endif

@@ -225,7 +225,7 @@ static int ui_button_cap_api(void *unused,enum chirky_button action,int x,int y,
     char text[CHIRKY_INPUT_LABEL_SIZE]="";
     if((int)action>=0 && action<CHIRKY_BUTTON_COUNT)label(unused,action,text,sizeof(text));
     struct ui_gpu_target target=ui_target();struct ui_sink sink=ui_gpu_sink(&target);
-    return ui_button_cap(&sink,text,x,y,colour);
+    return ui_button_cap_for(&sink,UI_CAP_SNES,(int)action,text,x,y,colour);
 }
 
 /* Sound is an event log: which cue, at what gain, on which frame. */
@@ -660,7 +660,7 @@ int main(int argc,char **argv)
         .ui_text=ui_text_api,.ui_panel=ui_panel_api,.ui_button_cap=ui_button_cap_api};
     console.services=(struct console_services){NULL,load_service,unload_service,save_keyboard_service,
         action_service,display_service,save_display_service,controller_info_service,save_controller_service,
-        keyboard_conflict_service};
+        keyboard_conflict_service,NULL};
     update_safe_area();
     struct console_game catalog[MAX_GAMES];
     for(int i=0;i<game_count;i++)catalog[i]=(struct console_game){games[i].id,games[i].name,games[i].diagnostic};

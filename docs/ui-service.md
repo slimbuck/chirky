@@ -23,7 +23,7 @@ checks `chirky_ui_available(api)` once in `init`.
 | --- | --- |
 | `ui_text(context, font, x, baseline, text, colour)` | Draws UTF-8 text in one of two faces and returns the x of the pen after the last character. With `colour.a == 0` it draws nothing and still returns the pen, which is how text is measured. |
 | `ui_panel(context, panel)` | Draws one rounded panel described by `struct chirky_ui_panel`: fill colour, optional one-pixel ring, optional drop shadow. |
-| `ui_button_cap(context, action, x, y, colour)` | Draws a round cap printed with the control currently mapped to a logical button, and returns its width. With `colour.a == 0` it only measures. |
+| `ui_button_cap(context, action, x, y, colour)` | Draws the cap of the control currently mapped to a logical button, as it looks on the device in use, and returns its width. With `colour.a == 0` it only measures. |
 
 A colour is one `struct chirky_ui_colour { r, g, b, a }` with straight alpha.
 Coordinates are logical viewport pixels with the origin at the bottom left, as
@@ -44,9 +44,28 @@ offset; a game never does.
   one-character label gives an 11-pixel circle; a word such as `SELECT` gives
   a pill of the same height, six pixels wider than its letters. The label is
   the one `button_label` returns, so it follows the device in use and its
-  mapping, and it is white. The labels of an unnamed controller are shortened
-  to fit a cap: `BTN 3` is printed `B3` and `AX1 NEG` is printed `A1-`. Always
-  measure a cap; never assume its width.
+  mapping. The labels of an unnamed controller are shortened to fit a cap:
+  `BTN 3` is printed `B3` and `AX1 NEG` is printed `A1-`. Always measure a
+  cap; never assume its width.
+- **What a cap looks like is the console's.** A player should see the button
+  that is under their thumb, so the look follows the device in use
+  (`ui_cap_look` in `src/ui.h`), in every game, with no code in the game:
+
+  | Device in use | Cap |
+  | --- | --- |
+  | A controller with the SNES layout | The pad's own colours: A red, B yellow with a dark letter, X blue, Y green. Start, Select and the D-pad are slate. |
+  | A keyboard | A key: square corners, a light face with a darker front edge and a dark letter. The Primary key is coral and the Secondary key teal. |
+  | A touch screen | Round, coral for Primary and teal for Secondary, like the buttons on the screen; the rest slate. |
+  | Any other controller | Round, in the game's `colour`, with a white letter. |
+
+  The game's `colour` therefore only shows on a controller the console does
+  not know, and its opacity fades any cap. Do not choose it to mean a
+  particular button, and do not name a button's colour in words ("press the
+  green button"). A cap's width depends on its label alone, never on its
+  look. To teach the console another controller, add its look to
+  `ui_cap_look`, the device to `enum ui_cap_device`, and say in each host
+  when it is in use (`button_source` in `src/platform/linux/host.c`,
+  `onButtonDevice` in `web/player.js`).
 
 `include/chirky_ui.h` adds, as inline functions over those three calls:
 

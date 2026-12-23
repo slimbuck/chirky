@@ -116,6 +116,38 @@ size and position; Back or Secondary restores both. Old configurations are centr
 by default. Position is saved as `safe_offset_x` / `safe_offset_y`; drawing adds
 these offsets to the existing margins, with no scaling or additional render pass.
 
+## Television, sound output and the console's name (Pi)
+
+**Settings > TV** chooses the picture timing for the television the Pi is
+connected to. It changes on the spot and is saved as `tv=` in
+`config/host.conf`, so each Pi keeps the choice for its own television.
+
+| TV | Horizontal front porch / sync / back porch | For |
+| --- | --- | --- |
+| Standard | 16 / 32 / 39 pixel clocks | The RGBerry's own 320×240 mode. |
+| Sony Trinitron | 15 / 33 / 39 | A Sony KV-14LT1U, which showed a green cast and buzzed through its speaker with the standard timing. |
+
+Both are 320×240 at 6.4 MHz with 407 clocks to a line and 262 lines, so
+nothing a game draws changes. The row is offered only when the display is the
+RGBerry's mode. To add a television, add a row to `tv_timings` in
+`src/platform/linux/host.c`; a change of one clock is visible, so try values
+on the television itself.
+
+**Settings > Sound** chooses where sound comes out: **TV** (through the SCART
+lead, GPIO 18/19) or **Speaker socket** (the Pi's own 3.5 mm socket). Both are
+the same sound device; the setting moves it between the two pairs of pins
+with `pinctrl`, on the spot, and is saved as `sound_output=`. Until it is
+chosen the console leaves the pins as the Pi booted, which is TV. The
+console's user must be in the `gpio` group; provisioning and the service file
+see to that.
+
+The launcher and Settings show the console's network name under the wordmark,
+such as `chirky-shed.local`: the name to give SSH and the dashboard.
+
+`run/status.json` reports all three as `name`, `tv` and `sound_output`, and
+`tv <id>` or `sound <id>` written to `run/control.fifo` sets one without a
+controller (`tv sony`, `sound jack`).
+
 ## Saved settings
 
 Pi controller profiles live in `config/controllers.conf`, keyed by USB identity

@@ -141,16 +141,21 @@ std::vector<Text> wrapText(const UiFont &font, const Text &s, double width) {
   if (!line.empty()) lines.push_back(line);
   return lines;
 }
-// A round cap for one of the game's two buttons: "A" is the one that acts,
-// "B" the one that goes back. What is printed on it is what the console says
-// is printed on the controller's button for that (buttonName, host.h), which
-// on one controller is a B for the first. The cap's colour is the game's
-// own and the same for both, so that it does not pass for the colour of a
-// button either.
-const Rgb CAP = hex3("5f6b7a");
+// The cap of one of the game's two buttons: "A" is the one that acts, "B"
+// the one that goes back. The console draws it over the picture, as it does
+// for every game: what is printed on it, its shape and its colour are the
+// controller's (a yellow B on one, a key on a keyboard). Here is only where
+// it goes. The layouts were made for a round cap, 11 pixels wide; capExtra
+// is how much wider this controller's is.
+int16_t capData[3 * 32];
+int capCount = 0;
+double capExtra(const Text &button) { return capWidth(button == "A") - 11; }
 void buttonCap(const Text &button, double x, double y) {
-  sprite("cap", x, y, CAP);
-  centred(uiBold, buttonName(button == "A"), x + 6, y + 9, WHITE);
+  if (capCount >= 32) return;
+  int16_t *d = capData + capCount++ * 3;
+  d[0] = button == "A" ? 0 : 1;
+  d[1] = toI16(x);
+  d[2] = toI16(y);
 }
 
 Text toastText = "";
@@ -394,13 +399,14 @@ const Rgb MEADOW = hex3("bfe3a0"), HEDGE = hex3("87aa69"), WATER = hex3("71c9d2"
 // The row of buttons under every panel: [button or 'dpad', what it does].
 void buttonRow(const std::vector<std::pair<Text, Text>> &list, double y, const Rgb &c) {
   double width = 0;
-  for (const auto &item : list) width += 14 + textWidth(uiText, item.second) + 8;
+  auto extra = [](const Text &button) { return button == "dpad" ? 0 : capExtra(button); };
+  for (const auto &item : list) width += 14 + extra(item.first) + textWidth(uiText, item.second) + 8;
   double x = round((innerWidth - width + 8) / 2);
   for (const auto &item : list) {
     const Text &button = item.first, &text = item.second;
     if (button == "dpad") sprite("dpad", x + 1, y + 1, c);
     else buttonCap(button, x, y);
-    x = drawText(uiText, text, x + 14, y + 9, c) + 8;
+    x = drawText(uiText, text, x + 14 + extra(button), y + 9, c) + 8;
   }
 }
 // A name that fits its column.
@@ -549,7 +555,7 @@ void drawMenu() {
       const Text &button = how[i].first, &text = how[i].second;
       if (button == "dpad") sprite("dpad", 14 + (i >> 1) * 140, 128 + (i & 1) * 15, SOFT);
       else buttonCap(button, 13 + (i >> 1) * 140, 127 + (i & 1) * 15);
-      drawText(uiText, text, 29 + (i >> 1) * 140, 136 + (i & 1) * 15);
+      drawText(uiText, text, 29 + (button == "dpad" ? 0 : capExtra(button)) + (i >> 1) * 140, 136 + (i & 1) * 15);
     }
     drawText(uiText, "START opens and closes this menu.", 13, 172, SOFT);
     buttonRow({{"dpad", "Choose"}, {"A", "Change"}, {"B", "Close"}}, 197);
@@ -727,11 +733,11 @@ void drawWish() {
   }
   if (wish->done < 0) {
     const Text hint = "Choose        Pick";
-    const double hx = round((W - textWidth(uiText, hint) - 26) / 2);
+    const double hx = round((W - textWidth(uiText, hint) - 26 - capExtra("A")) / 2);
     sprite("dpad", hx, 193, DUSK);
     const double mid = drawText(uiText, " Choose  ", hx + 10, 201, DUSK);
     buttonCap("A", mid, 192);
-    drawText(uiText, " Pick", mid + 12, 201, DUSK);
+    drawText(uiText, " Pick", mid + 12 + capExtra("A"), 201, DUSK);
   }
 }
 
@@ -800,20 +806,21 @@ void drawHud() {
   // What the action button does here, or how to play.
   const Text label = near ? near->label : Text();
   if (!label.empty()) {
-    const double lw = textWidth(uiBold, label) + 30, x = round((W - lw) / 2);
+    const double lw = textWidth(uiBold, label) + 30 + capExtra("A"), x = round((W - lw) / 2);
     card(x, H - 25, lw, 19);
     buttonCap("A", x + 5, H - 21);
-    drawText(uiBold, label, x + 20, H - 11);
+    drawText(uiBold, label, x + 20 + capExtra("A"), H - 11);
   } else if (!route.empty()) {
     const Text s = "Stop walking";
-    const double lw = textWidth(uiText, s) + 28, x = round((W - lw) / 2);
+    const double lw = textWidth(uiText, s) + 28 + capExtra("B"), x = round((W - lw) / 2);
     slice9("box", x, H - 22, lw, 16, BLACK, 120);
     buttonCap("B", x + 3, H - 20);
-    drawText(uiText, s, x + 18, H - 10, WHITE);
+    drawText(uiText, s, x + 18 + capExtra("B"), H - 10, WHITE);
   } else if (!ride && (goal() || !hasMoved)) {
     // With nothing in reach the action button walks Pip to the objective.
     const Text go = goal() ? " Walk there  " : "";
-    const double lw = hasMoved ? textWidth(uiText, go) + 14 : textWidth(uiText, " Move  " + go + " Look") + (!go.empty() ? 46 : 34),
+    const double lw = (hasMoved ? textWidth(uiText, go) + 14 : textWidth(uiText, " Move  " + go + " Look") + (!go.empty() ? 46 : 34))
+                      + (!go.empty() ? capExtra("A") : 0) + (!hasMoved ? capExtra("B") : 0),
       x = round((W - lw) / 2);
     slice9("box", x, H - 22, lw, 16, BLACK, 120);
     double pen = x + 4;
@@ -823,11 +830,11 @@ void drawHud() {
     }
     if (!go.empty()) {
       buttonCap("A", pen, H - 20);
-      pen = drawText(uiText, go, pen + 12, H - 10, WHITE);
+      pen = drawText(uiText, go, pen + 12 + capExtra("A"), H - 10, WHITE);
     }
     if (!hasMoved) {
       buttonCap("B", pen, H - 20);
-      drawText(uiText, " Look", pen + 12, H - 10, WHITE);
+      drawText(uiText, " Look", pen + 12 + capExtra("B"), H - 10, WHITE);
     }
   }
   // The nearest neighbour's name.
@@ -922,24 +929,25 @@ void drawBattle() {
   const bool hidden = (fight && (!wind || !!b.shield)) || (won && !b.thanked);
   const Text label = won ? "Return to town" : fight ? "Raise shield" : "Help Ember";
   const bool retreat = !won;
-  const double aw = hidden ? 0 : textWidth(uiBold, label) + 27,
-    bw = retreat ? textWidth(uiText, "Retreat") + 25 : 0,
+  const double aw = hidden ? 0 : textWidth(uiBold, label) + 27 + capExtra("A"),
+    bw = retreat ? textWidth(uiText, "Retreat") + 25 + capExtra("B") : 0,
     total = aw + bw + (aw && bw ? 6 : 0);
   double x = round((W - total) / 2);
   if (aw) {
     card(x, H - 32, aw, 21);
     buttonCap("A", x + 5, H - 28);
-    drawText(uiBold, label, x + 21, H - 17);
+    drawText(uiBold, label, x + 21 + capExtra("A"), H - 17);
     x += aw + 6;
   }
   if (bw) {
     card(x, H - 30, bw, 17, INK, std::nullopt, 200);
     buttonCap("B", x + 3, H - 28);
-    drawText(uiText, "Retreat", x + 19, H - 18, WHITE);
+    drawText(uiText, "Retreat", x + 19 + capExtra("B"), H - 18, WHITE);
   }
 }
 void drawInterface() {
   uiCount = 0;
+  capCount = 0;
   if (!interfaceOn) return;
   if (!panel.empty()) drawMenu();
   else if (wish) drawWish();
@@ -954,6 +962,6 @@ void drawInterface() {
 }
 
 // What stop() puts back (keep.h).
-static const Kept kept_interface{uiCount, widths, toastText, toastUntil, nearTick, lineShown, lineSkipped, menu, lastPage};
-static const Zeroed zeroed_interface{uiData};
+static const Kept kept_interface{uiCount, capCount, widths, toastText, toastUntil, nearTick, lineShown, lineSkipped, menu, lastPage};
+static const Zeroed zeroed_interface{uiData, capData};
 } }  // namespace bb

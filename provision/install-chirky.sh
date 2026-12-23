@@ -45,7 +45,7 @@ fi
 systemctl enable --now avahi-daemon
 systemctl is-active --quiet avahi-daemon
 
-for group in audio video render input; do
+for group in audio video render input gpio; do
     getent group "$group" >/dev/null 2>&1 && usermod -aG "$group" "$chirky_user"
 done
 chown -R "$chirky_user:$chirky_user" "$project_root"

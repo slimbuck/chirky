@@ -385,8 +385,36 @@ static void check_direction_labels(void)
     chirky_direction_label(&api,0,4,NULL,0);
     api.button_label=NULL;chirky_input_label(&api,CHIRKY_BUTTON_PRIMARY,text,sizeof(text));assert(!strcmp(text,"UNBOUND"));
 }
+static const char *setting_value(void *context,enum console_action action)
+{ (void)context;return action==CONSOLE_TV?"Sony Trinitron":action==CONSOLE_SOUND_OUTPUT?"TV":NULL; }
+static int drawn_rows;
+static void count_rect(void *context,int x,int y,int w,int h,unsigned char r,unsigned char g,unsigned char b)
+{ (void)context;(void)x;(void)y;(void)w;(void)h;(void)r;(void)g;(void)b;drawn_rows++; }
+/* Rows for what one device has are added after the shared menu, cycle in
+   place when selected, and are absent where the host cannot offer them. */
+static void device_rows(void)
+{
+    struct fixture f;init(&f,CONSOLE_CAN_DISPLAY|CONSOLE_CAN_TV|CONSOLE_CAN_SOUND_OUTPUT);struct chirky_console *c=&f.console;
+    c->services.setting_value=setting_value;c->device_name="chirky-2.local";
+    int before=launcher_count(&c->launcher,true);
+    chirky_console_device_rows(c);
+    assert(launcher_count(&c->launcher,true)==before+2);
+    assert(launcher_at(&c->launcher,true,before)->action==CONSOLE_TV);
+    assert(launcher_at(&c->launcher,true,before+1)->action==CONSOLE_SOUND_OUTPUT);
+    chirky_console_open(c,CONSOLE_SETTINGS);settle(&f);c->settings_option=before;
+    tap(&f,CHIRKY_BUTTON_PRIMARY);assert(f.actions==1 && chirky_console_screen(c)==SCREEN_SETTINGS && !f.loads);
+    c->settings_option=before+1;tap(&f,CHIRKY_BUTTON_PRIMARY);assert(f.actions==2 && chirky_console_screen(c)==SCREEN_SETTINGS);
+    const struct chirky_host_api api={.screen_width=288,.screen_height=216,.fill_rect=count_rect};
+    struct splash_art art={0};
+    drawn_rows=0;chirky_console_render(c,&api,&art,&(struct chirky_input){0});int named=drawn_rows;
+    c->device_name=NULL;drawn_rows=0;chirky_console_render(c,&api,&art,&(struct chirky_input){0});
+    assert(named>drawn_rows && drawn_rows>0);
+    struct fixture plain;init(&plain,CONSOLE_CAN_DISPLAY);before=launcher_count(&plain.console.launcher,true);
+    chirky_console_device_rows(&plain.console);assert(launcher_count(&plain.console.launcher,true)==before);
+}
 int main(void)
 {
+    device_rows();
     check_direction_labels();
     scrolling_launcher();
     shared_menu_layouts();

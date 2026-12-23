@@ -26,6 +26,10 @@ void bb_beginTown(float *uniforms, unsigned char *hidden, int refresh);
 void bb_uiAtlas(const unsigned char *rgba, int width, int height);
 // Ten int16 a quad: x, y, w, h, u, v, uw, vh, red | green << 8, blue | alpha << 8.
 void bb_uiQuads(const int16_t *quads, unsigned count);
+// Where this frame's button caps go: three int16 a cap, which button (0 the
+// one that acts, 1 the one that goes back) and the x, y of its top left
+// corner in the picture. The console draws them (bb_caps, below).
+void bb_uiCaps(const int16_t *caps, unsigned count);
 // Draw. times: sixteen doubles of timings back. pixels: in a single-stage
 // run the picture is read back into it, top row first. 1 on success, 0 if
 // the renderer has failed (bb_error says why) or the game is being stopped.
@@ -54,6 +58,9 @@ void bb_output(const struct bb_place *place);
 // the last finished picture again. 1 drawn, 0 nothing to draw yet, negative
 // when there will be no more (bb_error says why, if the renderer failed).
 int bb_draw(int fresh);
+// The button caps of the picture bb_draw last drew, as bb_uiCaps took them:
+// how many, and where they are. They stand until the next bb_draw.
+unsigned bb_caps(const int16_t **caps);
 // Whoever is waiting in bb_start, bb_paint or bb_draw stops waiting, and
 // nobody waits again: before the game layer's thread is joined, and when it
 // has ended by itself. Any thread.

@@ -140,6 +140,7 @@ FrameResult renderFrame(World &world, double hour, double t, const std::vector<G
   // handed what came of it.
   if (ending.over) return {};
   bb_uiQuads(uiData, (unsigned)uiCount);
+  bb_uiCaps(capData, (unsigned)capCount);
   const int drawn = bb_paint(uni, parts.data(), (unsigned)batch.size(), hiddenIds, refresh, pixels.data(), times);
   if (drawn != 1) {
     // No reason given: the module is stopping the game.

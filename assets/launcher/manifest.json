@@ -61,6 +61,16 @@
           24
         ],
         "subject": "The woodland fox's face"
+      },
+      "assets/launcher/icons/bb-town.png": {
+        "source": "assets/launcher/source/bb-town.png",
+        "crop": [
+          0,
+          0,
+          20,
+          20
+        ],
+        "subject": "Pip the rabbit at his front door"
       }
     }
   },
@@ -71,12 +81,14 @@
     "assets/launcher/icons/phosphor-run.png": "e95793c10889acb89816bf54cb7d134f20f65c5f7ca7a60b0efbaa2a0456f888",
     "assets/launcher/icons/rosey-chop.png": "f75a8606c8eabdba684a354e6b62ed23abef60123388575f1c663cd41ea28876",
     "assets/launcher/icons/bramble-hollow.png": "e465cd5f4306b80d3e9e16c9c417e2a818ea47b45fd682092c7264ab969b8e3a",
-    "include/launcher_icons.h": "dde8334811935faf9b905ab283bcfeef58c96e968b139c193ccfca4d2441edbc",
+    "assets/launcher/icons/bb-town.png": "6570c1d9fa1f42bbf85fe68523695356f35c0e437e2de32fbe91c1754aee9945",
+    "include/launcher_icons.h": "daad2537a310d0acdb07c84b5a64e820eaf8b8c38e52377766e373646dddb88a",
     "assets/launcher/source/mascot.png": "a9f46bc695b26a453718b101c3cdf20f77bc718b3affa1143b3f97acdad10d67",
     "assets/launcher/source/Fredoka.ttf": "594cd6463e8eccef94423fba8e0114c137492f6415af4b414b21b73abcb644a8",
-    "assets/launcher/icon-sources.json": "6c619fe38bed27347c737b5ed564e3a7c90de8a637306ebd069238cfb7830872",
+    "assets/launcher/icon-sources.json": "9d15d9866b1fc5113a6506bfdab0bfac76064252956b9ef187ac8efbb9df290d",
     "games/phosphor-run/assets/artwork/splash.ppm": "0fedd22f191fbfcd0e5d4bcfdec1116ed3156c863885a744b1ef1d95d07c0954",
     "games/rosey-chop/assets/artwork/splash.png": "faade8466ae3304f9a0ed6bf51faeef02a291fd268f4087ff4307dd90dac2c75",
-    "games/bramble-hollow/assets/player.pam": "4deec7f9646de357c9a4f73fe420f3902807d86295c35c88adc62597d3bf1b85"
+    "games/bramble-hollow/assets/player.pam": "4deec7f9646de357c9a4f73fe420f3902807d86295c35c88adc62597d3bf1b85",
+    "assets/launcher/source/bb-town.png": "a5de050e35be9dcb12070abecbff8aa9dc60d9d5898cfc918d2740900aab98fe"
   }
 }

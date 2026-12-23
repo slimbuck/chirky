@@ -54,7 +54,7 @@ void writeFile(const Text &name, const void *data, size_t bytes) {
   if (f) fclose(f);
 }
 // As the approved records have them.
-Text buttonName(bool primary) { return primary ? "A" : "B"; }
+int capWidth(bool) { return 11; }
 static uint32_t randomSeed = 0;
 static bool randomSeeded = false;
 void seedRandom(uint32_t seed) { randomSeed = seed; randomSeeded = true; }

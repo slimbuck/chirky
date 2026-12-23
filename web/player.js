@@ -238,6 +238,16 @@ function padBindingLabel(pad,binding,profile="generic"){
   }
   return `BTN ${binding.code}`;
 }
+// What the labels describe, as the console's enum ui_cap_device: 0 a
+// controller it has no legends for, 1 a keyboard, 2 a SNES pad, 3 touch.
+function onButtonDevice(){
+  if(labelSource==="touch")return 3;
+  if(labelSource==="controller"){
+    const pad=pads().find(p=>`${p.index ?? 0}|${padIdentity(p)}`===labelPad);
+    if(pad)return padProfile(pad).type==="snes"?2:0;
+  }
+  return 1;
+}
 function onButtonLabel(action){
   if(!Number.isInteger(action) || action<0 || action>=8)return "UNBOUND";
   if(labelSource==="touch")return ["←","→","↑","↓","A","B","START","MENU"][action];
@@ -593,7 +603,7 @@ async function createModule({default:create},wasmBinary){
     onDiagnostic:index=>catalog[index].role==="diagnostic",
     onLaunch:index=>loadGame(ids[index]),onStopped:gameStopped,onLoaded:onModuleLoaded,
     onOption:option=>{if(option===-6)requestConsoleFullscreen();else if(option===-7)toggleMute();},
-    onButtonLabel,onDeviceLabel,onSaveKeyboard,onKeyboardConflict,onControllerInfo,onSaveController,onSaveRead,onSaveWrite,printErr:message=>console.warn(message)});
+    onButtonLabel,onButtonDevice,onDeviceLabel,onSaveKeyboard,onKeyboardConflict,onControllerInfo,onSaveController,onSaveRead,onSaveWrite,printErr:message=>console.warn(message)});
 }
 // A game's large files (its descriptor's `background`) are fetched after it
 // has started. While one is on its way the asset store sees it as loading

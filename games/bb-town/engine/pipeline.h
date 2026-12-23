@@ -72,6 +72,7 @@ static int paint(float *data, float *parts, unsigned n, unsigned char *hidden, i
   Pipeline *piped = pipeGL;
   if (!piped) {
     overlay.frame = overlay.next;
+  overlay.capsFrame = overlay.capsNext;
     baseline();
     uploadGeometry();
     times[0] = ms() - t0;
@@ -89,6 +90,7 @@ static int paint(float *data, float *parts, unsigned n, unsigned char *hidden, i
   times[0] = prep;
   memcpy(q.uniforms, data, sizeof q.uniforms);
   overlay.frame = overlay.next;
+  overlay.capsFrame = overlay.capsNext;
   q.refresh = refresh;
   q.scene = change;
   if (change) sceneScenery = sceneryOn;

@@ -10,9 +10,15 @@
 enum console_screen { SCREEN_LAUNCHER, SCREEN_SETTINGS, SCREEN_INPUT, SCREEN_SETUP,
     SCREEN_TEST, SCREEN_DISPLAY, SCREEN_GAME, SCREEN_PAUSE };
 enum console_action { CONSOLE_SETTINGS=-1, CONSOLE_POWER=-2, CONSOLE_INPUT=-3,
-    CONSOLE_DISPLAY=-4, CONSOLE_FULLSCREEN=-6, CONSOLE_SOUND=-7, CONSOLE_TIMING=-8 };
+    CONSOLE_DISPLAY=-4, CONSOLE_FULLSCREEN=-6, CONSOLE_SOUND=-7, CONSOLE_TIMING=-8,
+    CONSOLE_TV=-9, CONSOLE_SOUND_OUTPUT=-10 };
+/* CAN_TV: the host can change the picture timing for a television that needs
+   it. CAN_SOUND_OUTPUT: it has more than one place for sound to come out.
+   Selecting either row asks the host for its next choice (services.action);
+   the row shows the current one (services.setting_value). */
 enum console_capability { CONSOLE_CAN_POWER=1, CONSOLE_CAN_DISPLAY=2,
-    CONSOLE_CAN_FULLSCREEN=4, CONSOLE_CAN_SOUND=8, CONSOLE_CAN_TIMING=16 };
+    CONSOLE_CAN_FULLSCREEN=4, CONSOLE_CAN_SOUND=8, CONSOLE_CAN_TIMING=16,
+    CONSOLE_CAN_TV=32, CONSOLE_CAN_SOUND_OUTPUT=64 };
 /* Host presentation hints; device snapshots and game controls stay unchanged. */
 enum console_input_option { CONSOLE_HIDE_KEYBOARD_MAPPING=1, CONSOLE_HIDE_KEYBOARD_TEST=2 };
 struct console_game { const char *id, *name; bool diagnostic; };
@@ -34,9 +40,16 @@ struct console_services {
     enum mapping_save_result (*save_controller)(void *,uint32_t,enum controller_profile,const struct controller_binding *);
     /* Checks only the other keyboard player's saved bindings. No writes. */
     bool (*keyboard_conflict)(void *,unsigned,int,struct controller_binding);
+    /* The current choice of a row that cycles when selected, or NULL for a
+       row that has none. */
+    const char *(*setting_value)(void *,enum console_action);
 };
 struct chirky_console {
     struct console_services services;
+    /* What this console is called on the network ("chirky-2.local"), shown
+       under the wordmark so two consoles can be told apart. NULL or empty
+       on a host that has no such name. */
+    const char *device_name;
     unsigned capabilities;
     unsigned input_options;
     struct launcher_config launcher;
@@ -68,6 +81,10 @@ struct console_input {
     uint64_t now_us;
 };
 void chirky_console_catalog(struct chirky_console *,const struct console_game *,int,unsigned);
+/* Adds the Settings rows that depend on the device itself (CAN_TV,
+   CAN_SOUND_OUTPUT). Call it after a saved menu has been read: such a file
+   lists what every console of the kind has, never these. */
+void chirky_console_device_rows(struct chirky_console *);
 enum console_screen chirky_console_screen(const struct chirky_console *);
 void chirky_console_block(struct chirky_console *);
 bool chirky_console_launch(struct chirky_console *,int,bool);

@@ -118,8 +118,11 @@ No module has a display buffer, a context or a flip of its own.
 `console_bridge.h` transports manifest metadata, raw input, localStorage mapping
 results and browser actions to the portable console. Display calibration is
 portable console code exposed by the Linux capability; fullscreen and muting
-are browser capabilities. Power-down and timing instrumentation are Linux
-services.
+are browser capabilities. Power-down, timing instrumentation, the television's
+picture timing and the sound output are Linux services; the last two are
+Settings rows the Linux host adds after the catalog
+(`chirky_console_device_rows`), with their current values from the host's
+`setting_value` service.
 
 `web/player.js` creates the canvas WebGL context once. `launcher.js/.wasm` is
 one persistent Emscripten main module containing the console, game runtime,

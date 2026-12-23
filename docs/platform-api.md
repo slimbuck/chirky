@@ -122,7 +122,7 @@ Relative paths resolve from the repository root in the normal host setup.
 | `sound_stop(context, voice)` | Optional ABI 20. Ends a voice from `sound_play_samples`, faded over 5 ms. |
 | `ui_text(context, font, x, baseline, text, colour)` | Optional ABI 18. Draws UTF-8 text in the proportional anti-aliased interface font and returns the pen's x after it. `colour.a == 0` only measures. |
 | `ui_panel(context, panel)` | Optional ABI 18. Draws a rounded panel with an optional ring and drop shadow. |
-| `ui_button_cap(context, action, x, y, colour)` | Optional ABI 18. Draws a round cap printed with the current label of a logical button and returns its width. `colour.a == 0` only measures. |
+| `ui_button_cap(context, action, x, y, colour)` | Optional ABI 18. Draws the cap of a logical button as it looks on the device in use (a yellow B on an SNES pad, a key on a keyboard), printed with its current label, and returns its width. `colour` is the cap's colour on a controller the console does not know. `colour.a == 0` only measures. |
 
 The asset view contains `const void *data`, byte count `size`, and unsigned
 `width`, `height`, `rate`, and `channels` metadata:

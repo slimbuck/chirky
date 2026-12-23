@@ -16,7 +16,14 @@ static void draw_launcher(struct host *host)
 { struct chirky_host_api ui=console_api(host); clear_screen();ensure_launcher(host);console_draw_launcher(&ui,&host->launcher_art,&host->console.launcher,host->console.selected_game,host->console.menu_offset); }
 
 static void draw_settings_menu(struct host *host)
-{ struct chirky_host_api ui=console_api(host); clear_screen();ensure_launcher(host);console_page(&ui,&host->launcher_art,"Settings");console_draw_settings_menu(&ui,&host->console.launcher,host->console.settings_option,host->console.menu_offset); }
+{
+    struct chirky_host_api ui=console_api(host);const char *labels[LAUNCHER_MAX+1];
+    int count=launcher_count(&host->console.launcher,true);
+    for(int i=0;i<count;i++)labels[i]=launcher_at(&host->console.launcher,true,i)->label;
+    labels[count]="Back";
+    clear_screen();ensure_launcher(host);console_page(&ui,&host->launcher_art,"Settings");
+    console_draw_settings_menu(&ui,labels,count+1,host->console.settings_option,host->console.menu_offset);
+}
 
 static void draw_controller_settings(struct host *host)
 {
@@ -612,6 +619,14 @@ int drmModeAddFB2(int fd,uint32_t width,uint32_t height,uint32_t format,const ui
     *id=100+handles[0]-1;return 0;
 }
 int drmModeRmFB(int fd,uint32_t id) { (void)fd;assert(id>=100);return 0; }
+/* A change of the television's timing: the mode it asked for. */
+static drmModeModeInfo crtc_mode;static unsigned crtc_sets;
+int drmModeSetCrtc(int fd,uint32_t crtc,uint32_t fb,uint32_t x,uint32_t y,uint32_t *connectors,int count,drmModeModeInfo *mode)
+{
+    (void)fd;(void)connectors;
+    assert(crtc==7 && fb>=100 && fb<100+SURFACE_BUFFERS && !x && !y && count==1);
+    crtc_mode=*mode;crtc_sets++;return 0;
+}
 int drmModePageFlip(int fd,uint32_t crtc,uint32_t fb,uint32_t flags,void *context)
 {
     (void)fd;assert(crtc==7 && flags==DRM_MODE_PAGE_FLIP_EVENT && fb>=100 && fb<100+SURFACE_BUFFERS);
@@ -688,6 +703,17 @@ static void check_presentation(const char *build_dir)
     for(unsigned i=1;i<=6;i++){ordinary_frame(&h);assert(f->renders==i && buffers_held()==1);}
     assert(f->updates);
     leave_game(&h);ordinary_frame(&h);
+
+    /* The television's timing changes between flips, on the buffer that is
+       on screen: the picture keeps its size and its line length, and only
+       the sync pulse moves. */
+    h.tv_base=h.mode;h.tv_base.hsync_start=336;h.tv_base.hsync_end=368;h.tv_base.htotal=407;
+    h.tv_supported=true;h.tv=1;ordinary_frame(&h);
+    assert(crtc_sets==1 && h.tv_active==1 && crtc_mode.hdisplay==320 && crtc_mode.htotal==407);
+    assert(crtc_mode.hsync_start==335 && crtc_mode.hsync_end==368 && h.mode.hsync_start==335);
+    ordinary_frame(&h);assert(crtc_sets==1);
+    h.tv=0;ordinary_frame(&h);
+    assert(crtc_sets==2 && h.tv_active==0 && crtc_mode.hsync_start==336 && crtc_mode.hsync_end==368);
 
     /* A GPU game is presented two frames ahead. Its first frame is flipped
        without waiting and its second is kept; from the third, each frame is

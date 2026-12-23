@@ -46,7 +46,8 @@ interfaces are optional at boot. Wi-Fi settings are saved for reconnection.
 
 By default the script replaces Imager's user/network settings with the stated
 Chirky settings. It creates `retro` with SSH-key authentication, the hardware
-groups and passwordless sudo, and configures the RGBerry display/audio.
+groups (`gpio` among them: the console moves sound between the television and
+the Pi's socket) and passwordless sudo, and configures the RGBerry display/audio.
 `--no-ssh-key` preserves only Imager's user-data, not network-config.
 
 If you already configured Wi-Fi, country, hostname, user `retro`, and SSH

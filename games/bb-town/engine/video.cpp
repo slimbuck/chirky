@@ -529,6 +529,11 @@ void bb_scene(const unsigned char *vox, int town) { scene(vox, town); }
 void bb_beginTown(float *uniforms, unsigned char *hidden, int refresh) { beginTown(uniforms, hidden, refresh); }
 void bb_uiAtlas(const unsigned char *rgba, int width, int height) { uiAtlas(rgba, width, height); }
 void bb_uiQuads(const int16_t *quads, unsigned count) { uiQuads(quads, count); }
+void bb_uiCaps(const int16_t *caps, unsigned count) { uiCaps(caps, count); }
+unsigned bb_caps(const int16_t **caps) {
+  *caps = overlay.capsShown.data();
+  return (unsigned)(overlay.capsShown.size() / 3);
+}
 int bb_paint(float *uniforms, float *parts, unsigned count, unsigned char *hidden, int refresh, unsigned char *pixels, double *times) {
   if (failed) return 0;
   // A frame handed to the console's thread may fail after this returns: the next call says so.

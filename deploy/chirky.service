@@ -6,7 +6,7 @@ After=local-fs.target
 Type=simple
 User=retro
 Group=retro
-SupplementaryGroups=video render input audio
+SupplementaryGroups=video render input audio gpio
 WorkingDirectory=/home/retro/chirky
 # The console's own Mesa (tools/pi-mesa) is optional. Its directory holds this
 # file; without the directory the line does nothing and the host loads the

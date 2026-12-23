@@ -22,6 +22,7 @@
 // "run=22 298 222 --route --stages --capture"
 // (play/frame.h has the arguments; tools/bb-town/ the scripts that use it).
 #include "chirky_gpu.h"
+#include "splash_art.h"
 
 #include <atomic>
 #include <chrono>
@@ -77,13 +78,9 @@ void writeFile(const Text &name, const void *data, size_t bytes) {
   if (!f || fwrite(data, 1, bytes, f) != bytes) fail("Cannot write " + name);
   if (f) fclose(f);
 }
-// The console's names for the two buttons, as update() last heard them.
-static std::mutex namesLock;
-static Text names[2] = {"A", "B"};
-Text buttonName(bool primary) {
-  std::lock_guard<std::mutex> hold(namesLock);
-  return names[primary ? 0 : 1];
-}
+// How wide the console's caps for the two buttons are, as update() last heard.
+static std::atomic<int> capWidths[2] = {11, 11};
+int capWidth(bool primary) { return capWidths[primary ? 0 : 1]; }
 static uint32_t randomSeed = 0;
 static bool randomSeeded = false;
 void seedRandom(uint32_t seed) { randomSeed = seed; randomSeeded = true; }
@@ -125,6 +122,9 @@ struct Module {
   // voice that is speaking one of them now.
   chirky_asset voices = 0;
   unsigned speaking = 0;
+  // The load picture (assets/artwork/splash.ppm), shown until the town's
+  // first frame is drawn.
+  struct splash_art title = {};
 };
 Module module;
 
@@ -306,6 +306,8 @@ bool init(const struct chirky_host_api *host, const char *config) {
     module.asked[i] = api->asset_request(api->context, (std::string("games/bb-town/assets/") + fileNames[i]).c_str(), CHIRKY_ASSET_BLOB);
     if (!module.asked[i]) return false;
   }
+  // Nor is the load picture: until it arrives the console's text stands in.
+  splash_load_api(&module.title, api, config);
   // The voices are not waited for: a line spoken before they arrive is silent.
   if (api->sound_play_samples && api->sound_stop)
     module.voices = api->asset_request(api->context, "games/bb-town/assets/voices.pak", CHIRKY_ASSET_BLOB);
@@ -362,16 +364,11 @@ void update(const struct chirky_input *input) {
   if (module.phase != Phase::Playing) return;
   static const enum chirky_button order[] = {CHIRKY_BUTTON_LEFT,    CHIRKY_BUTTON_RIGHT,     CHIRKY_BUTTON_UP,   CHIRKY_BUTTON_DOWN,
                                              CHIRKY_BUTTON_PRIMARY, CHIRKY_BUTTON_SECONDARY, CHIRKY_BUTTON_START};
-  // What the two buttons are called on the controller in use. A name too
-  // long for a cap is cut to its first letter.
+  // How wide the console's caps for the two buttons are on the controller in
+  // use: the game layer leaves room for them.
   for (int which = 0; which < 2; which++) {
-    char text[32] = "";
-    api->button_label(api->context, which ? CHIRKY_BUTTON_SECONDARY : CHIRKY_BUTTON_PRIMARY, text, sizeof text);
-    bb::Text name = text;
-    if (name.empty()) name = which ? "B" : "A";
-    if (name.size() > 2) name.resize(1);
-    std::lock_guard<std::mutex> hold(bb::namesLock);
-    bb::names[which] = name;
+    const int wide = api->ui_button_cap ? api->ui_button_cap(api->context, which ? CHIRKY_BUTTON_SECONDARY : CHIRKY_BUTTON_PRIMARY, 0, 0, {0, 0, 0, 0}) : 0;
+    bb::capWidths[which] = wide > 0 ? wide : 11;
   }
   unsigned char now = 0;
   for (int bit = 0; bit < 7; bit++)
@@ -449,10 +446,27 @@ void render() {
       } else drew = bb_draw(0);
       api->gpu_end(api->context);
       picture = drew > 0;
+      if (picture && api->ui_button_cap) {
+        // The picture's button caps are the console's to draw, over it. The
+        // colour is for a controller the console does not know.
+        const struct chirky_ui_colour plain = {95, 107, 122, 255};
+        const int left = (api->screen_width - (int)bb::innerWidth) / 2, top = (api->screen_height + (int)bb::innerHeight) / 2;
+        const int16_t *caps;
+        const unsigned count = bb_caps(&caps);
+        for (unsigned i = 0; i < count; i++)
+          api->ui_button_cap(api->context, caps[i * 3] ? CHIRKY_BUTTON_SECONDARY : CHIRKY_BUTTON_PRIMARY, left + caps[i * 3 + 1],
+                             top - caps[i * 3 + 2] - 11, plain);
+      }
       if (drew < 0) over();
     }
   }
-  if (!picture) notice(module.phase == Phase::Over ? module.said.c_str() : "Starting");
+  if (picture) splash_free(&module.title);
+  else if (module.phase == Phase::Over) notice(module.said.c_str());
+  else if (!splash_draw(&module.title, api)) {
+    // The console's text only when there is no picture to wait for.
+    const bool coming = module.title.image && api->asset_status(api->context, module.title.image) == CHIRKY_ASSET_LOADING;
+    if (!coming) notice("Starting");
+  }
 }
 
 void shutdown() {
@@ -474,6 +488,7 @@ void shutdown() {
     if (one) api->asset_release(api->context, one);
     one = 0;
   }
+  splash_free(&module.title);
   // The console ends this game's voices when it unloads it.
   if (module.voices) api->asset_release(api->context, module.voices);
   tones.clear();

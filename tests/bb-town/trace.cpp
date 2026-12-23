@@ -14,6 +14,7 @@
 //   SCEN  int32 town; voxels
 //   BEGN  int32 refresh; uniforms; hidden groups (4096 bytes)
 //   UIQD  uint32 count; quads (10 int16 each)
+//   UICP  uint32 count; button caps (3 int16 each)
 //   PAIN  uint32 parts; int32 refresh; uniforms; hidden groups; parts
 //   TONE  float32 frequency, length, volume, delay; int32 wave
 //   CLIP  uint32 first, frames, rate; float32 gain
@@ -68,6 +69,7 @@ void bb_beginTown(float *uni, unsigned char *hidden, int refresh) {
   put(refresh); put(uni, Uniforms); put(hidden, Hidden); write("BEGN");
 }
 void bb_uiQuads(const int16_t *quads, unsigned count) { put((uint32_t)count); put(quads, (size_t)count * 10); write("UIQD"); }
+void bb_uiCaps(const int16_t *caps, unsigned count) { put((uint32_t)count); put(caps, (size_t)count * 3); write("UICP"); }
 int bb_paint(float *uni, float *parts, unsigned n, unsigned char *hidden, int refresh, unsigned char *, double *times) {
   put((uint32_t)n); put(refresh); put(uni, Uniforms); put(hidden, Hidden); put(parts, (size_t)n * Part); write("PAIN");
   memset(times, 0, 16 * sizeof(double));

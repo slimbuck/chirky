@@ -123,6 +123,31 @@ int main(void)
     assert(chirky_ui_button_cap(&api,CHIRKY_BUTTON_PRIMARY,20,20,white)==UI_CAP_SIZE && quads==4 && stretched==0);
     quads=0;assert(chirky_ui_button_cap(&api,CHIRKY_BUTTON_MENU,20,20,white)==select && quads==9 && stretched==1);
     quads=0;assert(chirky_ui_button_cap(&api,CHIRKY_BUTTON_MENU,20,20,clear)==select && !quads);
+    /* A cap follows the device in the player's hands: a key for a keyboard,
+       the pad's own colours for a SNES pad, the on-screen buttons' for touch,
+       and the game's colour only for a controller the console does not know.
+       Its width never depends on the device, and its opacity is the caller's. */
+    const struct chirky_ui_colour game={40,120,106,255},faded={40,120,106,128};
+    struct ui_cap_look look=ui_cap_look(UI_CAP_GENERIC,CHIRKY_BUTTON_PRIMARY,"B3",game);
+    assert(!look.key && !memcmp(&look.fill,&game,sizeof(game)) && look.ink.r==255);
+    look=ui_cap_look(UI_CAP_SNES,CHIRKY_BUTTON_PRIMARY,"B",game);
+    assert(!look.key && look.fill.r>200 && look.fill.g>150 && look.fill.b<100 && look.ink.r<100); /* yellow, dark letter */
+    look=ui_cap_look(UI_CAP_SNES,CHIRKY_BUTTON_SECONDARY,"Y",game);assert(look.fill.g>look.fill.r && look.fill.g>look.fill.b);
+    look=ui_cap_look(UI_CAP_SNES,CHIRKY_BUTTON_PRIMARY,"A",game);assert(look.fill.r>look.fill.g*2 && look.fill.r>look.fill.b*2);
+    look=ui_cap_look(UI_CAP_SNES,CHIRKY_BUTTON_PRIMARY,"X",game);assert(look.fill.b>look.fill.r && look.fill.b>look.fill.g);
+    struct ui_cap_look start=ui_cap_look(UI_CAP_SNES,CHIRKY_BUTTON_START,"START",game);
+    assert(memcmp(&start.fill,&game,sizeof(game)) && memcmp(&start.fill,&look.fill,sizeof(game)) && start.ink.r==255);
+    look=ui_cap_look(UI_CAP_KEYBOARD,CHIRKY_BUTTON_START,"ENTER",faded);
+    assert(look.key && look.fill.a==128 && look.ink.a==128 && look.lip.a==128 && look.fill.r>look.lip.r);
+    struct ui_cap_look key=ui_cap_look(UI_CAP_KEYBOARD,CHIRKY_BUTTON_PRIMARY,"N",game),
+        touch=ui_cap_look(UI_CAP_TOUCH,CHIRKY_BUTTON_PRIMARY,"A",game);
+    assert(key.key && !touch.key && !memcmp(&key.fill,&touch.fill,sizeof(key.fill)) && memcmp(&key.fill,&look.fill,3));
+    for(int device=UI_CAP_GENERIC;device<=UI_CAP_TOUCH;device++)
+        assert(ui_button_cap_for(NULL,(enum ui_cap_device)device,CHIRKY_BUTTON_MENU,"SELECT",0,0,clear)==select);
+    quads=stretched=0;
+    assert(ui_button_cap_for(&sink,UI_CAP_KEYBOARD,CHIRKY_BUTTON_PRIMARY,"N",20,20,white)==UI_CAP_SIZE && quads==5 && stretched==4);
+    quads=0;assert(ui_button_cap_for(&sink,UI_CAP_SNES,CHIRKY_BUTTON_PRIMARY,"B",20,20,white)==UI_CAP_SIZE && quads==4);
+    quads=stretched=0;
     const struct chirky_ui_hint hint={CHIRKY_BUTTON_MENU,"Pause",white};
     assert(chirky_ui_hint_width(&api,&hint)==select+CHIRKY_UI_HINT_GAP+chirky_ui_text_width(&api,TEXT,"Pause"));
     assert(chirky_ui_hint(&api,50,20,&hint,white)==50+chirky_ui_hint_width(&api,&hint));

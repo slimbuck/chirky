@@ -19,6 +19,7 @@ history: the experiments and older copies of the game stay there.
 | `engine/` | The renderer: sun shadows, bounced light, the camera pass, lighting, silver, the effects, the interface. It knows nothing of the story. `engine/video.cpp` is its one translation unit. |
 | `assets/` | The town as the game loads it: `town.json`, `town.poses`, `town.vox`. The game layer writes them itself and `tests/bb-town/check.sh` holds them to that. |
 | `assets/voices.pak` | Every recorded line, one after another: mono 16-bit samples. `play/data.h` has where each begins. |
+| `assets/artwork/` | The load picture, `splash.png` and `splash.ppm` (320 x 240), shown while the town is made ready. |
 | `licenses/` | For the interface font, the pronunciation list and the matrix arithmetic the game layer carries. |
 
 `play/seam.h` is the whole interface between the halves and the module's
@@ -85,6 +86,31 @@ wants heard; `update`, on the console's thread, makes the calls.
 `play/data.h` (the interface atlas, the voices' index and the fallback
 pronunciations) is generated. Its generators have not been brought here yet:
 they are `ui/`, `sound/` and `play/make-data.mjs` in the old repository.
+
+The button caps in the game's hints are the console's, not the game's. The
+game layer lists where they go (`buttonCap` in `play/interface.h`,
+`bb_uiCaps`) and leaves room for the width the console says they have; the
+list travels with the frame, and `render` draws them with `ui_button_cap`
+after `gpu_end`. What a cap looks like follows the controller in use
+(`docs/ui-service.md`).
+
+## Load picture and launcher icon
+
+`tools/bb-town/title.swift` makes both, on a Mac:
+
+```sh
+swift tools/bb-town/title.swift "$PWD"
+python tools/build-launcher-art.py
+```
+
+The picture is a frame of the game itself, `tools/bb-town/title-town.png`,
+with the title lettered over it; the icon is Pip's face from the same frame,
+one pixel in three. The frame is frame 16 of the lab's camera sweep at
+320 x 240: add `run=140 320 240 --sweep --stages --capture` to `game.conf`,
+play the game in a browser through the dashboard, and save that frame of the
+canvas. `init` asks for `assets/artwork/splash.ppm` and `render` shows it
+(`splash_draw`, `include/splash_art.h`) until the first picture of the town is
+drawn, so on a calibrated television it shows its middle.
 
 ## Building
 

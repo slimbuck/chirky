@@ -34,6 +34,9 @@ Each game's `launcher_order` in `game.conf` supplies its default position;
 `launcher_icon` selects its 20x20 picture. The same build command above crops
 existing game art at native resolution according to `icon-sources.json`, writes
 the reviewed PNGs and compiles their pixels into `include/launcher_icons.h`.
+Buttonbrook has no small art to crop: its icon source,
+`assets/launcher/source/bb-town.png`, is made once from a frame of the game
+by `tools/bb-town/title.swift` (`games/bb-town/README.md`) and used whole.
 The icon registry is discovered from game manifests rather than a game list in
 the host. No game artwork is altered, resized or loaded into a second renderer.
 Icons move with their rows, retain 1:1 pixels and clip to the list bounds.

@@ -209,7 +209,7 @@ function sendFile(response, file) {
 }
 
 async function sendControl(commandText) {
-  if (!/^(menu|snapshot|reload|quit|poweroff|launcher-reload|settings (input|display|hardware)|launch [a-z0-9-]+)$/.test(commandText))
+  if (!/^(menu|snapshot|reload|quit|poweroff|launcher-reload|settings (input|display)|launch [a-z0-9-]+)$/.test(commandText))
     throw new Error("invalid control command");
   return ssh(`cd ${config.remoteRoot} && printf '%s\\n' '${commandText}' > run/control.fifo`);
 }

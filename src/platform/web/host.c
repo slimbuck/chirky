@@ -169,6 +169,9 @@ static void play(void *unused,const char *device,const char *path)
 EM_JS(void,physical_label,(int button,char *out,int size),{
     stringToUTF8(Module.onButtonLabel(button),out,size);
 });
+/* What the labels describe: an enum ui_cap_device. */
+EM_JS(int,physical_device,(void),{ return Module.onButtonDevice(); });
+_Static_assert(UI_CAP_GENERIC==0 && UI_CAP_KEYBOARD==1 && UI_CAP_SNES==2 && UI_CAP_TOUCH==3,"Browser cap-device transport values");
 static void label(void *unused,enum chirky_button button,char *out,size_t size)
 {
     (void)unused;
@@ -195,7 +198,7 @@ static int ui_button_cap_api(void *unused,enum chirky_button action,int x,int y,
     char text[CHIRKY_INPUT_LABEL_SIZE]="";
     if((int)action>=0 && action<CHIRKY_BUTTON_COUNT)label(unused,action,text,sizeof(text));
     struct ui_gpu_target target=ui_target();struct ui_sink sink=ui_gpu_sink(&target);
-    return ui_button_cap(&sink,text,x,y,colour);
+    return ui_button_cap_for(&sink,(enum ui_cap_device)physical_device(),(int)action,text,x,y,colour);
 }
 /* GPU service (include/chirky_gpu.h). The screen target is the canvas. */
 static bool game_rendering,gpu_lent;
