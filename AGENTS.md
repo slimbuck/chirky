@@ -34,8 +34,12 @@ Pi and each browser tab opened from its `/play/` (`web-1`, ...), and the
 same commands work on all of them: `node tools/device.cjs launch|menu|snapshot|logs|capture|saves <console> ...`
 (`docs/console-guide.md` "Commands"). Use them to look at a running game
 instead of asking for a photograph: `snapshot <console> file.png` is the
-frame as drawn. The command language is shared console code (`src/link.c`);
-add a command there, never in one host. The installed console runs without the workshop. The public browser build is a separate static site;
+frame as drawn. `node tools/device.cjs follow <console>...` makes a console
+take every later save of a build input without another step (built first;
+a failed build reaches no console and `node tools/device.cjs updates` shows
+the compiler's message); `pin` stops it. Follow only the consoles you are
+working with, and never one the user has not offered. The command language
+is shared console code (`src/link.c`); add a command there, never in one host. The installed console runs without the workshop. The public browser build is a separate static site;
 the checked-in publishing target is chirky.org. Do not expose the development
 workshop or its Pi administration routes as a public player service.
 

@@ -227,9 +227,10 @@ static void gpu_end_api(void *unused)
     rect_renderer_reset(&renderer,0);
 }
 #include "console_bridge.h"
+/* Which build this page is: web_init is told, and the link when it changes. */
+static char build_id[32];
 #include "link_bridge.h"
 /* build: the id in this page's build.json, or an empty string. */
-static char build_id[32];
 EMSCRIPTEN_KEEPALIVE int web_init(const char *build)
 {
     EmscriptenWebGLContextAttributes attrs;emscripten_webgl_init_context_attributes(&attrs);

@@ -95,6 +95,8 @@ main { width: min(1180px, calc(100% - 36px)); margin: 24px auto 60px; display: g
 .devices small { display:block; color:var(--muted); font-weight:400; }
 .devices .pill { margin-left:8px; }.devices .pill.behind { background:rgba(243,184,69,.12); color:var(--amber); }
 .devices tr.offline td { color:var(--muted); }
+.live-status { margin:0; padding:10px 12px; border:1px solid var(--line); border-radius:8px; color:var(--muted); font:500 12px ui-monospace,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; max-height:14em; overflow-y:auto; }
+.live-status.failed { color:var(--red); }
 .console-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
 .session-actions { border-top:1px solid var(--line); padding-top:15px; margin-top:15px; }
 .session-actions p { font-size:12px; margin:7px 0 0; }

@@ -175,7 +175,9 @@ bool chirky_link_command(struct chirky_link *l,const char *command,unsigned requ
         if(!(c->capabilities&CONSOLE_CAN_DISPLAY))return cannot(l,"change its display area");
         chirky_console_open(c,CONSOLE_DISPLAY);return true;
     }
+    if(IS("refresh",1))return s->refresh?s->refresh(host) || fail(l,"Could not read the build"):cannot(l,"read its build again");
     if(IS("reload",1))return s->reload?s->reload(host) || fail(l,"Could not reload"):cannot(l,"reload");
+    if(IS("restart",1))return s->restart?s->restart(host) || fail(l,"Could not restart"):cannot(l,"restart itself");
     if(IS("launcher-reload",1))
         return s->launcher_reload?s->launcher_reload(host) || fail(l,"Could not read the launcher's menu"):cannot(l,"reload its launcher");
     if(IS("snapshot",1))return s->snapshot?s->snapshot(host,request) || fail(l,"No frame to capture"):cannot(l,"capture a frame");
@@ -284,11 +286,13 @@ void chirky_link_status(struct chirky_link *l,struct link_text *out)
     if(l->services.status)l->services.status(l->services.context,out);
     text(out,"}\n");
     l->told_screen=(int)screen;l->told_game=c->game;l->told_loading=c->loading;l->told=true;
+    snprintf(l->told_build,sizeof(l->told_build),"%s",c->build?c->build:"");
 }
 bool chirky_link_changed(const struct chirky_link *l)
 {
     const struct chirky_console *c=l->console;
-    return !l->told || l->told_screen!=(int)chirky_console_screen(c) || l->told_game!=c->game || l->told_loading!=c->loading;
+    return !l->told || l->told_screen!=(int)chirky_console_screen(c) || l->told_game!=c->game || l->told_loading!=c->loading ||
+        strncmp(l->told_build,c->build?c->build:"",sizeof(l->told_build)-1);
 }
 void chirky_link_log(struct link_text *out,const char *value,size_t length)
 {

@@ -3,7 +3,9 @@
 // that differ travel in one stream, are copied beside their places and
 // renamed in; files the last build had and this one lacks are removed;
 // build.json is written last; then the least is restarted that makes the
-// console run what was installed.
+// console run what was installed: the service, the console, the game on
+// screen, or nothing at all, in which case the console is only told to read
+// which build it now is.
 //
 // A build's files live under OWNED. Everything else in the console's folder
 // (config/, saves/, run/, snapshots/, mesa/) belongs to that console and is
@@ -22,6 +24,16 @@ const owned = name => NAME.test(name) && !name.split("/").includes("..") && OWNE
 // The service, its installer and what it installs outside the console's folder.
 const isSystem = name => name.startsWith("deploy/") || name.startsWith("tools/");
 const CONSOLE = "build/chirky-host";
+// The link's relay: each session starts it afresh, so nothing restarts for it.
+const RELAY = "build/chirky-link";
+// What a running console at its launcher does not hold: a game's module and
+// its files, read when that game starts (but not the manifest the launcher
+// lists it from), and the relay.
+const gameOwned = name => name === RELAY || /^build\/games\/[^/]+\.so$/.test(name) || (/^games\/[^/]+\//.test(name) && !/^games\/[^/]+\/game\.conf$/.test(name));
+// Where a console is asked what it holds. A build's file outside these would
+// look absent on every install and be copied each time, so plan() refuses it.
+const SURVEYED = [CONSOLE, RELAY, "build/games", "games", "assets", "deploy", "tools"];
+const surveyed = name => SURVEYED.some(root => name === root || name.startsWith(`${root}/`));
 const MARK = "==chirky-workshop==";
 const INCOMING = ".incoming";
 
@@ -30,7 +42,7 @@ const INCOMING = ".incoming";
 // run/status.json, or null when the console has never run.
 function plan(build, installed, held, status, serviceInstalled = true) {
   for (const name of Object.keys(build.files))
-    if (!owned(name)) throw new Error(`Build ${build.id} lists a file outside ${OWNED.join(", ")}: ${name}`);
+    if (!owned(name) || !surveyed(name)) throw new Error(`Build ${build.id} lists a file a deploy does not look for (${SURVEYED.join(", ")}): ${name}`);
   const copy = Object.keys(build.files).filter(name => held[name] !== build.files[name]);
   const remove = Object.keys(installed?.files ?? {}).filter(name => owned(name) && !(name in build.files) && name in held);
   const touched = [...copy, ...remove];
@@ -38,10 +50,14 @@ function plan(build, installed, held, status, serviceInstalled = true) {
   const running = status?.mode === "game" && typeof status.game === "string" ? status.game : null;
   let action = null;
   if (!serviceInstalled || touched.some(isSystem)) action = "service";
-  // The console reads which games it has, and its build id, when it starts.
+  // The console reads which games it has when it starts.
   else if (touched.includes(CONSOLE) || modules(held) !== modules(build.files)) action = "console";
   else if (running && touched.some(name => name === `build/games/${running}.so` || name.startsWith(`games/${running}/`))) action = "game";
-  else if (!running && (touched.length || installed?.id !== build.id)) action = "console";
+  // Nobody is in a game: the launcher's own files and the games' manifests
+  // are read at start, so a change to one starts the console again.
+  else if (!running && touched.some(name => !gameOwned(name))) action = "console";
+  // Nothing on screen is affected. The console still becomes this build.
+  else if (touched.length || installed?.id !== build.id) action = "refresh";
   return { copy, remove, action, running,
     relaunch: running && (action === "service" || action === "console") && `build/games/${running}.so` in build.files ? running : null };
 }
@@ -92,6 +108,7 @@ function applyScript(device, build, steps, settings = []) {
   if (steps.action === "service") lines.push(`sudo -n sh deploy/install-service.sh --user ${device.user} >/dev/null`, ...started);
   if (steps.action === "console") lines.push("sudo -n systemctl restart chirky.service", ...started);
   if (steps.action === "game") lines.push(say("reload"));
+  if (steps.action === "refresh") lines.push(say("refresh"));
   if (steps.relaunch) lines.push(say(`launch ${steps.relaunch}`));
   return lines.join("\n") + "\n";
 }
@@ -105,7 +122,7 @@ async function survey(device, settings) {
     "cat run/status.json 2>/dev/null", `printf '\\n%s\\n' '${MARK}'`,
     "systemctl is-enabled chirky.service 2>/dev/null", `printf '\\n%s\\n' '${MARK}'`,
     ...settings.map(name => `[ -e config/${name} ] && echo ${name}`), `printf '\\n%s\\n' '${MARK}'`,
-    `find ${CONSOLE} build/games games assets deploy tools -type f -exec sha256sum {} + 2>/dev/null`, "true"].join("\n");
+    `find ${SURVEYED.join(" ")} -type f -exec sha256sum {} + 2>/dev/null`, "true"].join("\n");
   const output = (await ssh(device, script, 60_000)).stdout;
   const [buildText = "", statusText = "", service = "", present = "", sums = ""] = output.split(MARK);
   let installed = null, status = null;
@@ -146,7 +163,7 @@ async function install(device, build, { defaults = {}, restart = true } = {}) {
   await ssh(device, `mkdir -p ${device.remoteRoot} && cd ${device.remoteRoot} && rm -rf ${INCOMING} && mkdir ${INCOMING} && ` +
     `tar -xf - -C ${INCOMING} && { sh ${INCOMING}/apply.sh; code=$?; rm -rf ${INCOMING}; exit $code; }`, 300_000, tar(entries));
   const did = { service: "service installed and console restarted", console: "console restarted", game: `${steps.running} reloaded` }[steps.action] ?? "nothing restarted";
-  const untouched = !steps.action && steps.running && steps.copy.length ? ` ${steps.running} is running and none of its files changed.` : "";
+  const untouched = steps.action === "refresh" && steps.running && steps.copy.length ? ` ${steps.running} is running and none of its files changed.` : "";
   return report({ copied: steps.copy.length, bytes, removed: steps.remove.length, action: steps.action, relaunched: steps.relaunch,
     output: `Installed build ${build.id} on ${device.name}: ${steps.copy.length} copied (${Math.ceil(bytes / 1024)} KB), ${steps.remove.length} removed, ${did}` +
       `${steps.relaunch ? `, ${steps.relaunch} started again` : ""}.${untouched}` });

@@ -113,14 +113,34 @@ async function refreshDevices() {
       : `<span>${escapeHtml(device.name)}<small>${escapeHtml(device.host)}</small></span>`;
     const build = device.build ? `${escapeHtml(device.build)}<span class="pill ${device.current ? "online" : "behind"}">${device.current ? "current" : "differs"}</span>`
       : (device.online ? "not recorded" : "—");
-    return `<tr class="${device.online ? "" : "offline"}"><td>${name}</td><td>${build}</td>` +
+    const follows = "following" in device ? `<label><input type="checkbox" data-follow="${escapeHtml(device.name)}"${device.following ? " checked" : ""}><span>${device.following ? "following" : "pinned"}</span></label>` : "—";
+    return `<tr class="${device.online ? "" : "offline"}"><td>${name}</td><td>${build}</td><td>${follows}</td>` +
       `<td>${device.online ? (pi || status ? escapeHtml(showing(status)) : "—") : "unreachable"}</td>` +
       `<td>${escapeHtml(status?.tv || "—")}</td><td>${escapeHtml(status?.sound_output || "—")}</td>` +
       `<td>${status ? `${status.viewport_width}×${status.viewport_height}` : "—"}</td></tr>`;
   }).join("");
-  document.querySelectorAll("#deviceRows input").forEach((input) => input.addEventListener("change", () => {
+  document.querySelectorAll("#deviceRows input[type=radio]").forEach((input) => input.addEventListener("change", () => {
     selectDevice(input.value); $("#selectedDeviceName").textContent = input.value;
   }));
+  document.querySelectorAll("#deviceRows input[data-follow]").forEach((input) => input.addEventListener("change", async () => {
+    input.disabled = true;
+    try {
+      await api(input.checked ? "/api/follow" : "/api/pin", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({consoles:[input.dataset.follow]}) });
+      setAction(input.checked ? `${input.dataset.follow} is following this checkout.` : `${input.dataset.follow} is pinned to the build it has.`);
+    } catch (error) { setAction(error.message, true); }
+    await refreshDevices().catch(() => {});
+  }));
+  await refreshLive();
+}
+
+// The last change sent to the consoles that are following, or why it was not.
+async function refreshLive() {
+  const state = await api("/api/live"), last = state.updates.at(-1), element = $("#liveStatus");
+  element.hidden = !last;
+  if (!last) return;
+  element.classList.toggle("failed", !last.ok);
+  element.textContent = `${new Date(last.at).toLocaleTimeString()}  build ${last.build}  ${last.reason}\n` +
+    (last.error ? `Nothing was sent.\n${last.error}` : Object.values(last.consoles).join("\n"));
 }
 
 async function refreshStatus() {
@@ -257,4 +277,5 @@ $("#refreshDevicesBtn").addEventListener("click", () => act($("#refreshDevicesBt
   catch (error) { setAction(error.message, true); }
   setInterval(refreshStatus, 4000);
   setInterval(() => refreshDevices().catch(() => {}), 15000);
+  setInterval(() => { if ($("#deviceRows input[data-follow]:checked")) refreshDevices().catch(() => {}); }, 3000);
 })();

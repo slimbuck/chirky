@@ -9,6 +9,7 @@ const store = require("../tools/build-store.cjs");
 const deploy = require("./deploy");
 const {Links, png} = require("./link");
 const saves = require("./saves");
+const {Live, watch} = require("./live");
 const {readConfig, findDevice, command, ssh, scp, remote, describe} = require("./devices");
 const {assets: browserAssets, catalog: browserCatalog, configs: browserConfigs,
   games: browserGames} = require("../tools/web-assets");
@@ -25,6 +26,8 @@ fs.mkdirSync(CAPTURES, { recursive: true });
 // server starts, not when this file is loaded.
 let links = new Links();
 const LINK = "/api/link";
+// Which consoles follow the tree, and what was last sent them (./live.js).
+let live = null;
 
 const browserPlayerFiles = new Set(["launcher", ...browserGames]
   .flatMap(id => [`${id}.js`, `${id}.wasm`]));
@@ -187,19 +190,20 @@ async function publishedBuild() {
 // What a linked console has said of itself, in the shape describe() gives
 // for a Pi that is not linked.
 const linkedEntry=entry=>({name:entry.name,target:entry.target,host:entry.host,online:true,linked:true,
-  build:entry.hello.build || null,status:entry.status,driver:entry.hello.driver});
+  build:entry.status?.build || entry.hello.build || null,status:entry.status,driver:entry.hello.driver});
 async function listDevices() {
   const tree=treeIdentity();
   // A linked Pi has already said what it runs. One that is not (stopped, or
   // a build older than the link) is asked over SSH, as before.
   const pi=device=>{const entry=links.find(device.name);return entry.linked?linkedEntry(entry):describe(device);};
-  const [consoles,live]=await Promise.all([Promise.all(config.devices.map(pi)),publishedBuild()]);
+  const [consoles,online]=await Promise.all([Promise.all(config.devices.map(pi)),publishedBuild()]);
   const tabs=links.all().filter(entry=>entry.target==="web" && entry.linked).map(linkedEntry);
   const web=webBuild();
   return {tree:{build:tree.id,sourceCommit:tree.sourceCommit,sourceDirty:tree.sourceDirty},
-    devices:[...[...consoles,...tabs].map(entry=>({...entry,current:entry.build===tree.id})),
+    devices:[...[...consoles,...tabs].map(entry=>({...entry,current:entry.build===tree.id,
+        following:live?live.isFollowing(links.find(entry.name)):false})),
       {name:"play",target:"web",host:`127.0.0.1:${config.port}/play/`,online:true,build:web,current:web===tree.id},
-      {name:"published",target:"web",host:new URL(PUBLISHED).host,online:live!==null,build:live,current:live===tree.id}]};
+      {name:"published",target:"web",host:new URL(PUBLISHED).host,online:online!==null,build:online,current:online===tree.id}]};
 }
 
 // One build or one install at a time: a second request waits its turn.
@@ -216,16 +220,28 @@ async function buildPi() {
   catch(error) { throw Object.assign(new Error(`The Pi build failed.\n${error.message}`),{status:422}); }
   return manifests.check(JSON.parse(fs.readFileSync(path.join(ROOT,"build","pi","build.json"),"utf8")));
 }
+// The browser build of the tree as it is now, which /play/ serves.
+const webManifest=()=>manifests.check(JSON.parse(fs.readFileSync(path.join(ROOT,"build","web","build.json"),"utf8")));
+async function buildWeb() {
+  try { await command("make",["web",`NODE=${process.execPath}`],600_000,{cwd:ROOT}); }
+  catch(error) { throw Object.assign(new Error(`The browser build failed.\n${error.message}`),{status:422}); }
+  return webManifest();
+}
 // Put a build on a console: the one named, kept from an earlier `make pi`,
 // or else the tree as it is now.
 const DEFAULT_SETTINGS={"host.conf":HOST_CONFIG,"launcher.conf":path.join(ROOT,"config","launcher.conf")};
+async function installBuild(device, build) {
+  const done=await deploy.install(device,build,{defaults:Object.fromEntries(Object.entries(DEFAULT_SETTINGS).filter(([,file])=>fs.existsSync(file)))});
+  links.retry(device.name); // a restarted console listens again
+  return done;
+}
 function install(device, id) {
   return inTurn(async()=>{
     let build;
     if(id) { try { build=store.read("pi",id); } catch(error) { throw Object.assign(error,{status:404}); } }
     else build=await buildPi();
-    const done=await deploy.install(device,build,{defaults:Object.fromEntries(Object.entries(DEFAULT_SETTINGS).filter(([,file])=>fs.existsSync(file)))});
-    links.retry(device.name); // a restarted console listens again
+    const done=await installBuild(device,build);
+    live?.noted(device.name,build);
     return done;
   });
 }
@@ -420,7 +436,15 @@ async function handle(request, response) {
     if (request.method === "GET" && url.pathname === "/api/status") return await routes.status(request, response, device());
     if (request.method === "GET" && url.pathname === "/api/games") return await routes.games(request, response);
     if (request.method === "PUT" && url.pathname === "/api/boot") return await routes.boot(request, response, device());
-    if (request.method === "GET" && url.pathname === `${LINK}/stream`) return links.stream(request, response, url.searchParams.get("console"));
+    if (request.method === "GET" && url.pathname === `${LINK}/stream`) return links.stream(request, response, url.searchParams.get("console"), url.searchParams.get("tab"));
+    // Following: which consoles take the tree as it changes, and what was sent.
+    if (request.method === "GET" && url.pathname === "/api/live") return json(response, 200, live.state());
+    if (request.method === "POST" && (url.pathname === "/api/follow" || url.pathname === "/api/pin")) {
+      const names = (await requestBody(request)).consoles;
+      if (!Array.isArray(names) || !names.length || names.some(name => typeof name !== "string"))
+        return json(response, 400, { error: 'Name the consoles: {"consoles":["chirky-2","web-1"]}' });
+      return json(response, 200, url.pathname === "/api/follow" ? await live.follow(names) : live.pin(names));
+    }
     if (request.method === "POST" && url.pathname === `${LINK}/send`) return await links.send(request, response, url.searchParams.get("console"));
     if (request.method === "POST" && url.pathname === "/api/control") return await routes.control(request, response, consoleName());
     if (request.method === "POST" && url.pathname === "/api/capture") return await routes.capture(request, response, consoleName(), Number(url.searchParams.get("frames") || 600));
@@ -539,6 +563,11 @@ async function handle(request, response) {
 
 function startServer() {
   links = new Links(config.devices);
+  live = new Live({identity:treeIdentity,buildPi,buildWeb,installPi:installBuild,devices:config.devices,links,inTurn});
+  try { live.remember(webManifest()); } catch { /* no browser build yet */ }
+  // A following console that comes back may have missed a change.
+  links.onHello = entry => { if(live.isFollowing(entry))live.changed(`${entry.name} arrived`); };
+  watch(ROOT,()=>live.changed());
   http.createServer(handle).listen(config.port,"127.0.0.1",()=>{
     console.log(`Chirky Workshop: http://127.0.0.1:${config.port}`);
   });

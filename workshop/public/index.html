@@ -23,8 +23,9 @@
       <div class="page-heading"><h2>Devices</h2><p>Every console this workshop knows, and the build each is running.</p></div>
       <section class="panel devices-panel">
         <div class="panel-head"><div><span class="eyebrow">This checkout</span><h2 id="treeBuild">—</h2></div><button id="refreshDevicesBtn" class="button compact">Refresh</button></div>
-        <div class="devices-scroll"><table class="devices"><thead><tr><th scope="col">Device</th><th scope="col">Build</th><th scope="col">Showing</th><th scope="col">TV</th><th scope="col">Sound</th><th scope="col">Picture</th></tr></thead><tbody id="deviceRows"><tr><td colspan="6">Looking for consoles…</td></tr></tbody></table></div>
-        <p class="help-text">Select a Pi to use it for everything below. A build marked current matches this checkout as it is now.</p>
+        <div class="devices-scroll"><table class="devices"><thead><tr><th scope="col">Device</th><th scope="col">Build</th><th scope="col">Updates</th><th scope="col">Showing</th><th scope="col">TV</th><th scope="col">Sound</th><th scope="col">Picture</th></tr></thead><tbody id="deviceRows"><tr><td colspan="7">Looking for consoles…</td></tr></tbody></table></div>
+        <p class="help-text">Select a Pi to use it for everything below. A build marked current matches this checkout as it is now. A console that is following takes each change to the project as it is saved; one that is not keeps its build.</p>
+        <pre id="liveStatus" class="live-status" hidden></pre>
       </section>
       <div class="page-heading"><h2>Console</h2><p>See and control what’s running on <span id="selectedDeviceName">the Pi</span>.</p></div>
       <div class="hero-grid">      <article class="panel monitor-panel">

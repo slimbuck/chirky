@@ -129,7 +129,11 @@ No module has a display buffer, a context or a flip of its own.
 `link_bridge.h` carries the developer link's lines to and from
 `web/player.js`, which opens the link only when the page names a workshop:
 the workshop adds that one `<meta>` line as it serves `/play/`, and the
-built and published page has none.
+built and published page has none. Told that the build has changed, the
+player asks for `build.json` and its lists again; a game's files and module
+are fetched each time it starts, and a module whose bytes have changed is
+loaded beside the old one under a name carrying its fingerprint, because a
+module stays loaded under its name for the life of the page.
 `console_bridge.h` transports manifest metadata, raw input, localStorage mapping
 results and browser actions to the portable console. Display calibration is
 portable console code exposed by the Linux capability; fullscreen and muting
@@ -210,10 +214,20 @@ holds with the manifest, so it needs no record of what it did before, and
 removes only files the previous manifest listed. It uses SSH directly and
 not the link, so it can install on a console of any age.
 
+A deploy restarts the least that runs what it installed: the service, the
+console, the game on screen, or nothing, in which case the console is only
+told to read which build it now is. It refuses a build that lists a file
+outside the places it asks a console about, since such a file would be
+copied on every install.
+
 `workshop/link.js` keeps one link per console (an SSH session to each Pi,
 an event stream to each tab) and `workshop/saves.js` keeps saves by name in
-`build/saves/`. `docs/workshop.md` has the plan these are the first three
-stages of.
+`build/saves/`. `workshop/live.js` watches the tree and brings each console
+that is following to it: it builds every target that has a follower before
+it sends anything, installs on a Pi through `deploy.js`, and tells a tab,
+from the difference between the two browser manifests, to `refresh`,
+`reload` or `restart`. `docs/workshop.md` has the plan these are the first
+four stages of.
 
 ## Validation
 

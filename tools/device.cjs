@@ -14,10 +14,13 @@ const USAGE = `usage: node tools/device.cjs <command>
   list [--json]                         every console, its build and what it shows
   deploy <pi>... | --all [--build <id>] build the tree (make pi) and install what differs;
                                         --build installs a build this checkout made earlier
+  follow <console>... | --all           keep these consoles on the tree as it changes: each
+                                        save is built and sent, and what it changed restarts
+  pin <console>... | --all              stop: a pinned console keeps the build it has
+  updates [--json]                      who is following, and what was last sent
   launch <console> <game>               start a game
   menu <console>                        back to the launcher
-  reload <console>                      take the installed build again: a Pi restarts the
-                                        running game, a tab loads its page again
+  reload <console>                      start the running game again from its files
   snapshot <console> [file.png]         a picture of what the console is showing
   logs <console> [--lines <n>]          what the console has written
   timing <console> on|off               the frame-timing overlay
@@ -66,9 +69,10 @@ async function list(json) {
   const data = await request('/api/devices');
   if (json) return console.log(JSON.stringify(data, null, 2));
   console.log(`This checkout: build ${data.tree.build}${data.tree.sourceDirty ? ' (modified since its commit)' : ''}\n`);
-  console.log(table([['DEVICE', 'TARGET', 'BUILD', '', 'SHOWING', 'TV', 'SOUND', 'PICTURE', 'ADDRESS'],
+  console.log(table([['DEVICE', 'TARGET', 'BUILD', '', 'UPDATES', 'SHOWING', 'TV', 'SOUND', 'PICTURE', 'ADDRESS'],
     ...data.devices.map(device => [device.name, device.target,
       device.build || (device.online ? 'not recorded' : '-'), device.build ? (device.current ? 'current' : 'differs') : '',
+      'following' in device ? (device.following ? 'following' : 'pinned') : '-',
       showing(device), device.status?.tv || '-', device.status?.sound_output || '-',
       device.status ? `${device.status.viewport_width}x${device.status.viewport_height}` : '-', device.host])]));
 }
@@ -79,6 +83,34 @@ async function deploy(names, build) {
   for (const name of names) {
     try { console.log((await request(`/api/deploy?${query({ device: name, build })}`, { method: 'POST', timeout: 900000 })).output); }
     catch (error) { console.error(`${name}: ${error.message}`); process.exitCode = 1; }
+  }
+}
+
+// What one live update did, a line for each console it reached.
+function printUpdate(update) {
+  if (update.error) { console.error(`Nothing was sent to any console.\n${update.error}`); process.exitCode = 1; return; }
+  for (const text of Object.values(update.consoles)) console.log(text);
+  if (!update.ok) process.exitCode = 1;
+}
+
+// names: null for every console that can follow.
+async function following(route, names) {
+  if (!names) names = (await request('/api/devices')).devices.filter(device => 'following' in device).map(device => device.name);
+  const answer = await request(`/api/${route}`, { method: 'POST', timeout: 900000, body: { consoles: names } });
+  if (route === 'pin') return console.log(`Pinned: ${names.join(', ')}. ${answer.following.length ? `Still following: ${answer.following.join(', ')}.` : 'Nothing is following.'}`);
+  console.log(`Following: ${answer.following.join(', ')}.`);
+  if (answer.update) printUpdate(answer.update);
+  else console.log('Each already has the build of the tree as it is.');
+}
+
+async function updates(json) {
+  const state = await request('/api/live');
+  if (json) return console.log(JSON.stringify(state, null, 2));
+  console.log(state.following.length ? `Following: ${state.following.join(', ')}.` : 'Nothing is following. Start with: node tools/device.cjs follow <console>');
+  for (const update of state.updates.slice(-10)) {
+    console.log(`\n${update.at.slice(11, 19)}  build ${update.build}  ${update.reason}  (${update.seconds} s)`);
+    if (update.error) console.log(update.error.split('\n').map(line => `  ${line}`).join('\n'));
+    for (const text of Object.values(update.consoles)) console.log(`  ${text}`);
   }
 }
 
@@ -127,6 +159,12 @@ async function run([name, ...rest]) {
     if (parsed && (all ? !parsed.positions.length : parsed.positions.length)) return deploy(all ? null : parsed.positions, parsed.found.build);
     return false;
   }
+  if (name === 'follow' || name === 'pin') {
+    const all = rest.includes('--all'), names = rest.filter(argument => argument !== '--all');
+    if (names.some(argument => argument.startsWith('--')) || (all ? names.length : !names.length)) return false;
+    return following(name, all ? null : names);
+  }
+  if (name === 'updates' && rest.every(argument => argument === '--json')) return updates(rest.includes('--json'));
   const [device, ...words] = rest;
   if (name === 'saves') return saves(rest);
   if (!device || device.startsWith('--')) return false;

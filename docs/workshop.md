@@ -89,6 +89,7 @@ Three rules follow from the table.
 | Web build | `make web` on the developer's machine. `tools/web-assets.js` writes `build/web/build.json`: build id, source commit, per-game digests and a SHA-256 for every file. chirky.org serves each release under `releases/<identity>/`. |
 | Pi build | `make pi` on the developer's machine cross-compiles the console and every game into `build/pi/` in seconds and writes its `build.json`. The workshop installs it on a chosen Pi by copying only the files that differ. A Pi compiles nothing. Provisioning a new Pi still copies source and compiles there. |
 | Console control | One link to every console: one JSON line each way, the same commands on a Pi and in a browser tab (`src/link.h`). A Pi's console listens on `run/link.sock`, reached through one SSH session the workshop keeps open; a tab the workshop served calls back to it. `node tools/device.cjs` has a command for each action. `run/control.fifo` takes the same commands with no reply, and `run/status.json` holds the link's status line, for scripts on the Pi itself. Installing a build and restarting a console still use SSH directly, so they work on a console of any age. |
+| Live updates | A console marked as following takes each change to the tree as it is saved: the workshop watches the tree, builds the targets that have a follower, and sends each console what differs. A console restarts the least that runs the change. Every other console is pinned and is never touched. `node tools/device.cjs follow|pin|updates`. |
 | What is running where | Every build has an id, shown in each console's Settings. The workshop lists its configured Pis, every tab linked to it, its own `/play/` build and the published site, with the id each reports and what each is showing. |
 | Browser install | None. Every visit fetches the build. |
 | Game data | Each game's files under `games/<id>/`, loaded through the asset calls. Buttonbrook's story and world are compiled in (`games/bb-town/play/data.h`), so content changes need a rebuild. |
@@ -253,8 +254,8 @@ Built.
   console: `command`, with a number the result repeats. A console ignores
   what it does not understand, so a newer workshop can still list and
   update an older console; installing never goes through the link.
-- Commands: `menu`, `launch <game>`, `settings input|display`, `reload`,
-  `launcher-reload`, `snapshot`, `timing on|off`, `tv <id>`, `sound <id>`,
+- Commands: `menu`, `launch <game>`, `settings input|display`, `refresh`,
+  `reload`, `restart`, `launcher-reload`, `snapshot`, `timing on|off`, `tv <id>`, `sound <id>`,
   `capture <frames>`, `quit`, `poweroff`, `saves <game>` and
   `save get|put|clear <game> <record>`.
 - Pi: the console listens on `run/link.sock`, a socket only its own user
@@ -296,25 +297,64 @@ the link; the kernel collector's samples are not reaching the console.
 
 ### 4. Live updates
 
-- The workshop watches the tree. A changed file is classified by what it
-  belongs to: a game's data, a game's source, or the console.
-- Data: the file is sent to every device marked as following; the running
-  game restarts with it. Restarting is the rule for every game. A call that
-  lets a game take changed data without restarting is added with its first
-  consumer (stage 5), not before.
-- Game source: that game is rebuilt for each target that has a following
-  device, the module is sent, and the game restarts. On a Pi the new module
-  replaces the old. In the browser it loads as a new module under its
-  fingerprint; the old one's memory is reclaimed when the page next reloads.
-- Console source: full rebuild; the Pi restarts its console and the tab
-  reloads.
-- A device is either following (updates arrive as files change) or pinned
-  (it keeps its build until told otherwise). New devices start pinned.
-- Devices in one network session are updated together.
+Built.
 
-Checks: saving a level in an existing editor reaches a Pi and a tab without
-a manual step; an edit that fails to compile changes no device and reports
-the compiler's message; a pinned device is never touched.
+- A console is either following or pinned. Every console starts pinned,
+  and a pinned console is never sent anything. `node tools/device.cjs follow
+  <console>...` (or the checkbox in the workshop's Devices table) starts a
+  Pi or a tab following and brings it to the tree as it is at once; `pin`
+  stops it. Following is kept by the running workshop, so starting the
+  workshop again pins everything.
+- The workshop watches the tree (`workshop/live.js`). When a file that a
+  build is made from is saved, and once nothing has been written for a
+  quarter of a second, it works out what the tree would build now
+  (`tools/build-manifest.cjs`, the same identity every build carries). If a
+  following console is not on that build, the targets with a follower are
+  built: `make pi` when a Pi follows, `make web` when a tab does.
+- Every target is built before anything is sent. A build that fails sends
+  nothing to any console and reports the compiler's message
+  (`node tools/device.cjs updates`, the Devices panel and the workshop's own
+  output).
+- A Pi is then given the files that differ, by the same deploy as an
+  install. A tab is told to take what the workshop now serves. Each
+  restarts the least that runs the change:
+
+  | What changed | A Pi | A tab |
+  | --- | --- | --- |
+  | Data or code of the game on screen | That game starts again (`reload`) | That game starts again (`reload`) |
+  | Data or code of another game, or nobody is in a game | Nothing restarts; the console reads which build it is (`refresh`) | Nothing restarts (`refresh`) |
+  | The console's code, the launcher's files, a game's manifest, the set of games | The console restarts, and a game on screen is started again | The page loads again (`restart`) and returns to its game |
+
+- In a tab a changed game module loads beside the old one under a name
+  that carries its fingerprint, with no page load; the old one's memory
+  comes back when the page next loads. A tab keeps its name (`web-1`) and
+  its following across page loads.
+- `refresh` (read again which build this is) and `restart` (start the
+  console again; a page loads again) are new commands of the link. A
+  deploy now sends `refresh` where it used to restart a console that had
+  nothing on screen to change, so a data edit no longer restarts a console
+  sitting at its launcher.
+- Restarting the game is the rule for every game. A call that lets a game
+  take changed data without restarting is added with its first consumer
+  (stage 5), not before.
+- There are no network sessions yet, so "devices in one session are updated
+  together" is, for now, that every following console is updated in the
+  same pass, after every build has succeeded.
+
+Checked on a Pi 3 B+ and a Chrome tab, both following, with the second Pi
+pinned: a changed level file reached both in about 2 seconds and the game
+on each started again; saving the same level through the workshop's editor
+did the same with no other step; a changed line of a game's C reached both
+in about 3 seconds, the tab without loading its page; code that does not
+compile changed neither and the compiler's message was reported; a change
+to the page's own files reloaded the tab, which kept its name and its
+following; a data change while the Pi sat at its launcher restarted
+nothing. The pinned Pi's console process and its installed `build.json`
+were the same afterwards as before.
+
+Not done: a pinned tab is sent nothing, but the workshop serves every tab
+the working tree's files, so a pinned tab still reads them when it starts a
+game or loads its page. A tab keeps a build of its own from stage 6.
 
 ### 5. Buttonbrook's data as files
 

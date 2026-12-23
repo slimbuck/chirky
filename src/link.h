@@ -47,8 +47,15 @@ struct link_services {
        ,"key":value */
     void (*hello)(void *,struct link_text *);
     void (*status)(void *,struct link_text *);
-    /* Take the installed build again: the running game, with its data. */
+    /* Read again which build is installed here, and say so. Nothing on
+       screen changes. */
+    bool (*refresh)(void *);
+    /* refresh, and start the running game again from its files as they are
+       now: its code and its data. */
     bool (*reload)(void *);
+    /* Start the console itself again. A host whose console is restarted
+       from outside (a Pi's, by its service) leaves this out. */
+    bool (*restart)(void *);
     /* Read the launcher's saved menu again. */
     bool (*launcher_reload)(void *);
     /* Send the next frame drawn as a snapshot message carrying this id. */
@@ -72,6 +79,7 @@ struct chirky_link {
     /* What the last status said, for chirky_link_changed. */
     int told_screen,told_game;
     bool told_loading,told;
+    char told_build[32];
     char error[160];
 };
 

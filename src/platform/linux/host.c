@@ -1254,6 +1254,12 @@ static void link_hello_service(void *context,struct link_text *out)
     char driver[192];snprintf(driver,sizeof(driver),"%s, %s",renderer?renderer:"unknown",version?version:"unknown");
     link_text_format(out,",\"driver\":");link_text_string(out,driver,strlen(driver));
 }
+static bool link_refresh_service(void *context)
+{
+    struct host *host=context;
+    read_build(host);write_status(host);
+    return true;
+}
 static bool link_reload_service(void *context)
 {
     struct host *host=context;
@@ -1348,7 +1354,7 @@ static struct chirky_link *host_link(struct host *host)
 {
     host->link.console=&host->console;
     host->link.services=(struct link_services){.context=host,.target="pi",
-        .hello=link_hello_service,.status=link_status_service,.reload=link_reload_service,
+        .hello=link_hello_service,.status=link_status_service,.refresh=link_refresh_service,.reload=link_reload_service,
         .launcher_reload=link_launcher_service,.snapshot=link_snapshot_service,.timing=link_timing_service,
         .setting=link_setting_service,.capture=link_capture_service,.stop=link_stop_service,
         .save_list=save_store_list,.save_read=save_store_read,.save_write=save_store_write,.save_clear=save_store_clear};

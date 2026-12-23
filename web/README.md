@@ -61,7 +61,10 @@ listed, commanded and looked at like a Pi (`node tools/device.cjs list`,
 then `launch`, `snapshot`, `logs` or `saves` with the tab's name, such as
 `web-1`). The workshop adds the one `<meta name="chirky-workshop">` line
 that tells the player where; `build/web/index.html` has none, so a static or
-published copy opens no link.
+published copy opens no link. `node tools/device.cjs follow web-1` then keeps
+that tab on the project as it changes: `make web` runs for each save, and the
+tab restarts its game, or loads its page again when the console itself
+changed.
 
 The workshop serves runtime assets directly from the working tree. **Restart**
 reloads them without recompiling. The editor's **Save and play in browser**

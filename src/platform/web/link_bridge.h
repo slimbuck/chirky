@@ -6,7 +6,8 @@ static struct chirky_link link;
 static bool link_snapshot_wanted;
 static unsigned link_snapshot_id;
 EM_JS(void,link_send_lines,(const char *lines),{Module.onLinkSend(UTF8ToString(lines));});
-EM_JS(void,link_reload_page,(void),{Module.onLinkReload();});
+EM_JS(void,link_refresh_build,(int game),{Module.onLinkRefresh(game);});
+EM_JS(void,link_restart_page,(void),{Module.onLinkRestart();});
 EM_JS(void,link_agent,(char *out,int size),{stringToUTF8(navigator.userAgent,out,size);});
 EM_JS(int,link_save_names,(const char *game,char *out,int size),{
     const names=Module.onSaveList(UTF8ToString(game));
@@ -37,8 +38,15 @@ static void link_status_service(void *unused,struct link_text *out)
     link_text_format(out,",\"width\":%d,\"height\":%d,\"viewport_width\":%d,\"viewport_height\":%d",
         CHIRKY_FRAMEBUFFER_WIDTH,CHIRKY_FRAMEBUFFER_HEIGHT,api.screen_width,api.screen_height);
 }
-/* A page takes the build its address serves by loading again. */
-static bool link_reload_service(void *unused){(void)unused;link_reload_page();return true;}
+/* The page asks its address what it serves now (the build's id and its
+   lists of files) and reports back through web_link_build. With a game, it
+   then starts that game again: its files and its module are fetched afresh,
+   and a module that differs loads beside the old one under its own name. */
+static bool link_refresh_service(void *unused){(void)unused;link_refresh_build(-1);return true;}
+static bool link_reload_service(void *unused)
+{(void)unused;link_refresh_build(console.loading || console.game_active?console.game:-1);return true;}
+/* Console code is the page: it takes a new one by loading again. */
+static bool link_restart_service(void *unused){(void)unused;link_restart_page();return true;}
 static bool link_snapshot_service(void *unused,unsigned id)
 {(void)unused;link_snapshot_wanted=true;link_snapshot_id=id;return true;}
 static size_t link_save_list_service(void *unused,const char *game,char *out,size_t capacity)
@@ -48,7 +56,8 @@ static bool link_save_clear_service(void *unused,const char *game,const char *ke
 static void link_init(void)
 {
     link=(struct chirky_link){.console=&console,.services={.target="web",
-        .hello=link_hello_service,.status=link_status_service,.reload=link_reload_service,
+        .hello=link_hello_service,.status=link_status_service,.refresh=link_refresh_service,
+        .reload=link_reload_service,.restart=link_restart_service,
         .snapshot=link_snapshot_service,.save_list=link_save_list_service,
         .save_read=save_read_api,.save_write=save_write_api,.save_clear=link_save_clear_service}};
 }
@@ -76,6 +85,12 @@ EMSCRIPTEN_KEEPALIVE void web_link_poll(void)
     if(!chirky_link_changed(&link))return;
     struct link_text out={0};
     chirky_link_status(&link,&out);link_send(&out);
+}
+/* Which build the page now is. */
+EMSCRIPTEN_KEEPALIVE void web_link_build(const char *build)
+{
+    snprintf(build_id,sizeof(build_id),"%s",build?build:"");
+    web_link_poll();
 }
 EMSCRIPTEN_KEEPALIVE void web_link_receive(const char *line)
 {

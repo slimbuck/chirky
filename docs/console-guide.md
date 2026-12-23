@@ -202,6 +202,9 @@ browser tab alike. A tab is linked when it was opened from the workshop's
 
 ```sh
 node tools/device.cjs list                       # every console, its build and what it shows
+node tools/device.cjs follow chirky-2 web-1      # keep these on the project as it changes
+node tools/device.cjs pin chirky-2               # stop: it keeps the build it has
+node tools/device.cjs updates                    # who is following, and what was last sent
 node tools/device.cjs launch chirky-2 bb-town    # start a game
 node tools/device.cjs menu web-1                 # back to the launcher
 node tools/device.cjs snapshot chirky-2 shot.png # the frame as drawn, 320x240
@@ -219,8 +222,22 @@ A kept save is the records themselves, in `build/saves/<game>/<label>/`,
 and goes onto any console; a running game is stopped while its saves change
 and started again. A console that cannot do something says so (a tab has no
 timing overlay), and the command exits 1. The other commands are `reload`
-(the game on screen, from its files), `launcher-reload`, `settings input`,
-`settings display`, `sound <id>`, `quit` and `poweroff`.
+(start the game on screen again from its files), `refresh` (read again which
+build is installed), `restart` (a tab loads its page again),
+`launcher-reload`, `settings input`, `settings display`, `sound <id>`, `quit`
+and `poweroff`.
+
+A console that is **following** takes each change to the project as it is
+saved, with no other step: edit a level, a sound or a line of a game's C,
+and a second or three later the game on that console starts again with it.
+Tick **Updates** beside a console in the Devices table, or use `follow`.
+The workshop builds first and sends nothing if the build fails; `updates`
+and the Devices panel show the compiler's message. A change to the console
+itself restarts the console (a tab loads its page again and returns to its
+game); a change that does not affect what is on screen restarts nothing.
+Every console starts **pinned** and a pinned console is never touched.
+Following lasts while the workshop runs: start it again and every console
+is pinned.
 
 On the Pi itself the same lines can be written to `run/control.fifo`, which
 gives no reply, and `run/status.json` holds the console's current status

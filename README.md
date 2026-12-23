@@ -138,6 +138,11 @@ commands, a Pi or a browser tab opened from its `/play/` (listed as `web-1`,
 and `saves put` move a game's saves between consoles. See
 [the console guide](docs/console-guide.md#commands).
 
+`node tools/device.cjs follow <console>...` keeps a Pi or a tab on the
+project as it changes: each save is built and sent, and the game it changed
+starts again a second or three later. A build that fails sends nothing.
+`pin` stops it, and every console starts pinned.
+
 The workshop's **Devices** table, and `node tools/device.cjs list` while the
 workshop is running, show every console and the build each is running:
 

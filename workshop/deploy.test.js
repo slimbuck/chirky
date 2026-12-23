@@ -9,7 +9,7 @@ const made={id:"1234567",sourceCommit:"1234567".padEnd(40,"0"),sourceDirty:false
 // A build whose files hold their own names, unless given other contents.
 const build=(names,contents={})=>manifests.manifest("pi",made,
   Object.fromEntries(names.map(name=>[name,digest(contents[name]??name)])));
-const FILES=["build/chirky-host","build/games/alpha.so","build/games/beta.so","games/alpha/game.conf","games/alpha/assets/sprites.png",
+const FILES=["build/chirky-host","build/chirky-link","build/games/alpha.so","build/games/beta.so","games/alpha/game.conf","games/alpha/assets/sprites.png",
   "games/beta/game.conf","assets/launcher/art.png","deploy/chirky.service","deploy/install-service.sh","tools/gpu-profiler.py"];
 const playing=game=>({mode:"game",game}), launcher={mode:"launcher",game:""};
 
@@ -27,19 +27,28 @@ test("the least is restarted that runs what changed",()=>{
   assert.equal(plan(change("build/games/alpha.so"),before,held,playing("alpha")).action,"game");
   // Another game's files: the running game is left alone.
   const other=plan(change("games/beta/game.conf"),before,held,playing("alpha"));
-  assert.deepEqual([other.copy,other.action,other.relaunch],[["games/beta/game.conf"],null,null]);
-  // Nobody is in a game: the console starts again and reads everything.
+  // It is only told which build it now is.
+  assert.deepEqual([other.copy,other.action,other.relaunch],[["games/beta/game.conf"],"refresh",null]);
+  assert.equal(plan(change("assets/launcher/art.png"),before,held,playing("alpha")).action,"refresh");
+  // Nobody is in a game. What the launcher read at start (its own files, a
+  // game's manifest) starts the console again; a game's data or module,
+  // read when that game starts, does not.
   assert.equal(plan(change("games/beta/game.conf"),before,held,launcher).action,"console");
+  assert.equal(plan(change("assets/launcher/art.png"),before,held,launcher).action,"console");
+  assert.equal(plan(change("games/alpha/assets/sprites.png"),before,held,launcher).action,"refresh");
+  assert.equal(plan(change("build/games/beta.so"),before,held,launcher).action,"refresh");
+  // The relay is started by each link session; no console restarts for it.
+  assert.equal(plan(change("build/chirky-link"),before,held,launcher).action,"refresh");
   // The console itself: restarted, and the game put back on screen.
   const host=plan(change("build/chirky-host"),before,held,playing("alpha"));
   assert.deepEqual([host.action,host.relaunch],["console","alpha"]);
   // The service's files, or a console with no service yet: installed.
   assert.equal(plan(change("deploy/chirky.service"),before,held,launcher).action,"service");
   assert.equal(plan(before,before,held,launcher,false).action,"service");
-  // Same files under a new id: the console shows the id it read at start.
+  // Same files under a new id: the console reads which build it is.
   const renamed={...before,id:"7654321",sourceCommit:"7654321".padEnd(40,"0")};
-  assert.equal(plan(renamed,before,held,launcher).action,"console");
-  assert.equal(plan(renamed,before,held,playing("alpha")).action,null);
+  assert.equal(plan(renamed,before,held,launcher).action,"refresh");
+  assert.equal(plan(renamed,before,held,playing("alpha")).action,"refresh");
 });
 
 test("a game that left the build is removed, and only what a build owned",()=>{
@@ -58,7 +67,9 @@ test("a build cannot name a console's own files",()=>{
     assert.equal(owned(name),false,name);
   for(const name of FILES)assert.equal(owned(name),true,name);
   const bad={...build(FILES)};bad.files={...bad.files,"config/host.conf":digest("x")};
-  assert.throws(()=>plan(bad,null,{},null),/outside/);
+  assert.throws(()=>plan(bad,null,{},null),/a deploy does not look for .*: /);
+  // Nor a file where a deploy never looks: it would be copied every time.
+  assert.throws(()=>plan(build([...FILES,"build/other-program"]),null,{},null),/does not look for .*: build\/other-program/);
   // An old manifest naming one is not obeyed either.
   const old={...build(FILES)};old.files={...old.files,"config/host.conf":digest("x")};
   assert.deepEqual(plan(build(FILES),old,{...old.files},launcher).remove,[]);

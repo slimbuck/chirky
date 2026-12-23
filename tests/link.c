@@ -15,6 +15,7 @@ static void unload(void *context){((struct fixture *)context)->unloads++;}
 static void hello(void *context,struct link_text *out){(void)context;link_text_format(out,",\"driver\":\"test\"");}
 static void status(void *context,struct link_text *out){(void)context;link_text_format(out,",\"pid\":7,\"width\":320");}
 static bool reload(void *context){((struct fixture *)context)->reloads++;return true;}
+static bool refresh(void *context){((struct fixture *)context)->console.build="def5678";return true;}
 static bool snapshot(void *context,unsigned id){struct fixture *f=context;f->snapshots++;f->snapshot_id=id;return true;}
 static bool timing(void *context,bool on){((struct fixture *)context)->timing=on;return true;}
 static bool setting(void *context,const char *key,const char *value)
@@ -57,7 +58,7 @@ static void init(struct fixture *f)
     const struct console_game games[]={{"alpha","Alpha",false},{"probe","Probe",true}};
     chirky_console_catalog(&f->console,games,2,CONSOLE_CAN_DISPLAY);
     f->link=(struct chirky_link){.console=&f->console,.services={.context=f,.target="pi",.hello=hello,.status=status,
-        .reload=reload,.snapshot=snapshot,.timing=timing,.setting=setting,.stop=stop,
+        .refresh=refresh,.reload=reload,.snapshot=snapshot,.timing=timing,.setting=setting,.stop=stop,
         .save_list=save_list,.save_read=save_read,.save_write=save_write,.save_clear=save_clear}};
 }
 /* What the console answers to one line. The text is the caller's to free. */
@@ -127,6 +128,14 @@ int main(void)
         "{\"type\":\"result\",\"id\":14,\"ok\":false,\"error\":\"This console has no tv setting \\\"other\\\"\"}\n");
     expect(&f,"{\"type\":\"command\",\"id\":15,\"command\":\"poweroff\"}","{\"type\":\"result\",\"id\":15,\"ok\":true}\n");
     assert(f.stops==1 && f.power);
+    /* A build installed under a running console: it says which it is now. */
+    out.size=0;chirky_link_status(&f.link,&out);assert(!chirky_link_changed(&f.link));
+    expect(&f,"{\"type\":\"command\",\"id\":30,\"command\":\"refresh\"}","{\"type\":\"result\",\"id\":30,\"ok\":true}\n");
+    assert(chirky_link_changed(&f.link));
+    out.size=0;chirky_link_status(&f.link,&out);
+    assert(strstr(out.data,"\"build\":\"def5678\"") && !chirky_link_changed(&f.link));
+    expect(&f,"{\"type\":\"command\",\"id\":31,\"command\":\"restart\"}",
+        "{\"type\":\"result\",\"id\":31,\"ok\":false,\"error\":\"This console cannot restart itself\"}\n");
     /* A host that cannot says so; nothing is half done. */
     expect(&f,"{\"type\":\"command\",\"id\":16,\"command\":\"launcher-reload\"}",
         "{\"type\":\"result\",\"id\":16,\"ok\":false,\"error\":\"This console cannot reload its launcher\"}\n");

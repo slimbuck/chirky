@@ -67,15 +67,45 @@ async function linkPost(){
 }
 function linkSend(lines){if(linkOpen){linkQueue+=lines;linkPost();}}
 function linkLog(text){linkSend(JSON.stringify({type:"log",text:String(text)})+"\n");}
+// tab: the same for every page this tab loads, so the workshop knows a tab
+// it has reloaded; console: this page alone.
+function linkTab(){
+  try{
+    let tab=sessionStorage.getItem("chirky-link-tab");
+    if(!tab){tab=directorSession();sessionStorage.setItem("chirky-link-tab",tab);}
+    return tab;
+  }catch{return "";}
+}
 function startLink(){
   if(!workshopLink)return;
   linkSession=directorSession();
-  const stream=new EventSource(`${workshopLink}/stream?console=${linkSession}`);
+  const stream=new EventSource(`${workshopLink}/stream?console=${linkSession}&tab=${linkTab()}`);
   stream.onopen=()=>{linkOpen=true;linkQueue="";shell._web_link_open();};
   stream.onmessage=event=>{if(!leaving)shell.ccall("web_link_receive",null,["string"],[event.data]);};
   stream.onerror=()=>{linkOpen=false;};
   window.addEventListener("error",event=>linkLog(`Error: ${event.message}`));
   window.addEventListener("pagehide",()=>stream.close());
+}
+// What this page's address serves now. The workshop says when that has
+// changed (src/link.h, refresh and reload): the build's id and its lists of
+// files are asked for again, and then, given a game, that game is started
+// again. Its files and its module are fetched afresh by loadGame.
+let buildFiles={};
+const buildIdOf=build=>typeof build?.id==="string" && /^[0-9a-f+]{1,31}$/.test(build.id)?build.id:"";
+async function refreshBuild(game){
+  const [build,assetFiles,gameConfigs]=await Promise.all(["build.json","assets.json","configs.json"]
+    .map(name=>checked(name).then(response=>response.json())));
+  const next=build?.files && typeof build.files==="object"?build.files:{};
+  // A large file that came after its game started is fetched again only
+  // when it is no longer the one this page holds.
+  for(const file of [...arrived])if(next["runtime/"+file]!==buildFiles["runtime/"+file])arrived.delete(file);
+  buildFiles=next;files=assetFiles;configs=gameConfigs;
+  const buildId=buildIdOf(build);
+  shell.ccall("web_link_build",null,["string"],[buildId]);document.documentElement.dataset.build=buildId;
+  if(game>=0 && !leaving){
+    navigation={push:false,level:new URLSearchParams(location.search).get("level")};
+    shell._web_console_launch(game);
+  }
 }
 let startupPercent=0;
 function startupProgress(percent){
@@ -633,7 +663,8 @@ async function start(){
   await loadFiles(shell,"launcher",()=>true,fraction=>startupProgress(85+10*fraction));
   startupProgress(95);await startupPaint();
   // Which build this is; Settings shows it, as a Pi's does.
-  const buildId=typeof build?.id==="string" && /^[0-9a-f+]{1,31}$/.test(build.id)?build.id:"";
+  const buildId=buildIdOf(build);
+  if(build?.files && typeof build.files==="object")buildFiles=build.files;
   if(!shell.ccall("web_init","number",["string"],[buildId]))throw new Error("Could not initialise the console");
   document.documentElement.dataset.build=buildId;
   ready=true;
@@ -655,13 +686,14 @@ async function createModule({default:create},wasmBinary){
     onLaunch:index=>loadGame(ids[index]),onStopped:gameStopped,onLoaded:onModuleLoaded,
     onOption:option=>{if(option===-6)requestConsoleFullscreen();else if(option===-7)toggleMute();},
     onButtonLabel,onButtonDevice,onDeviceLabel,onSaveKeyboard,onKeyboardConflict,onControllerInfo,onSaveController,onSaveRead,onSaveWrite,onSaveList,onSaveClear,
-    onLinkSend:linkSend,onLinkReload:()=>setTimeout(()=>location.reload(),150),
+    onLinkSend:linkSend,onLinkRestart:()=>setTimeout(()=>location.reload(),150),
+    onLinkRefresh:game=>{refreshBuild(game).catch(error=>linkLog(`Could not take the new build: ${error.message}`));},
     print:message=>{console.log(message);linkLog(message);},printErr:message=>{console.warn(message);linkLog(message);}});
 }
 // A game's large files (its descriptor's `background`) are fetched after it
 // has started. While one is on its way the asset store sees it as loading
 // (asset_platform_awaited); once here it stays for the next launch.
-const awaited=new Set(),arrived=new Set();
+const awaited=new Set(),arrived=new Set(),modules=new Map();
 function fetchLater(list){
   for(const file of list){
     if(arrived.has(file) || awaited.has(file) || !files.includes(file))continue;
@@ -713,14 +745,22 @@ async function loadGame(nextId){
         loadFiles(runtime,nextId,()=>sequence===loadSequence,()=>{},later)]);
       if(sequence!==loadSequence)return;
       fetchLater(later);
-      runtime.FS.writeFile("/"+descriptor.module,new Uint8Array(bytes));
+      // A module stays loaded under its name for the life of the page, so
+      // one whose bytes have changed since this page loaded it goes in
+      // beside the old one under a name of its own. The old one's memory
+      // comes back when the page next loads.
+      const digest=buildFiles[descriptor.module] || "",held=modules.get(nextId);
+      const module=!held?descriptor.module:held.digest===digest?held.name:
+        descriptor.module.replace(/\.wasm$/,`.${digest.slice(0,12) || Date.now().toString(16)}.wasm`);
+      modules.set(nextId,{digest,name:module});
+      runtime.FS.writeFile("/"+module,new Uint8Array(bytes));
       for(const [path,data] of loadedSounds)sounds.set(path,data);
       const config=descriptor.config;
       if(game.levelSetting && options.level && /^\d+$/.test(options.level)){
         const text=runtime.FS.readFile(config,{encoding:"utf8"}),setting=game.levelSetting;
         runtime.FS.writeFile(config,text.replace(new RegExp(`^${setting}=.*$`,"m"),"")+`\n${setting}=${Number(options.level)}\n`);
       }
-      const ok=await initializeModule(descriptor.module,config,sequence);
+      const ok=await initializeModule(module,config,sequence);
       if(sequence!==loadSequence)return;
       if(!ok)throw new Error("Could not initialise the game");
     }

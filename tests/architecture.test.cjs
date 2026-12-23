@@ -82,6 +82,21 @@ test("a console is linked to a workshop only where a workshop says so", () => {
     assert.doesNotMatch(source(file), /#include <(sys\/|unistd|emscripten|poll|fcntl)/, file);
 });
 
+test("live updates build before they send, and only to consoles that follow", () => {
+  const live = source("workshop/live.js");
+  // Both builds, then the consoles: an edit that does not compile reaches nobody.
+  const builds = live.indexOf("await this.buildWeb()"), sends = live.indexOf("await this.installPi(");
+  assert.ok(builds > 0 && live.indexOf("await this.buildPi()") < builds && builds < sends);
+  assert.match(live, /this\.following = new Set\(\)/, "every console starts pinned");
+  // One way onto a Pi, and a tab is only ever told to take what is served.
+  assert.doesNotMatch(live, /\bssh\b|\bscp\b|child_process/);
+  assert.match(source("workshop/server.js"), /installPi:installBuild/);
+  // The player takes a new build through the link's services, and a
+  // published page has no way to be told to.
+  assert.match(source("web/player.js"), /onLinkRefresh:/);
+  assert.match(source("src/platform/web/link_bridge.h"), /\.refresh=link_refresh_service,\s*\.reload=link_reload_service,\.restart=link_restart_service/);
+});
+
 test("production browser plumbing contains no hand-maintained game ids", () => {
   const plumbing = ["web/player.js", "tools/web-assets.js", "tools/web-package.cjs",
     "workshop/server.js"];

@@ -10,6 +10,7 @@ const zlib = require("zlib");
 const { sshArguments } = require("./devices");
 
 const LOG_LINES = 400;
+const TABS_REMEMBERED = 64;
 const LINE_LIMIT = 8 * 1024 * 1024;
 
 function gone(name, why) {
@@ -24,6 +25,7 @@ class Console {
     this.write = null; this.nextId = 1;
     this.waiting = new Map(); // "result 7", "snapshot 7", "profile ab12" -> { resolve, reject, timer }
     this.arrivals = [];
+    this.onHello = null; // called each time the console says hello
   }
 
   get linked() { return this.hello !== null && this.write !== null; }
@@ -53,6 +55,7 @@ class Console {
     if (message.type === "hello") {
       this.hello = message;
       for (const resolve of this.arrivals.splice(0)) resolve();
+      this.onHello?.(this);
     } else if (message.type === "status") this.status = message;
     else if (message.type === "log") {
       this.logs.push(String(message.text));
@@ -169,7 +172,28 @@ function agentName(agent) {
 class Links {
   constructor(devices = [], run = spawn) {
     this.pis = new Map(devices.map((device) => [device.name, linkPi(device, run)]));
-    this.tabs = new Map(); // the id a tab chose -> Console
+    this.tabs = new Map(); // the id a page chose -> Console
+    this.numbers = new Map(); // the key a tab keeps across its pages -> the number in its name
+    this.onHello = null; // called with a console each time it says hello
+    for (const pi of this.pis.values()) pi.entry.onHello = (entry) => this.onHello?.(entry);
+  }
+
+  // The number for a tab's name. A tab the workshop has seen keeps the one
+  // it had, so "web-1" is still web-1 after its page loads again; a second
+  // page showing the same key (a duplicated tab) is given its own.
+  number(key) {
+    const inUse = (number) => this.all().some((entry) => entry.name === `web-${number}`);
+    const kept = this.numbers.get(key);
+    if (kept && !inUse(kept)) return kept;
+    const reserved = new Set(this.numbers.values());
+    let number = 1;
+    while (inUse(number) || reserved.has(number)) number++;
+    if (!kept) {
+      this.numbers.set(key, number);
+      // Tabs long closed give their numbers back.
+      for (const old of [...this.numbers.keys()].slice(0, -TABS_REMEMBERED)) this.numbers.delete(old);
+    }
+    return number;
   }
 
   all() { return [...[...this.pis.values()].map((pi) => pi.entry), ...this.tabs.values()]; }
@@ -190,14 +214,19 @@ class Links {
   }
 
   retry(name) { this.pis.get(name)?.retry(); }
-  stop() { for (const pi of this.pis.values()) pi.stop(); }
+  stop() {
+    for (const pi of this.pis.values()) pi.stop();
+    for (const tab of [...this.tabs.values()]) tab.end();
+  }
 
-  // GET <link>/stream?console=<id>: a tab's commands, as server-sent events.
-  stream(request, response, id) {
+  // GET <link>/stream?console=<id>&tab=<key>: a tab's commands, as
+  // server-sent events. id: this page. key: the tab, whatever page it shows.
+  stream(request, response, id, tab) {
     if (!/^[A-Za-z0-9-]{8,64}$/.test(id || "")) { response.writeHead(400); return response.end(); }
-    let number = 1;
-    while (this.all().some((entry) => entry.name === `web-${number}`)) number++;
-    const entry = new Console(`web-${number}`, "web", "a browser tab");
+    const key = /^[A-Za-z0-9-]{8,64}$/.test(tab || "") ? tab : id;
+    const entry = new Console(`web-${this.number(key)}`, "web", "a browser tab");
+    entry.key = key;
+    entry.onHello = (arrived) => this.onHello?.(arrived);
     response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
     response.write(":\n\n");
     entry.write = (text) => response.write(`data: ${text.trimEnd()}\n\n`);
