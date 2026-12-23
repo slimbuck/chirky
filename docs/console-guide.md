@@ -151,9 +151,9 @@ install reloads a game; whatever installed the build wrote that file. A
 console with no `build.json` shows no build.
 The browser console shows its own in the same place.
 
-`run/status.json` reports these as `name`, `build`, `tv` and `sound_output`, and
-`tv <id>` or `sound <id>` written to `run/control.fifo` sets one without a
-controller (`tv sony`, `sound jack`).
+The console's status reports these as `name`, `build`, `tv` and
+`sound_output`, and the commands `tv <id>` and `sound <id>` set one without a
+controller (`tv sony`, `sound jack`); see "Commands" below.
 
 ## Saved settings
 
@@ -193,6 +193,39 @@ Select a Pi there to use it for everything else on the page.
 `node tools/device.cjs list` prints the same table, and `--json` the route's
 whole answer (`GET /api/devices`). Every other route that acts on a Pi takes
 `?device=<name>` and uses the first configured device without it.
+
+### Commands
+
+Every console the workshop can reach takes the same commands, a Pi and a
+browser tab alike. A tab is linked when it was opened from the workshop's
+`/play/`; it is listed as `web-1`, `web-2` and so on.
+
+```sh
+node tools/device.cjs list                       # every console, its build and what it shows
+node tools/device.cjs launch chirky-2 bb-town    # start a game
+node tools/device.cjs menu web-1                 # back to the launcher
+node tools/device.cjs snapshot chirky-2 shot.png # the frame as drawn, 320x240
+node tools/device.cjs logs chirky-2 --lines 40   # what the console wrote
+node tools/device.cjs timing chirky-2 on         # the frame timing overlay (Pi)
+node tools/device.cjs capture chirky-2 --frames 600   # a recording: docs/live-profiling.md
+node tools/device.cjs saves list chirky-2        # each game's saved records
+node tools/device.cjs saves keep chirky-2 bb-town start-of-cave
+node tools/device.cjs saves put web-1 bb-town start-of-cave
+node tools/device.cjs saves clear web-1 bb-town
+node tools/device.cjs command chirky-2 tv sony   # any other command
+```
+
+A kept save is the records themselves, in `build/saves/<game>/<label>/`,
+and goes onto any console; a running game is stopped while its saves change
+and started again. A console that cannot do something says so (a tab has no
+timing overlay), and the command exits 1. The other commands are `reload`
+(the game on screen, from its files), `launcher-reload`, `settings input`,
+`settings display`, `sound <id>`, `quit` and `poweroff`.
+
+On the Pi itself the same lines can be written to `run/control.fifo`, which
+gives no reply, and `run/status.json` holds the console's current status
+line. A Pi's console must be running a build with the link (any build from
+this checkout); `deploy` works on a console of any age.
 
 **Console** shows the snapshot, current state,
 health, startup, installation, restart, power, and logs. **Launcher** mirrors the

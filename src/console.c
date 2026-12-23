@@ -50,7 +50,7 @@ void chirky_console_home(struct chirky_console *c,bool settings)
 bool chirky_console_launch(struct chirky_console *c,int index,bool diagnostic)
 {
     chirky_console_home(c,diagnostic);
-    c->diagnostic=diagnostic;c->loading=true;
+    c->diagnostic=diagnostic;c->loading=true;c->game=index;
     for(int i=0;i<launcher_count(&c->launcher,diagnostic);i++)
         if(launcher_at(&c->launcher,diagnostic,i)->action==index) {
             if(diagnostic)c->settings_option=i;else c->selected_game=i;

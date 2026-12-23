@@ -58,6 +58,8 @@ struct chirky_console {
     unsigned input_options;
     struct launcher_config launcher;
     int selected_game,settings_option,selected_option,pause_option,display_option;
+    /* The catalog index of the game that is loading or running. */
+    int game;
     /* Presentation only: rows displaced from the fixed selection in shared menus. */
     float menu_offset,menu_velocity;
     bool settings_menu,controller_settings,display_settings,input_test,paused;

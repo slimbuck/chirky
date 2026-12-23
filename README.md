@@ -131,6 +131,13 @@ A Pi compiles nothing. `sh tools/setup.sh` fetches the compilers once per
 machine (`--check` only reports), and `make pi-test DEVICE=<name>` runs the
 Linux host's C tests on a Pi.
 
+While the workshop is running, every console it can reach takes the same
+commands, a Pi or a browser tab opened from its `/play/` (listed as `web-1`,
+`web-2`, ...): `node tools/device.cjs launch|menu|reload|snapshot|logs|timing|capture|saves`.
+`snapshot` writes a PNG of what that console is showing, and `saves keep`
+and `saves put` move a game's saves between consoles. See
+[the console guide](docs/console-guide.md#commands).
+
 The workshop's **Devices** table, and `node tools/device.cjs list` while the
 workshop is running, show every console and the build each is running:
 

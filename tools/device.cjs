@@ -1,18 +1,33 @@
-// What is running where, and putting a build on a console. Asks the
-// workshop, which must be running:
+// What is running where, and everything the workshop can do to a console.
+// Asks the workshop, which must be running:
 //   npm start --prefix workshop
 //
-//   node tools/device.cjs list [--json]
-//   node tools/device.cjs deploy <name>... | --all  [--build <id>]
-//
-// deploy builds the tree as it is (make pi) and installs what differs.
-// --build installs a build this checkout made earlier instead.
+// A console is named as `list` shows it: a Pi from the workshop's
+// configuration, or a browser tab playing the workshop's /play/ (web-1, ...).
+// Every command prints what it did and exits non-zero when it did not.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 
-const USAGE = ['usage: node tools/device.cjs list [--json]',
-  '       node tools/device.cjs deploy <name>... | --all  [--build <id>]'].join('\n');
+const USAGE = `usage: node tools/device.cjs <command>
+
+  list [--json]                         every console, its build and what it shows
+  deploy <pi>... | --all [--build <id>] build the tree (make pi) and install what differs;
+                                        --build installs a build this checkout made earlier
+  launch <console> <game>               start a game
+  menu <console>                        back to the launcher
+  reload <console>                      take the installed build again: a Pi restarts the
+                                        running game, a tab loads its page again
+  snapshot <console> [file.png]         a picture of what the console is showing
+  logs <console> [--lines <n>]          what the console has written
+  timing <console> on|off               the frame-timing overlay
+  capture <console> [--frames <n>]      record frames for tools/profile-report.py
+  command <console> <words>...          any control line: tv sony, sound jack, settings input
+  saves list <console> [game]           the saves a console holds
+  saves kept                            the saves this checkout keeps, in build/saves
+  saves keep <console> <game> <label>   copy a console's saves for a game into a kept set
+  saves put <console> <game> <label>    make a console's saves for a game a kept set's
+  saves clear <console> <game>          remove a console's saves for a game`;
 
 function address() {
   const directory = path.join(__dirname, '..', 'workshop');
@@ -21,22 +36,24 @@ function address() {
   return `http://127.0.0.1:${port}`;
 }
 
-async function request(route, method = 'GET', timeout = 30000) {
+async function request(route, { method = 'GET', timeout = 30000, body } = {}) {
   let response;
-  try { response = await fetch(address() + route, { method, signal: AbortSignal.timeout(timeout) }); }
-  catch (error) {
+  try {
+    response = await fetch(address() + route, { method, signal: AbortSignal.timeout(timeout),
+      ...(body ? { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } } : {}) });
+  } catch (error) {
     throw new Error(`The workshop is not answering at ${address()} (${error.cause?.code || error.message}). Start it with: npm start --prefix workshop`);
   }
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
-  return body;
+  const answer = await response.json();
+  if (!response.ok) throw new Error(answer.error || `Request failed (${response.status})`);
+  return answer;
 }
+const query = values => new URLSearchParams(Object.entries(values).filter(([, value]) => value !== undefined && value !== null));
 
 function showing(device) {
   if (!device.online) return 'unreachable';
-  if (device.target !== 'pi') return '-';
   const status = device.status;
-  if (!status) return 'stopped';
+  if (!status) return device.target === 'pi' ? 'stopped' : '-';
   return status.mode === 'game' || status.mode === 'paused' ? `${status.game}${status.mode === 'paused' ? ' (paused)' : ''}` : status.mode;
 }
 
@@ -60,23 +77,83 @@ async function list(json) {
 async function deploy(names, build) {
   if (!names) names = (await request('/api/devices')).devices.filter(device => device.target === 'pi').map(device => device.name);
   for (const name of names) {
-    const query = new URLSearchParams({ device: name, ...(build ? { build } : {}) });
-    try { console.log((await request(`/api/deploy?${query}`, 'POST', 900000)).output); }
+    try { console.log((await request(`/api/deploy?${query({ device: name, build })}`, { method: 'POST', timeout: 900000 })).output); }
     catch (error) { console.error(`${name}: ${error.message}`); process.exitCode = 1; }
   }
 }
 
-async function main() {
-  const [name, ...rest] = process.argv.slice(2);
+// --name <value> out of the arguments; what is left are the positions.
+function options(rest, ...names) {
+  const found = {}, positions = [];
+  for (let index = 0; index < rest.length; index++) {
+    const name = names.find(candidate => `--${candidate}` === rest[index]);
+    if (name && index + 1 < rest.length) found[name] = rest[++index];
+    else if (rest[index].startsWith('--')) return null;
+    else positions.push(rest[index]);
+  }
+  return { found, positions };
+}
+
+const control = (device, command) => request(`/api/control?${query({ device })}`, { method: 'POST', body: { command } });
+
+function records(saves, indent = '') {
+  return Object.entries(saves).map(([game, held]) =>
+    `${indent}${game}: ${held.map(record => `${record.name} (${record.size} bytes)`).join(', ')}`).join('\n');
+}
+
+async function saves([action, ...rest]) {
+  const [device, game, label] = rest;
+  if (action === 'list' && device && rest.length <= 2) {
+    const found = (await request(`/api/saves?${query({ device, game })}`)).saves;
+    return console.log(Object.keys(found).length ? records(found) : `${device} holds no saves${game ? ` for ${game}` : ''}.`);
+  }
+  if (action === 'kept' && !rest.length) {
+    const kept = (await request('/api/saves/kept')).kept;
+    if (!Object.keys(kept).length) return console.log('No kept saves. Keep one with: node tools/device.cjs saves keep <console> <game> <label>');
+    return console.log(Object.entries(kept).map(([name, labels]) =>
+      `${name}\n${Object.entries(labels).map(([name, held]) => records({ [name]: held }, '  ')).join('\n')}`).join('\n'));
+  }
+  if ((action === 'keep' || action === 'put') && rest.length === 3)
+    return console.log((await request(`/api/saves/${action}?${query({ device, game, label })}`, { method: 'POST' })).output);
+  if (action === 'clear' && rest.length === 2)
+    return console.log((await request(`/api/saves/clear?${query({ device, game })}`, { method: 'POST' })).output);
+  return false;
+}
+
+async function run([name, ...rest]) {
   if (name === 'list' && rest.every(argument => argument === '--json')) return list(rest.includes('--json'));
   if (name === 'deploy') {
-    const at = rest.indexOf('--build'), build = at < 0 ? null : rest[at + 1];
-    const names = rest.filter((argument, index) => at < 0 || (index !== at && index !== at + 1));
-    const all = names.length === 1 && names[0] === '--all';
-    if ((at < 0 || build) && names.length && (all || names.every(argument => !argument.startsWith('-'))))
-      return deploy(all ? null : names, build);
+    const parsed = options(rest.filter(argument => argument !== '--all'), 'build'), all = rest.includes('--all');
+    if (parsed && (all ? !parsed.positions.length : parsed.positions.length)) return deploy(all ? null : parsed.positions, parsed.found.build);
+    return false;
   }
-  console.error(USAGE);
-  process.exitCode = 2;
+  const [device, ...words] = rest;
+  if (name === 'saves') return saves(rest);
+  if (!device || device.startsWith('--')) return false;
+  if (name === 'launch' && words.length === 1) return console.log((await control(device, `launch ${words[0]}`)).output);
+  if ((name === 'menu' || name === 'reload') && !words.length) return console.log((await control(device, name)).output);
+  if (name === 'timing' && words.length === 1 && ['on', 'off'].includes(words[0])) return console.log((await control(device, `timing ${words[0]}`)).output);
+  if (name === 'command' && words.length) return console.log((await control(device, words.join(' '))).output);
+  if (name === 'snapshot' && words.length <= 1) {
+    const taken = await request(`/api/snapshot?${query({ device })}`, { method: 'POST' });
+    if (!words.length) return console.log(taken.output);
+    fs.copyFileSync(taken.file, words[0]);
+    return console.log(`${device}: ${taken.width}x${taken.height} snapshot in ${path.resolve(words[0])}`);
+  }
+  if (name === 'logs') {
+    const parsed = options(words, 'lines'), count = parsed ? Number(parsed.found.lines ?? 40) : NaN;
+    if (!parsed || parsed.positions.length || !Number.isInteger(count) || count < 1) return false;
+    const lines = (await request(`/api/logs?${query({ device })}`)).logs.split('\n');
+    return console.log(lines.slice(-count).join('\n'));
+  }
+  if (name === 'capture') {
+    const parsed = options(words, 'frames'), frames = parsed ? Number(parsed.found.frames ?? 600) : NaN;
+    if (!parsed || parsed.positions.length || !Number.isInteger(frames)) return false;
+    return console.log((await request(`/api/capture?${query({ device, frames })}`, { method: 'POST', timeout: frames / 30 * 1000 + 60000 })).output);
+  }
+  return false;
 }
-main().catch(error => { console.error(error.message); process.exitCode = 1; });
+
+run(process.argv.slice(2)).then(done => {
+  if (done === false) { console.error(USAGE); process.exitCode = 2; }
+}).catch(error => { console.error(error.message); process.exitCode = 1; });

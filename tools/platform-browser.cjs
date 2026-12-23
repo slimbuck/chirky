@@ -183,6 +183,9 @@ async function main() {
     browser = new CDP(info.webSocketDebuggerUrl); await browser.open;
     const html=await (await fetch(base)).text();
     const assetBase=new URL(html.match(/<base href="([^"]+)"/)?.[1] || '.',base);
+    // Only a page a workshop served is told where its developer link is. Any
+    // other page, the published one included, must not ask for one.
+    const workshopOffered=/<meta name="chirky-workshop"/.test(html);
     const catalogResponse=await fetch(new URL('catalog.json',assetBase));
     assert.equal(catalogResponse.status,200);
     const catalog=await catalogResponse.json();
@@ -398,7 +401,7 @@ async function main() {
     assert(readyLine>=0, 'Cannot locate initialization checkpoint');
     for (const game of ['phosphor-run','rosey-chop']) for (const mobile of [false,true]) {
       const label = `${game}-${mobile?'mobile':'desktop'}`;
-      const report = { label, errors:[], warnings:[], failedRequests:[], destroys:[], checks:[] }; reports.push(report);
+      const report = { label, errors:[], warnings:[], failedRequests:[], linkRequests:[], destroys:[], checks:[] }; reports.push(report);
       const target = await (await fetch(`${endpoint}/json/new?about:blank`, { method:'PUT' })).json();
       const page = new CDP(target.webSocketDebuggerUrl); await page.open;
       page.on('Runtime.exceptionThrown', p => report.errors.push(p.exceptionDetails.exception?.description || p.exceptionDetails.text));
@@ -410,6 +413,7 @@ async function main() {
       });
       page.on('Network.responseReceived', p => { if (p.response.status>=400) report.failedRequests.push({url:p.response.url,status:p.response.status}); });
       page.on('Network.loadingFailed', p => { if (!p.canceled) report.failedRequests.push({error:p.errorText}); });
+      page.on('Network.requestWillBeSent', p => { if (new URL(p.request.url).pathname.startsWith('/api/')) report.linkRequests.push(p.request.url); });
       page.on('Debugger.paused', async p => {
         try {
           const result = await page.call('Debugger.evaluateOnCallFrame', { callFrameId:p.callFrames[0].callFrameId, expression:attachProbe });
@@ -798,6 +802,9 @@ async function main() {
       }
     }
     assert(reports.every(r=>r.passed && !r.errors.length && !r.failedRequests.some(request=>!request.url?.endsWith('/favicon.ico'))),'See report.json for failures');
+    const asked=reports.flatMap(r=>r.linkRequests||[]);
+    assert(workshopOffered || !asked.length,`A page no workshop served asked for one: ${asked[0]}`);
+    console.log(workshopOffered?`Workshop link offered and used: ${asked.length} requests`:'No workshop offered: the page made no workshop request');
   } finally {
     if(browser){await browser.call('Browser.close').catch(()=>{});browser.close();}
     if(child.exitCode===null){await Promise.race([new Promise(resolve=>child.once('exit',resolve)),delay(3000)]);if(child.exitCode===null)child.kill();}

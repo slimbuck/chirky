@@ -7,6 +7,8 @@ const os = require("os");
 const manifests = require("../tools/build-manifest.cjs");
 const store = require("../tools/build-store.cjs");
 const deploy = require("./deploy");
+const {Links, png} = require("./link");
+const saves = require("./saves");
 const {readConfig, findDevice, command, ssh, scp, remote, describe} = require("./devices");
 const {assets: browserAssets, catalog: browserCatalog, configs: browserConfigs,
   games: browserGames} = require("../tools/web-assets");
@@ -19,6 +21,10 @@ const HOST_CONFIG = path.join(ROOT, "config", "host.conf");
 const config = readConfig(WORKSHOP);
 if (process.env.CHIRKY_WORKSHOP_PORT) config.port=Number(process.env.CHIRKY_WORKSHOP_PORT);
 fs.mkdirSync(CAPTURES, { recursive: true });
+// The link to every console (./link.js). Sessions to the Pis open when the
+// server starts, not when this file is loaded.
+let links = new Links();
+const LINK = "/api/link";
 
 const browserPlayerFiles = new Set(["launcher", ...browserGames]
   .flatMap(id => [`${id}.js`, `${id}.wasm`]));
@@ -97,7 +103,7 @@ async function saveLauncher(request,response,device) {
     await scp(device,temporary,remote(device,"config/launcher.conf.next"));
     await ssh(device,`cd ${device.remoteRoot} && mv config/launcher.conf.next config/launcher.conf`);
     writeAtomic(LAUNCHER_CONFIG,text);
-    await sendControl(device,"launcher-reload");
+    await sendControl(device.name,"launcher-reload");
     json(response,200,{ok:true,items:launcherConfig.parse(text,listGames()),source:"pi"});
   } finally {launcherSaving=false;}
 }
@@ -148,12 +154,12 @@ function sendFile(response, file) {
   fs.createReadStream(file).pipe(response);
 }
 
-async function sendControl(device, commandText) {
-  if (!/^(menu|snapshot|reload|quit|poweroff|launcher-reload|settings (input|display)|launch [a-z0-9-]+)$/.test(commandText))
-    throw new Error("invalid control command");
-  // Only into the console's pipe: a plain file of that name would stop the
-  // next console from making one.
-  return ssh(device, `cd ${device.remoteRoot} && test -p run/control.fifo && printf '%s\\n' '${commandText}' > run/control.fifo`);
+// A control line for a console, by name: a Pi or a linked tab. Waits for a
+// console that has just been installed or restarted to come back.
+async function sendControl(name, commandText) {
+  if (typeof commandText !== "string" || !/^[A-Za-z0-9][A-Za-z0-9 _+-]{0,199}$/.test(commandText))
+    throw Object.assign(new Error("A command is one line of words, such as: launch phosphor-run"), {status:400});
+  return (await links.linked(name)).command(commandText);
 }
 
 // What this checkout would build now, the browser build it last made, and
@@ -178,12 +184,20 @@ async function publishedBuild() {
   published={at:Date.now(),build};
   return build;
 }
+// What a linked console has said of itself, in the shape describe() gives
+// for a Pi that is not linked.
+const linkedEntry=entry=>({name:entry.name,target:entry.target,host:entry.host,online:true,linked:true,
+  build:entry.hello.build || null,status:entry.status,driver:entry.hello.driver});
 async function listDevices() {
   const tree=treeIdentity();
-  const [consoles,live]=await Promise.all([Promise.all(config.devices.map(describe)),publishedBuild()]);
+  // A linked Pi has already said what it runs. One that is not (stopped, or
+  // a build older than the link) is asked over SSH, as before.
+  const pi=device=>{const entry=links.find(device.name);return entry.linked?linkedEntry(entry):describe(device);};
+  const [consoles,live]=await Promise.all([Promise.all(config.devices.map(pi)),publishedBuild()]);
+  const tabs=links.all().filter(entry=>entry.target==="web" && entry.linked).map(linkedEntry);
   const web=webBuild();
   return {tree:{build:tree.id,sourceCommit:tree.sourceCommit,sourceDirty:tree.sourceDirty},
-    devices:[...consoles.map(entry=>({...entry,current:entry.build===tree.id})),
+    devices:[...[...consoles,...tabs].map(entry=>({...entry,current:entry.build===tree.id})),
       {name:"play",target:"web",host:`127.0.0.1:${config.port}/play/`,online:true,build:web,current:web===tree.id},
       {name:"published",target:"web",host:new URL(PUBLISHED).host,online:live!==null,build:live,current:live===tree.id}]};
 }
@@ -210,7 +224,9 @@ function install(device, id) {
     let build;
     if(id) { try { build=store.read("pi",id); } catch(error) { throw Object.assign(error,{status:404}); } }
     else build=await buildPi();
-    return deploy.install(device,build,{defaults:Object.fromEntries(Object.entries(DEFAULT_SETTINGS).filter(([,file])=>fs.existsSync(file)))});
+    const done=await deploy.install(device,build,{defaults:Object.fromEntries(Object.entries(DEFAULT_SETTINGS).filter(([,file])=>fs.existsSync(file)))});
+    links.retry(device.name); // a restarted console listens again
+    return done;
   });
 }
 // A Pi whose files are about to stop matching any one build says so by
@@ -251,12 +267,12 @@ const routes = {
     json(response, 200, { ok: true, bootGame: body.game });
   },
 
-  async control(request, response, device) {
+  // {command:"timing on"}, or as the page sends it: {action:"launch",game:"x"}.
+  async control(request, response, name) {
     const body = await requestBody(request);
-    const action = body.action;
-    const commandText = action === "launch" ? `launch ${body.game}` : action;
-    await sendControl(device, commandText);
-    json(response, 200, { ok: true });
+    const commandText = typeof body.command === "string" ? body.command : body.action === "launch" ? `launch ${body.game}` : body.action;
+    const result = await sendControl(name, commandText);
+    json(response, 200, { ok: true, output: `${name}: ${commandText}`, result });
   },
 
   async deploy(_request, response, device, id) {
@@ -269,20 +285,62 @@ const routes = {
     json(response, 200, { ok: true });
   },
 
-  async logs(_request, response, device) {
+  // What the console has written: over the link, or for a Pi that is not
+  // linked (stopped, perhaps, and the log says why) from its log file.
+  async logs(_request, response, name) {
+    const entry = links.find(name);
+    if (entry.linked) return json(response, 200, { logs: entry.logs.join("\n") });
+    if (entry.target !== "pi") return json(response, 503, { error: `${name} is not linked.` });
+    const device = findDevice(config, name);
     try {
       const result = await ssh(device, `cd ${device.remoteRoot} && tail -n 160 run/chirky.log 2>/dev/null || true`);
       json(response, 200, { logs: result.stdout });
     } catch (error) { json(response, 502, { error: error.message }); }
   },
 
-  async snapshot(_request, response, device) {
-    await sendControl(device, "snapshot");
-    await new Promise((resolve) => setTimeout(resolve, 350));
-    const latest = await ssh(device, `cd ${device.remoteRoot} && latest=$(ls -1t snapshots/*.ppm 2>/dev/null | head -1); test -n "$latest" && printf '%s' "$latest"`);
-    const name = `${device.name}-${path.basename(latest.stdout)}`;
-    await scp(device, remote(device, latest.stdout), path.join(CAPTURES, name), { timeoutMs: 20_000 });
-    json(response, 200, { ok: true, name, url: `/captures/${encodeURIComponent(name)}?t=${Date.now()}` });
+  // A picture of what the console is showing, as a PNG in workshop/captures.
+  async snapshot(_request, response, name) {
+    const frame = await (await links.linked(name)).snapshot();
+    const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+    let file, count = 0;
+    do file = `${name}-${stamp}${count++ ? `-${count}` : ""}.png`; while (fs.existsSync(path.join(CAPTURES, file)));
+    fs.writeFileSync(path.join(CAPTURES, file), png(frame.width, frame.height, frame.rgb));
+    json(response, 200, { ok: true, name: file, file: path.join(CAPTURES, file), width: frame.width, height: frame.height,
+      url: `/captures/${encodeURIComponent(file)}?t=${Date.now()}`, output: `${name}: ${frame.width}x${frame.height} snapshot in ${path.join(CAPTURES, file)}` });
+  },
+
+  // A recording of frames (docs/live-profiling.md), kept in build/live-profiles.
+  async capture(_request, response, name, frames) {
+    if (!Number.isInteger(frames) || frames < 1 || frames > 1800) return json(response, 400, { error: "frames must be 1 to 1800" });
+    const profile = await (await links.linked(name)).capture(frames);
+    const directory = path.join(ROOT, "build", "live-profiles");
+    fs.mkdirSync(directory, { recursive: true });
+    const file = path.join(directory, `${name}-${new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15)}.json`);
+    fs.writeFileSync(file, JSON.stringify(profile) + "\n");
+    json(response, 200, { ok: true, file, valid: profile.valid, frames: profile.frames, missed: profile.missed,
+      output: `${name}: ${profile.frames} frames recorded${profile.valid ? "" : " (not valid: see the file)"}, ${profile.missed} missed, in ${file}` });
+  },
+
+  async saves(request, response, name, action, url) {
+    const game = url.searchParams.get("game") || undefined, label = url.searchParams.get("label") || undefined;
+    if (request.method === "GET" && action === "kept") return json(response, 200, { kept: saves.kept() });
+    const entry = await links.linked(name);
+    if (request.method === "GET" && !action) return json(response, 200, { saves: await saves.list(entry, game ? [game] : browserGames) });
+    if (request.method !== "POST") return json(response, 405, { error: "Method not allowed" });
+    if (action === "keep") {
+      const done = await saves.keep(entry, game, label);
+      return json(response, 200, { ok: true, ...done, output: `Kept ${name}'s ${game} saves as "${label}": ${done.records.map(r => r.name).join(", ")} in ${done.directory}` });
+    }
+    if (action === "put") {
+      const done = await saves.put(entry, game, label);
+      return json(response, 200, { ok: true, ...done, output: `Put "${label}" on ${name}: ${done.records.join(", ")}${done.restarted ? `; ${game} started again` : ""}` });
+    }
+    if (action === "clear") {
+      const done = await saves.clear(entry, game);
+      return json(response, 200, { ok: true, ...done, output: done.records.length ?
+        `Cleared ${name}'s ${game} saves: ${done.records.join(", ")}${done.restarted ? `; ${game} started again` : ""}` : `${name} had no saves for ${game}`});
+    }
+    json(response, 404, { error: "not found" });
   },
 };
 
@@ -306,13 +364,15 @@ async function playEditedGame(device, id, editor) {
       fs.rmSync(path.join(temporary,"game.conf"),{force:true}); fs.rmdirSync(temporary);
     }
   }
-  await sendControl(device,`launch ${id}`);
+  await sendControl(device.name,`launch ${id}`);
 }
 
 async function handle(request, response) {
   const url = new URL(request.url, "http://localhost");
   // The console a request is about: ?device=<name>, or the first one listed.
   const device = () => findDevice(config, url.searchParams.get("device"));
+  // By name, any console that is linked: a Pi or a browser tab.
+  const consoleName = () => url.searchParams.get("device") || config.devices[0].name;
   try {
     if(request.method==="GET" && url.pathname==="/play") {
       response.writeHead(302,{Location:"/play/"+url.search});return response.end();
@@ -329,6 +389,14 @@ async function handle(request, response) {
       }
       if(!isBrowserPlayerFile(relative))
         return json(response,404,{error:"not found"});
+      // The mark that tells this page it may link back here. It is added as
+      // the page is served: the built page, which is what gets published,
+      // has none, and a page without it opens no link.
+      if(relative==="index.html") {
+        const page=fs.readFileSync(path.join(ROOT,"build","web","index.html"),"utf8").replace("<head>",`<head>\n<meta name="chirky-workshop" content="${LINK}">`);
+        response.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"});
+        return response.end(page);
+      }
       return sendFile(response,path.join(ROOT,"build","web",relative));
     }
     if(url.pathname==="/api/robot-preview") {
@@ -352,11 +420,15 @@ async function handle(request, response) {
     if (request.method === "GET" && url.pathname === "/api/status") return await routes.status(request, response, device());
     if (request.method === "GET" && url.pathname === "/api/games") return await routes.games(request, response);
     if (request.method === "PUT" && url.pathname === "/api/boot") return await routes.boot(request, response, device());
-    if (request.method === "POST" && url.pathname === "/api/control") return await routes.control(request, response, device());
+    if (request.method === "GET" && url.pathname === `${LINK}/stream`) return links.stream(request, response, url.searchParams.get("console"));
+    if (request.method === "POST" && url.pathname === `${LINK}/send`) return await links.send(request, response, url.searchParams.get("console"));
+    if (request.method === "POST" && url.pathname === "/api/control") return await routes.control(request, response, consoleName());
+    if (request.method === "POST" && url.pathname === "/api/capture") return await routes.capture(request, response, consoleName(), Number(url.searchParams.get("frames") || 600));
+    if (/^\/api\/saves(\/(kept|keep|put|clear))?$/.test(url.pathname)) return await routes.saves(request, response, consoleName(), url.pathname.split("/")[3], url);
     if (request.method === "POST" && url.pathname === "/api/deploy") return await routes.deploy(request, response, device(), url.searchParams.get("build"));
     if (request.method === "POST" && url.pathname === "/api/restart") return await routes.restart(request, response, device());
-    if (request.method === "GET" && url.pathname === "/api/logs") return await routes.logs(request, response, device());
-    if (request.method === "POST" && url.pathname === "/api/snapshot") return await routes.snapshot(request, response, device());
+    if (request.method === "GET" && url.pathname === "/api/logs") return await routes.logs(request, response, consoleName());
+    if (request.method === "POST" && url.pathname === "/api/snapshot") return await routes.snapshot(request, response, consoleName());
 
     let match = /^\/api\/games\/([^/]+)\/characters(?:\/([^/]+))?$/.exec(url.pathname);
     if(match && request.method === "GET")return json(response,200,match[2]?
@@ -459,12 +531,14 @@ async function handle(request, response) {
     }
     json(response, 404, { error: "not found" });
   } catch (error) {
-    console.error(error);
+    // A refusal is the caller's to read; only a fault is this server's news.
+    if (!error.status || error.status >= 500) console.error(error);
     json(response, error.status || 500, { error: error.message });
   }
 }
 
 function startServer() {
+  links = new Links(config.devices);
   http.createServer(handle).listen(config.port,"127.0.0.1",()=>{
     console.log(`Chirky Workshop: http://127.0.0.1:${config.port}`);
   });

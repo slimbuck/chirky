@@ -7,8 +7,8 @@ CFLAGS += -std=c11 -O2 -Wall -Wextra -Wpedantic
 LDLIBS += -pthread -ldl -Wl,--no-as-needed -l:libdrm.so.2 -l:libgbm.so.1 -l:libEGL.so.1 -l:libGLESv2.so.2 -lm
 
 TARGET := build/chirky-host
-CORE_SOURCES := src/asset_store.c src/runtime.c src/console.c
-PLATFORM_SOURCES := src/platform/linux/asset_platform.c src/platform/linux/audio_mixer.c src/platform/linux/director_client.c src/platform/linux/save_store.c
+CORE_SOURCES := src/asset_store.c src/runtime.c src/console.c src/link.c
+PLATFORM_SOURCES := src/platform/linux/asset_platform.c src/platform/linux/audio_mixer.c src/platform/linux/director_client.c src/platform/linux/save_store.c src/platform/linux/link_socket.c
 LINUX_HEADERS := $(wildcard src/platform/linux/*.h)
 SOURCES := src/platform/linux/host.c src/platform/linux/input_bindings.c src/rect_renderer.c $(CORE_SOURCES) $(PLATFORM_SOURCES)
 GAME_SOURCES := $(wildcard games/*/game.c)
@@ -60,12 +60,17 @@ build/web/%.wasm: games/%/game.cpp $$(shell find games/$$* -name '*.cpp' -o -nam
 	mkdir -p $(@D)
 	$(EMXX) -D_GNU_SOURCE -Iinclude $(filter-out -pthread,$(GAME_CXXFLAGS)) -sSIDE_MODULE=2 -sEXPORTED_FUNCTIONS=_chirky_game_entry $(shell find games/$* -name '*.cpp') -o $@
 
-all: $(TARGET) $(GAME_TARGETS)
+all: $(TARGET) build/chirky-link $(GAME_TARGETS)
 
 $(TARGET): $(SOURCES) $(wildcard include/*.h src/*.h) $(LINUX_HEADERS)
 	mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SOURCES) -o $@.next $(LDLIBS)
 	mv $@.next $@
+
+# The relay an SSH session runs to carry the link (src/platform/linux/link_relay.c).
+build/chirky-link: src/platform/linux/link_relay.c
+	mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< -o $@
 
 .SECONDEXPANSION:
 build/games/%.so: games/%/game.c $$(wildcard games/$$*/*.c games/$$*/*.h) $(wildcard include/*.h)
@@ -101,7 +106,7 @@ PI_LDLIBS = -pthread -ldl -Wl,--no-as-needed $(PI_LIBS)/lib/libdrm.so.2 $(PI_LIB
 PI_OUT := build/pi
 PI_GAME_TARGETS := $(patsubst build/games/%,$(PI_OUT)/build/games/%,$(GAME_TARGETS))
 
-pi: pi-toolchain $(PI_OUT)/build/chirky-host $(PI_GAME_TARGETS)
+pi: pi-toolchain $(PI_OUT)/build/chirky-host $(PI_OUT)/build/chirky-link $(PI_GAME_TARGETS)
 	$(NODE) tools/pi-package.cjs
 
 pi-toolchain:
@@ -110,6 +115,12 @@ pi-toolchain:
 $(PI_OUT)/build/chirky-host: $(SOURCES) $(wildcard include/*.h src/*.h) $(LINUX_HEADERS) .zig-version | pi-toolchain
 	mkdir -p $(@D)
 	$(PI_CC) $(PI_CPPFLAGS) $(PI_CFLAGS) -s $(SOURCES) -o $@.next $(PI_LDLIBS)
+	mv $@.next $@
+
+# The relay an SSH session runs to carry the link (src/platform/linux/link_relay.c).
+$(PI_OUT)/build/chirky-link: src/platform/linux/link_relay.c .zig-version | pi-toolchain
+	mkdir -p $(@D)
+	$(PI_CC) $(PI_CFLAGS) -D_GNU_SOURCE -s $< -o $@.next
 	mv $@.next $@
 
 $(PI_OUT)/build/games/%.so: games/%/game.c $$(wildcard games/$$*/*.c games/$$*/*.h) $(wildcard include/*.h) .zig-version | pi-toolchain
@@ -195,7 +206,7 @@ play-record: $(PLAY) $(PLAY_MODULES)
 # its name here, and below what it is compiled from. `make test` builds and
 # runs them on this machine; `make pi-test` builds the same programs for a
 # Pi and runs them there. To add a test, add its name here and a TEST_ line.
-C_TESTS := circuit-clash circuit-workbench ui-service rosey-runtime console build-id runtime save-store \
+C_TESTS := circuit-clash circuit-workbench ui-service rosey-runtime console link build-id runtime save-store \
 	asset-store asset-awaited audio-mixer audio-samples texture-splash platform-runtime trace profile \
 	gpu-timing director-client splash-runtime launcher-runtime host-runtime phosphor-runtime robot-runtime \
 	bramble-runtime
@@ -204,6 +215,7 @@ TEST_circuit-workbench := tests/circuit_workbench.c
 TEST_ui-service := tests/ui_service.c
 TEST_rosey-runtime = tests/rosey_runtime.c $(wildcard games/rosey-chop/*.c) -lm
 TEST_console := tests/console.c src/console.c
+TEST_link := tests/link.c src/link.c src/console.c
 TEST_build-id := tests/build_id.c
 TEST_runtime := tests/runtime.c src/runtime.c
 TEST_save-store := tests/save_store.c src/platform/linux/save_store.c
@@ -251,10 +263,9 @@ test: $(GAME_TARGETS) play-test
 	$(NODE) --test tests/launcher_art.cjs
 	$(NODE) --test tests/ui_atlas.cjs
 	python3 tests/profile_report.py
-	python3 tests/capture_profile.py
 	python3 tests/performance_analysis.py
 	python3 tests/gpu_profiler.py
-	$(NODE) --test workshop/editors.test.js workshop/ppm.test.js workshop/launcher.test.js workshop/devices.test.js workshop/deploy.test.js workshop/play.test.js workshop/robot-preview.test.js tests/robot_asset.test.cjs tests/architecture.test.cjs tests/director_server.test.mjs tests/game_catalog.test.cjs tests/player_audio.cjs tests/player_input.cjs tests/build_manifest.cjs tests/build_store.cjs tests/web_package.cjs
+	$(NODE) --test workshop/editors.test.js workshop/link.test.js workshop/launcher.test.js workshop/devices.test.js workshop/deploy.test.js workshop/play.test.js workshop/robot-preview.test.js tests/robot_asset.test.cjs tests/architecture.test.cjs tests/director_server.test.mjs tests/game_catalog.test.cjs tests/player_audio.cjs tests/player_input.cjs tests/build_manifest.cjs tests/build_store.cjs tests/web_package.cjs
 	sh tests/service_install.sh
 	python3 tests/provision.py
 

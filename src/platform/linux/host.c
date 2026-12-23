@@ -23,6 +23,8 @@
 #include "launcher_wordmark.h"
 #include "splash_art.h"
 #include "build_id.h"
+#include "link.h"
+#include "link_socket.h"
 
 #include <dirent.h>
 #include <dlfcn.h>
@@ -199,6 +201,9 @@ typedef unsigned char GLubyte;
 #define GL_COLOR_BUFFER_BIT 0x00004000u
 #define GL_SCISSOR_TEST 0x0C11u
 #define GL_RGB 0x1907u
+#define GL_RGBA 0x1908u
+#define GL_RENDERER 0x1F01u
+#define GL_VERSION 0x1F02u
 #define GL_UNSIGNED_BYTE 0x1401u
 extern void glViewport(GLint x, GLint y, GLsizei width, GLsizei height);
 extern void glClearColor(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha);
@@ -282,6 +287,16 @@ struct host {
     const struct game_record *active_game;
     struct chirky_host_api api;
     int control_fd;
+    /* The developer's link (src/link.h); reach it through host_link().
+       link_asker: one more than the client whose command is being carried
+       out, 0 for the control pipe's. link_snapshot: a client is owed the
+       next frame. */
+    struct chirky_link link;
+    struct link_socket link_socket;
+    int link_asker,link_snapshot_client;
+    bool link_snapshot;
+    unsigned link_snapshot_id;
+    char status_line[640];
     bool flip_pending;
     /* A game drawing with the GPU service is presented two frames ahead: a
        frame is drawn while the frame before it is kept and the one before
@@ -734,24 +749,36 @@ static void read_build(struct host *host)
     fclose(installed);
 }
 
-static void write_status(const struct host *host)
+/* What the console is doing: the link's status line, kept in run/status.json
+   for whatever reads it there and sent to every link client. */
+static void link_status_service(void *context,struct link_text *out)
 {
+    const struct host *host=context;
+    link_text_format(out,",\"pid\":%ld,\"width\":%u,\"height\":%u,\"refresh\":%u,"
+        "\"viewport_width\":%d,\"viewport_height\":%d,\"profiling\":%s,\"tv\":\"%s\",\"sound_output\":\"%s\"",
+        (long)getpid(),host->mode.hdisplay,host->mode.vdisplay,host->mode.vrefresh,
+        host->api.screen_width,host->api.screen_height,
+        host->frame_timing_enabled || host->trace.spans?"true":"false",
+        host->tv_supported?tv_timings[host->tv_active].id:"",
+        host->sound_output_supported?sound_outputs[host->sound_output<0?0:host->sound_output].id:"");
+}
+static struct chirky_link *host_link(struct host *host);
+static void write_status(struct host *host)
+{
+    struct link_text status={0};
+    chirky_link_status(host_link(host),&status);
+    /* Said already: nothing to write and nobody to tell. */
+    if(status.failed || !strcmp(status.data,host->status_line)){link_text_free(&status);return;}
+    snprintf(host->status_line,sizeof(host->status_line),"%s",status.data);
     mkdir("run", 0755);
     FILE *file = fopen("run/status.json.tmp", "w");
-    if (file == NULL) return;
-    fprintf(file, "{\n  \"pid\": %ld,\n  \"mode\": \"%s\",\n  \"game\": \"%s\",\n"
-                  "  \"width\": %u,\n  \"height\": %u,\n  \"refresh\": %u,\n"
-                  "  \"viewport_width\": %d,\n  \"viewport_height\": %d,\n  \"profiling\": %s,\n  \"loading\": %s,\n"
-                  "  \"name\": \"%s\",\n  \"build\": \"%s\",\n  \"tv\": \"%s\",\n  \"sound_output\": \"%s\"\n}\n",
-            (long)getpid(), (const char *[]){"launcher","settings","input","setup","test","display","game","paused"}[current_screen(host)],
-            host->active_game ? host->active_game->id : "",
-            host->mode.hdisplay, host->mode.vdisplay, host->mode.vrefresh,
-            host->api.screen_width, host->api.screen_height,
-            host->frame_timing_enabled || host->trace.spans?"true":"false",host->pending_game?"true":"false",
-            host->device_name,host->build,host->tv_supported?tv_timings[host->tv_active].id:"",
-            host->sound_output_supported?sound_outputs[host->sound_output<0?0:host->sound_output].id:"");
-    fclose(file);
-    rename("run/status.json.tmp", "run/status.json");
+    if (file != NULL) {
+        fwrite(status.data,1,status.size,file);
+        fclose(file);
+        rename("run/status.json.tmp", "run/status.json");
+    }
+    link_socket_send(&host->link_socket,-1,status.data,status.size);
+    link_text_free(&status);
 }
 
 static bool load_manifest(const char *directory, struct game_record *game)
@@ -1219,13 +1246,116 @@ static void configure_console(struct host *host)
     host->console.build=host->build;
     host->console.display=(struct console_display){host->safe_x,host->safe_y,host->safe_offset_x,host->safe_offset_y};
 }
-static void open_settings_screen(struct host *host,int option)
+/* What the link's commands need from this host (src/link.h). */
+static void link_hello_service(void *context,struct link_text *out)
 {
-    ensure_launcher(host);
-    chirky_console_open(&host->console,option?CONSOLE_DISPLAY:CONSOLE_INPUT);
+    (void)context;
+    const char *renderer=(const char *)glGetString(GL_RENDERER),*version=(const char *)glGetString(GL_VERSION);
+    char driver[192];snprintf(driver,sizeof(driver),"%s, %s",renderer?renderer:"unknown",version?version:"unknown");
+    link_text_format(out,",\"driver\":");link_text_string(out,driver,strlen(driver));
+}
+static bool link_reload_service(void *context)
+{
+    struct host *host=context;
+    bool game=host->console.loading || host->console.game_active;
+    read_build(host);
+    if(game)return load_game(host,host->console.game);
     write_status(host);
+    return true;
+}
+static bool link_launcher_service(void *context)
+{
+    struct host *host=context;
+    read_build(host);load_launcher(host);block_transition_input(host);write_status(host);
+    return true;
+}
+static bool link_snapshot_service(void *context,unsigned id)
+{
+    struct host *host=context;
+    if(!host->link_asker){snapshot_requested=1;return true;} /* the control pipe's: a file in snapshots/ */
+    host->link_snapshot=true;host->link_snapshot_client=host->link_asker-1;host->link_snapshot_id=id;
+    return true;
+}
+static bool link_timing_service(void *context,bool on)
+{
+    struct host *host=context;host->frame_timing_enabled=on;return true; /* next_frame reports it */
+}
+/* As the Settings rows, by name: "tv sony", "sound jack". */
+static bool link_setting_service(void *context,const char *key,const char *value)
+{
+    struct host *host=context;
+    if(!strcmp(key,"tv") && host->tv_supported)
+        for(int i=0;i<TV_TIMINGS;i++)if(!strcmp(value,tv_timings[i].id)) {
+            host->tv=i;save_bindings(host);return true; /* the display follows in next_frame */
+        }
+    if(!strcmp(key,"sound") && host->sound_output_supported)
+        for(int i=0;i<SOUND_OUTPUTS;i++)if(!strcmp(value,sound_outputs[i].id)) {
+            host->sound_output=i;apply_sound_output(host);save_bindings(host);write_status(host);return true;
+        }
+    return false;
+}
+static bool link_capture_service(void *context,unsigned frames,const char *id)
+{
+    struct host *host=context;
+    if(!trace_arm(&host->trace,frames,frame_budget_us(host)))return false;
+    snprintf(host->trace.request_id,sizeof(host->trace.request_id),"%s",id);
+    host->trace.gpu_mode=host->gpu_timing.supported?1:2;
+    remove("run/profile.json");
+    write_status(host);
+    printf("Frame capture armed: %u frames\n",frames);
+    return true;
+}
+static bool link_stop_service(void *context,bool power_off)
+{
+    struct host *host=context;
+    if(power_off)power_down_pi();else host->running=false;
+    return true;
+}
+static void link_send(struct host *host,int client,struct link_text *line)
+{
+    if(!line->failed && line->size)link_socket_send(&host->link_socket,client,line->data,line->size);
+    link_text_free(line);
+}
+/* A command changes the screen without a button; say so. */
+static void link_report(struct host *host)
+{
+    if(chirky_link_changed(host_link(host))){block_transition_input(host);write_status(host);}
+}
+static void link_line(void *context,int client,const char *line,size_t length)
+{
+    struct host *host=context;struct link_text out={0};
+    host->link_asker=client+1;
+    chirky_link_receive(host_link(host),line,length,&out);
+    host->link_asker=0;
+    link_send(host,client,&out);
+    link_report(host);
+}
+static void link_joined(void *context,int client)
+{
+    struct host *host=context;struct link_text out={0};
+    chirky_link_hello(host_link(host),&out);chirky_link_status(host_link(host),&out);
+    link_send(host,client,&out);
+}
+static void link_log(void *context,int client,const char *line,size_t length)
+{
+    struct host *host=context;struct link_text out={0};
+    chirky_link_log(&out,line,length);
+    link_send(host,client,&out);
+}
+/* The link's state is the host's. Its ways back to the host are set on each
+   use, so a host that was zeroed, or copied, is whole. */
+static struct chirky_link *host_link(struct host *host)
+{
+    host->link.console=&host->console;
+    host->link.services=(struct link_services){.context=host,.target="pi",
+        .hello=link_hello_service,.status=link_status_service,.reload=link_reload_service,
+        .launcher_reload=link_launcher_service,.snapshot=link_snapshot_service,.timing=link_timing_service,
+        .setting=link_setting_service,.capture=link_capture_service,.stop=link_stop_service,
+        .save_list=save_store_list,.save_read=save_store_read,.save_write=save_store_write,.save_clear=save_store_clear};
+    return &host->link;
 }
 
+/* run/control.fifo: the link's commands, one on a line, with no reply. */
 static void process_control(struct host *host)
 {
     char command[256];
@@ -1235,57 +1365,11 @@ static void process_control(struct host *host)
     char *line = trim(command);
     char *newline = strchr(line, '\n');
     if (newline != NULL) *newline = '\0';
-
-    if (strcmp(line, "menu") == 0) {
-        chirky_console_home(&host->console,false);
-    } else if (!strcmp(line,"launcher-reload")) {
-        read_build(host);load_launcher(host);block_transition_input(host);write_status(host);
-    } else if (!strcmp(line,"settings input")) {
-        open_settings_screen(host,0);
-    } else if (!strcmp(line,"settings display")) {
-        open_settings_screen(host,1);
-    } else if (!strncmp(line,"tv ",3) && host->tv_supported) {
-        /* As the Settings row, by name: "tv sony". */
-        for(int i=0;i<TV_TIMINGS;i++)if(!strcmp(line+3,tv_timings[i].id)){host->tv=i;save_bindings(host);}
-    } else if (!strncmp(line,"sound ",6) && host->sound_output_supported) {
-        for(int i=0;i<SOUND_OUTPUTS;i++)if(!strcmp(line+6,sound_outputs[i].id)) {
-            host->sound_output=i;apply_sound_output(host);save_bindings(host);write_status(host);
-        }
-    } else if (strcmp(line, "poweroff") == 0) {
-        power_down_pi();
-    } else if (strcmp(line, "snapshot") == 0) {
-        snapshot_requested = 1;
-    } else if (!strcmp(line,"timing on") || !strcmp(line,"timing off")) {
-        host->frame_timing_enabled=!strcmp(line,"timing on");
-    } else if (!strncmp(line,"capture ",8)) {
-        char *end;unsigned long frames=strtoul(line+8,&end,10);
-        const char *id=*end==' '?end+1:end;
-        bool valid_id=(!*end || *end==' ') && strlen(id)<=32 && strspn(id,"0123456789abcdef")==strlen(id);
-        if(end!=line+8 && valid_id && frames>=1 && frames<=1800 &&
-           trace_arm(&host->trace,(unsigned)frames,frame_budget_us(host))) {
-            snprintf(host->trace.request_id,sizeof(host->trace.request_id),"%s",id);
-            host->trace.gpu_mode=host->gpu_timing.supported?1:2;
-            remove("run/profile.json");
-            write_status(host);
-            printf("Frame capture armed: %lu frames\n",frames);
-        } else fprintf(stderr,"Capture rejected: use 1..1800 frames, one capture at a time\n");
-    } else if (strcmp(line, "quit") == 0) {
-        host->running = false;
-    } else if (strcmp(line, "reload") == 0 && host->active_game != NULL) {
-        int active = (int)(host->active_game - host->games);
-        read_build(host);
-        load_game(host, active);
-        write_status(host);
-    } else if (strncmp(line, "launch ", 7) == 0) {
-        const char *id = trim(line + 7);
-        for (int index = 0; index < host->game_count; ++index) {
-            if (strcmp(host->games[index].id, id) == 0) {
-                host->console.selected_game = index;
-                load_game(host, index);
-                break;
-            }
-        }
-    }
+    struct link_text reply={0};
+    if(!chirky_link_command(host_link(host),line,0,NULL,0,&reply))
+        fprintf(stderr,"Control: %s\n",host->link.error);
+    link_text_free(&reply);
+    link_report(host);
 }
 
 #include "pixel_font.h"
@@ -1408,6 +1492,19 @@ static void save_snapshot(struct host *host)
         printf("Snapshot: %s\n", path);
     }
     free(pixels);
+}
+
+/* The frame just drawn, to the link client that asked for it. */
+static void send_snapshot(struct host *host)
+{
+    unsigned width=host->mode.hdisplay,height=host->mode.vdisplay;
+    GLubyte *pixels=malloc((size_t)width*height*4);
+    if(!pixels)return;
+    glReadPixels(0,0,(GLsizei)width,(GLsizei)height,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+    struct link_text out={0};
+    chirky_link_snapshot(&out,host->link_snapshot_id,width,height,pixels,4,true);
+    free(pixels);
+    link_send(host,host->link_snapshot_client,&out);
 }
 
 static void destroy_framebuffer(struct gbm_bo *bo, void *data)
@@ -1996,6 +2093,7 @@ static void draw_host(struct host *host)
     gpu_timing_end(&host->gpu_timing);
     glDisable(GL_SCISSOR_TEST);
     if (snapshot_requested) { snapshot_requested = 0; save_snapshot(host); }
+    if (host->link_snapshot) { host->link_snapshot = false; send_snapshot(host); }
 }
 
 static void flip_handler(int fd, unsigned int sequence, unsigned int tv_sec,
@@ -2078,8 +2176,22 @@ static bool first_frame(struct host *host)
         &host->connector_id, 1, &host->mode) == 0;
 }
 
+/* The recording just written, to every link client. */
+static void send_profile(struct host *host,const char *id)
+{
+    FILE *file=fopen("run/profile.json","rb");
+    if(!file)return;
+    struct link_text json={0},out={0};char chunk[16384];size_t got;
+    while((got=fread(chunk,1,sizeof(chunk),file))>0)link_text_add(&json,chunk,got);
+    fclose(file);
+    if(!json.failed && json.size)chirky_link_profile(&out,id,json.data,json.size);
+    link_text_free(&json);
+    link_send(host,-1,&out);
+}
+
 static bool next_frame(struct host *host)
 {
+    link_socket_poll(&host->link_socket,link_joined,link_line,link_log,host);
     struct trace_capture *capture=&host->trace;
     unsigned frame_span=capture->count;
     uint64_t missed_before=host->timing.missed_total;
@@ -2203,6 +2315,7 @@ static bool next_frame(struct host *host)
         bool ok=trace_write(capture,"run/profile.json.tmp") &&
             !rename("run/profile.json.tmp","run/profile.json");
         printf("Frame capture %s: run/profile.json (%u frames)\n",ok?"saved":"write failed",capture->frames);
+        if(ok && link_socket_connected(&host->link_socket))send_profile(host,capture->request_id);
         free(capture->spans);*capture=(struct trace_capture){0};
         write_status(host);
     }
@@ -2249,6 +2362,7 @@ static void cleanup(struct host *host)
     drmModeFreeCrtc(host->saved_crtc);
     if (host->drm_fd >= 0) { drmDropMaster(host->drm_fd); close(host->drm_fd); }
     if (host->control_fd >= 0) close(host->control_fd);
+    link_socket_close(&host->link_socket,"run/link.sock");
     unlink("run/control.fifo");
     remove("run/status.json");
 }
@@ -2259,6 +2373,8 @@ int main(void)
     memset(&host, 0, sizeof(host));
     host.drm_fd = -1;
     host.control_fd = -1;
+    /* A line at a time, so the link can follow what is written. */
+    setvbuf(stdout,NULL,_IOLBF,0);
     host.egl_display = EGL_NO_DISPLAY;
     host.egl_context = EGL_NO_CONTEXT;
     host.egl_surface = EGL_NO_SURFACE;
@@ -2316,6 +2432,8 @@ int main(void)
         cleanup(&host);
         return EXIT_FAILURE;
     }
+    if (!link_socket_open(&host.link_socket,"run/link.sock"))
+        fprintf(stderr, "No developer link: %s\n", strerror(errno));
     load_boot_game(&host);
     write_status(&host);
     if (!first_frame(&host)) {

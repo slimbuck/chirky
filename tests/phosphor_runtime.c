@@ -1,4 +1,5 @@
 #include "game_state.h"
+#include <dirent.h>
 #include <assert.h>
 #include "text_encoding.h"
 #include <stdio.h>
@@ -256,6 +257,38 @@ int main(void)
     assert(write_score(NULL,"phosphor-run","scores-relay-shaft",broken,sizeof(broken)-1));
     api->shutdown();assert(api->init(&host_api,"games/phosphor-run/game.conf"));
     assert(high_scores[0][0].ticks==0 && high_scores[1][2].ticks==250);api->shutdown();
+    /* Saves kept from earlier builds still load: tests/saves/README.md. */
+    {
+        DIR *sets=opendir("tests/saves/phosphor-run");assert(sets);
+        struct dirent *set;int loaded=0;
+        while((set=readdir(sets))) {
+            if(set->d_name[0]=='.')continue;
+            memset(save_keys,0,sizeof(save_keys));memset(save_sizes,0,sizeof(save_sizes));
+            bool kept[CONTENT_LIMIT]={0};int found=0;
+            assert(api->init(&host_api,"games/phosphor-run/game.conf"));
+            int levels=content.level_count;char keys[CONTENT_LIMIT][96];
+            for(int level=0;level<levels;level++)snprintf(keys[level],sizeof(keys[level]),"scores-%s",content.levels[level].id);
+            api->shutdown();
+            for(int level=0;level<levels;level++) {
+                char path[512],bytes[256];
+                snprintf(path,sizeof(path),"tests/saves/phosphor-run/%s/%s",set->d_name,keys[level]);
+                FILE *record=fopen(path,"rb");if(!record)continue;
+                size_t size=fread(bytes,1,sizeof(bytes),record);fclose(record);
+                assert(size && size<sizeof(bytes) && write_score(NULL,"phosphor-run",keys[level],bytes,size));
+                kept[level]=true;found++;
+            }
+            assert(found);
+            assert(api->init(&host_api,"games/phosphor-run/game.conf"));
+            for(int level=0;level<levels;level++)if(kept[level]) {
+                assert(high_scores[level][0].ticks>0);
+                for(int rank=1;rank<HIGH_SCORE_COUNT && high_scores[level][rank].ticks;rank++)
+                    assert(high_scores[level][rank].ticks>=high_scores[level][rank-1].ticks);
+            }
+            api->shutdown();loaded++;
+        }
+        closedir(sets);assert(loaded);
+        memset(save_keys,0,sizeof(save_keys));memset(save_sizes,0,sizeof(save_sizes));
+    }
     FILE *file=fopen("/tmp/phosphor-invalid.sprite","w"); assert(file);
     fputs("# ticks=0\ncc\n---\nc\n",file); fclose(file);
     struct animation invalid={0};

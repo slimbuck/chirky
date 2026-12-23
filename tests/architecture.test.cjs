@@ -49,15 +49,37 @@ test("a browser's picture is the whole frame and a Pi's is the calibrated part o
 test("console decisions have one portable owner and both adapters consume it",()=>{
   for(const file of ['src/platform/linux/host.c','src/platform/web/console_bridge.h']) {
     const text=source(file);
-    for(const name of ['chirky_console_update','chirky_console_render','chirky_console_launch','chirky_console_home','chirky_console_capture'])
+    for(const name of ['chirky_console_update','chirky_console_render','chirky_console_launch','chirky_console_capture'])
       assert(text.includes(name),`${file} must consume ${name}`);
     assert.doesNotMatch(text,/\b(console_menu_update|setup_begin|setup_release)\s*\(/,'platform adapters must not duplicate console transitions');
   }
+  // A command from outside (the control pipe, the developer link) changes
+  // screens in the one shared place, for both hosts.
+  for(const name of ['chirky_console_home','chirky_console_launch','chirky_console_open'])
+    assert(source('src/link.c').includes(name),`src/link.c must consume ${name}`);
   assert.doesNotMatch(source('web/index.html'),/<nav|<dialog/,'console menus belong inside the framebuffer');
   assert.match(source('Makefile'),/-sMAIN_MODULE=1/);
   assert.match(source('Makefile'),/-sSIDE_MODULE=2/);
   assert.match(source('web/player.js'),/preinitializedWebGLContext:displayContext/);
   assert.doesNotMatch(source('web/player.js'),/createModule\(nextId\)|runtime!==shell/,'games use the persistent host');
+});
+
+test("a console is linked to a workshop only where a workshop says so", () => {
+  // The page as built and published names no workshop; the workshop adds the
+  // one line as it serves the page, and the player opens nothing without it.
+  assert.doesNotMatch(source("web/index.html"), /chirky-workshop/);
+  assert.match(source("workshop/server.js"), /<meta name="chirky-workshop" content="\$\{LINK\}">/);
+  const player = source("web/player.js");
+  assert.match(player, /const workshopLink=document\.querySelector\('meta\[name="chirky-workshop"\]'\)\?\.content;/);
+  assert.match(player, /function startLink\(\)\{\s*if\(!workshopLink\)return;/);
+  assert.equal([...player.matchAll(/\/api\//g)].length, 0, "the player holds no workshop address of its own");
+  // One command language: the control pipe, the socket and the browser all
+  // go through the shared code, and neither host parses a command itself.
+  assert.match(source("src/platform/linux/host.c"), /chirky_link_command\(host_link\(host\),line,0,NULL,0,&reply\)/);
+  for (const file of ["src/platform/linux/host.c", "src/platform/web/host.c", "src/platform/web/link_bridge.h"])
+    assert.doesNotMatch(source(file), /strcmp\([a-z_]+,"(launch|menu|reload|snapshot)"\)/, file);
+  for (const file of ["src/link.c", "src/link.h"])
+    assert.doesNotMatch(source(file), /#include <(sys\/|unistd|emscripten|poll|fcntl)/, file);
 });
 
 test("production browser plumbing contains no hand-maintained game ids", () => {

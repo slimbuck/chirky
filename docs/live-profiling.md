@@ -3,28 +3,29 @@
 See [the first live Pi measurements](performance-live-pi3.md) for deployment
 validation, gameplay costs, spike examples and measurement limitations.
 
-Build the host and all games together (`make`) against the current
-[game ABI](platform-api.md). Rebuild browser modules with `make web` too.
-An older running host does not support the capture command.
+Install the current build first (`node tools/device.cjs deploy <name>`): the
+console and every game are built together against the current
+[game ABI](platform-api.md), and a console from before the developer link
+cannot be asked for a recording this way.
 
-On the Pi, from its checkout, start a capture while playing normally:
+With the workshop running, start a recording while playing normally:
 
 ```sh
-python3 tools/capture-profile.py build/live-profiles/play-01.json --frames 600
+node tools/device.cjs capture chirky-2 --frames 600
 ```
 
-This records the next 600 complete frames, prints a summary, and preserves the
-full trace. At 60fps that is about ten seconds; at 30fps it is twenty seconds.
-The command neither restarts the host nor supplies input. Choose a new filename
-for each run. The maximum is 1,800 frames; the default timeout is 180 seconds.
-Only one capture can run at a time. Timeout does not cancel an in-progress capture.
+This records the next 600 complete frames and writes them to
+`build/live-profiles/<console>-<time>.json` on this machine. At 60fps that
+is about ten seconds; at 30fps it is twenty seconds. The command neither
+restarts the console nor supplies input. The maximum is 1,800 frames. Only
+one recording can run at a time; a second is refused. `capture` is one of
+the console's [commands](console-guide.md#commands) and only a Pi has it.
 
-The same command can be run over SSH. Copy its JSON back to this checkout to
-analyse it locally (Python standard library only):
+Summarise a recording (Python standard library only):
 
 ```sh
-python3 tools/profile-report.py build/live-profiles/play-01.json
-python3 tools/profile-report.py build/live-profiles/play-01.json --json
+python3 tools/profile-report.py build/live-profiles/chirky-2-20261223-155644.json
+python3 tools/profile-report.py build/live-profiles/chirky-2-20261223-155644.json --json
 ```
 
 The capture is also a Chrome Trace Event JSON file. Its nested duration events

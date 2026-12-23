@@ -29,6 +29,11 @@ features are not part of the implemented ABI described here.
   loading state, and display calibration. Both hosts feed `console_input` and
   implement `console_services`; platform adapters must not implement another
   menu state machine. Capabilities determine which platform actions appear.
+- `src/link.c` owns what a console can be told from outside: the command
+  language (`launch`, `menu`, `snapshot`, `saves`, ...), the line protocol
+  it travels in, and the `hello` and `status` a console reports. Both hosts
+  give it lines and the services that differ (`struct link_services`);
+  neither parses a command. How lines travel is each platform's.
 - `src/console_ui.h` draws console screens; `src/input_setup.h` manages mapping
   drafts and duplicate rejection. `src/drawing.h` implements shared font drawing
   and rectangle clipping.
@@ -105,6 +110,12 @@ touch or the active gamepad and its saved mapping. Games query labels during ren
 interpret raw device identities. `include/input_labels.h` provides portable prompt
 helpers without changing the input ABI or game update logic.
 
+The developer link's lines travel on a Pi through `run/link.sock`
+(`link_socket.c`), polled once a frame without waiting; `link_relay.c`
+(`build/chirky-link`) joins an SSH session to it. The console opens no
+network port. `run/control.fifo` feeds the same shared command function, and
+`run/status.json` is the link's status line.
+
 A game that draws with OpenGL ES itself does it in the host's context,
 through the [GPU service](platform-api.md#gpu-service-abi-19), on both hosts.
 The Linux host presents such a game (`gpu=1` in its manifest) two frames
@@ -115,6 +126,10 @@ No module has a display buffer, a context or a flip of its own.
 ## Web platform
 
 `src/platform/web/host.c` owns the Emscripten/WebGL bridge.
+`link_bridge.h` carries the developer link's lines to and from
+`web/player.js`, which opens the link only when the page names a workshop:
+the workshop adds that one `<meta>` line as it serves `/play/`, and the
+built and published page has none.
 `console_bridge.h` transports manifest metadata, raw input, localStorage mapping
 results and browser actions to the portable console. Display calibration is
 portable console code exposed by the Linux capability; fullscreen and muting
@@ -192,8 +207,13 @@ owns `build/`, `games/`, `assets/`, `deploy/` and `tools/` in the console's
 folder and refuses a manifest that names anything else; `config/`, `saves/`,
 `run/` and `snapshots/` belong to the console. It compares what the console
 holds with the manifest, so it needs no record of what it did before, and
-removes only files the previous manifest listed. `docs/workshop.md` has the
-plan these are the first two stages of.
+removes only files the previous manifest listed. It uses SSH directly and
+not the link, so it can install on a console of any age.
+
+`workshop/link.js` keeps one link per console (an SSH session to each Pi,
+an event stream to each tab) and `workshop/saves.js` keeps saves by name in
+`build/saves/`. `docs/workshop.md` has the plan these are the first three
+stages of.
 
 ## Validation
 

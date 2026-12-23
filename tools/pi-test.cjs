@@ -28,10 +28,14 @@ async function main() {
   const build = manifests.check(JSON.parse(fs.readFileSync(path.join(ROOT, 'build', 'pi', 'build.json'), 'utf8')));
   const installed = await deploy.install(device, build, { restart: false });
   const references = fs.readdirSync(path.join(ROOT, 'tests', 'references'));
+  // Saves kept from earlier builds, which the games' tests load.
+  const kept = fs.readdirSync(path.join(ROOT, 'tests', 'saves'), { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile()).map(entry => path.relative(ROOT, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'));
   const entries = [
     ...tests.map(([test]) => [`bin/${test}`, fs.readFileSync(path.join(OUT, 'bin', test)), 0o755]),
     ['build/tests/frame-module.so', fs.readFileSync(path.join(OUT, 'frame-module.so')), 0o755],
-    ...references.map(file => [`tests/references/${file}`, fs.readFileSync(path.join(ROOT, 'tests', 'references', file))])];
+    ...references.map(file => [`tests/references/${file}`, fs.readFileSync(path.join(ROOT, 'tests', 'references', file))]),
+    ...kept.map(file => [file, fs.readFileSync(path.join(ROOT, file))])];
   // Each test in turn, its output and then its exit code after a marker. A
   // test that has not finished in five minutes has failed (exit 124).
   const script = [`cd ${device.remoteRoot} && mkdir -p build/tests && tar -xf - || exit 1`,

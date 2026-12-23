@@ -88,7 +88,7 @@ function applyScript(device, build, steps, settings = []) {
   if (text.includes(MARK)) throw new Error("build.json contains the deploy marker");
   lines.push(`cat > build.json.next <<'${MARK}'`, text, MARK, "mv -f build.json.next build.json");
   const started = ["pid=$(systemctl show -p MainPID --value chirky.service)", "i=0",
-    `until { grep -q "\\"pid\\": $pid," run/status.json 2>/dev/null && [ -p run/control.fifo ]; } || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done`];
+    `until { grep -Eq "\\"pid\\": ?$pid," run/status.json 2>/dev/null && [ -p run/control.fifo ]; } || [ $i -ge 150 ]; do sleep 0.1; i=$((i+1)); done`];
   if (steps.action === "service") lines.push(`sudo -n sh deploy/install-service.sh --user ${device.user} >/dev/null`, ...started);
   if (steps.action === "console") lines.push("sudo -n systemctl restart chirky.service", ...started);
   if (steps.action === "game") lines.push(say("reload"));

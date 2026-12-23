@@ -96,9 +96,12 @@ function keyOptions(device) {
   return args;
 }
 
+// Everything ssh needs before the remote command; more options go before
+// the console's address, where ssh reads them.
+const sshArguments = (device, ...options) => ["-o", "BatchMode=yes", "-o", "ConnectTimeout=4", ...keyOptions(device), ...options, `${device.user}@${device.host}`];
+
 function ssh(device, remoteCommand, timeoutMs, input) {
-  return command("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=4", ...keyOptions(device),
-    `${device.user}@${device.host}`, remoteCommand], timeoutMs, { input });
+  return command("ssh", [...sshArguments(device), remoteCommand], timeoutMs, { input });
 }
 
 // Where a path under the console's folder is, as scp names it.
@@ -131,4 +134,4 @@ async function describe(device) {
   return entry;
 }
 
-module.exports = { readConfig, checkConfig, findDevice, command, ssh, scp, remote, describe };
+module.exports = { readConfig, checkConfig, findDevice, command, ssh, sshArguments, scp, remote, describe };

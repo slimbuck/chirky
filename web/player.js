@@ -32,6 +32,51 @@ function onSaveWrite(game,key,bytes){
     localStorage.setItem(saveKey(game,key),btoa(value));return true;
   }catch{return false;}
 }
+function onSaveList(game){
+  const prefix=saveKey(game,"x").slice(0,-1);let names="";
+  try{
+    for(let i=0;i<localStorage.length;i++){
+      const name=localStorage.key(i);
+      if(name.startsWith(prefix) && /^[A-Za-z0-9_-]{1,95}$/.test(name.slice(prefix.length)))
+        names+=`${name.slice(prefix.length)} ${atob(localStorage.getItem(name)).length}\n`;
+    }
+  }catch{}
+  return names;
+}
+function onSaveClear(game,key){
+  try{
+    if(localStorage.getItem(saveKey(game,key))===null)return false;
+    localStorage.removeItem(saveKey(game,key));return true;
+  }catch{return false;}
+}
+// The developer's link (docs/workshop.md). The workshop marks the page when
+// it serves it; a published page has no mark and never opens a link. What
+// the lines say is the console's business (src/link.c); this only carries
+// them: a streamed response in, ordinary requests out.
+const workshopLink=document.querySelector('meta[name="chirky-workshop"]')?.content;
+let linkSession=null,linkOpen=false,linkQueue="",linkPosting=false;
+async function linkPost(){
+  if(linkPosting)return;
+  linkPosting=true;
+  while(linkQueue && linkOpen){
+    const body=linkQueue;linkQueue="";
+    try{await fetch(`${workshopLink}/send?console=${linkSession}`,{method:"POST",body});}
+    catch{break;} // the stream notices the workshop has gone and says hello again when it is back
+  }
+  linkPosting=false;
+}
+function linkSend(lines){if(linkOpen){linkQueue+=lines;linkPost();}}
+function linkLog(text){linkSend(JSON.stringify({type:"log",text:String(text)})+"\n");}
+function startLink(){
+  if(!workshopLink)return;
+  linkSession=directorSession();
+  const stream=new EventSource(`${workshopLink}/stream?console=${linkSession}`);
+  stream.onopen=()=>{linkOpen=true;linkQueue="";shell._web_link_open();};
+  stream.onmessage=event=>{if(!leaving)shell.ccall("web_link_receive",null,["string"],[event.data]);};
+  stream.onerror=()=>{linkOpen=false;};
+  window.addEventListener("error",event=>linkLog(`Error: ${event.message}`));
+  window.addEventListener("pagehide",()=>stream.close());
+}
 let startupPercent=0;
 function startupProgress(percent){
   startupPercent=Math.max(startupPercent,Math.min(100,Math.floor(percent)));
@@ -555,6 +600,7 @@ function frame(now){
     returnNavigation=null;
   }
   if(nextPaused && !paused)stopSounds();paused=nextPaused;
+  if(linkOpen)shell._web_link_poll();
   runtime._web_render();
   last=now;requestAnimationFrame(frame);
 }
@@ -596,6 +642,7 @@ async function start(){
   $("#startup").hidden=true;
   if(window===window.top)canvas.focus({preventScroll:true});
   requestAnimationFrame(frame);
+  startLink();
   if(id!=="launcher")await switchGame(id,false,params.get("level"));
 }
 async function createModule({default:create},wasmBinary){
@@ -607,7 +654,9 @@ async function createModule({default:create},wasmBinary){
     onDiagnostic:index=>catalog[index].role==="diagnostic",
     onLaunch:index=>loadGame(ids[index]),onStopped:gameStopped,onLoaded:onModuleLoaded,
     onOption:option=>{if(option===-6)requestConsoleFullscreen();else if(option===-7)toggleMute();},
-    onButtonLabel,onButtonDevice,onDeviceLabel,onSaveKeyboard,onKeyboardConflict,onControllerInfo,onSaveController,onSaveRead,onSaveWrite,printErr:message=>console.warn(message)});
+    onButtonLabel,onButtonDevice,onDeviceLabel,onSaveKeyboard,onKeyboardConflict,onControllerInfo,onSaveController,onSaveRead,onSaveWrite,onSaveList,onSaveClear,
+    onLinkSend:linkSend,onLinkReload:()=>setTimeout(()=>location.reload(),150),
+    print:message=>{console.log(message);linkLog(message);},printErr:message=>{console.warn(message);linkLog(message);}});
 }
 // A game's large files (its descriptor's `background`) are fetched after it
 // has started. While one is on its way the asset store sees it as loading
@@ -678,10 +727,10 @@ async function loadGame(nextId){
     // The checkpoint tools/platform-browser.cjs attaches its probe to.
     id=nextId;
     if(options.push){const url=new URL(location.href);url.search=`?game=${nextId}`;history.pushState(null,"",url);}
-    status.textContent=titles[id];
+    status.textContent=titles[id];linkLog(`Started game: ${titles[id]}`);
   }catch(error){
     if(sequence!==loadSequence)return;
-    shell._web_load_failed();status.textContent=error.message;console.error(error);
+    shell._web_load_failed();status.textContent=error.message;console.error(error);linkLog(`Could not start ${nextId}: ${error.message}`);
   }finally{
     if(sequence===loadSequence){loading=false;last=0;accumulator=0;canvas.focus({preventScroll:true});}
   }

@@ -56,6 +56,13 @@ For live asset editing, run `node workshop/server.js` and open
 <http://localhost:3030/play/>. This uses the same player and WASM files but
 reads the current working-tree assets and configuration bundle.
 
+A page served by the workshop also links back to it, so the tab can be
+listed, commanded and looked at like a Pi (`node tools/device.cjs list`,
+then `launch`, `snapshot`, `logs` or `saves` with the tab's name, such as
+`web-1`). The workshop adds the one `<meta name="chirky-workshop">` line
+that tells the player where; `build/web/index.html` has none, so a static or
+published copy opens no link.
+
 The workshop serves runtime assets directly from the working tree. **Restart**
 reloads them without recompiling. The editor's **Save and play in browser**
 button saves locally and starts the selected campaign level. C changes require

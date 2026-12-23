@@ -227,6 +227,7 @@ static void gpu_end_api(void *unused)
     rect_renderer_reset(&renderer,0);
 }
 #include "console_bridge.h"
+#include "link_bridge.h"
 /* build: the id in this page's build.json, or an empty string. */
 static char build_id[32];
 EMSCRIPTEN_KEEPALIVE int web_init(const char *build)
@@ -252,7 +253,7 @@ EMSCRIPTEN_KEEPALIVE int web_init(const char *build)
         .director_connect=director_connect_api,.director_event=director_event_api,
         .director_state=director_state_api,.save_read=save_read_api,.save_write=save_write_api};
     snprintf(build_id,sizeof(build_id),"%s",build?build:"");
-    splash_load_file_api(&art,&api,"assets/launcher/mascot.ppm");console_init();console.build=build_id;return 1;
+    splash_load_file_api(&art,&api,"assets/launcher/mascot.ppm");console_init();console.build=build_id;link_init();return 1;
 failed:
     web_destroy();return 0;
 }
@@ -271,6 +272,7 @@ EMSCRIPTEN_KEEPALIVE void web_render(void)
     game_rendering=false;gpu_end_api(NULL); /* a render() that returned without it */
     console_render();
     rect_renderer_flush(&renderer);
+    link_frame();
 }
 EMSCRIPTEN_KEEPALIVE void web_unload(void)
 {

@@ -88,12 +88,11 @@ Three rules follow from the table.
 | --- | --- |
 | Web build | `make web` on the developer's machine. `tools/web-assets.js` writes `build/web/build.json`: build id, source commit, per-game digests and a SHA-256 for every file. chirky.org serves each release under `releases/<identity>/`. |
 | Pi build | `make pi` on the developer's machine cross-compiles the console and every game into `build/pi/` in seconds and writes its `build.json`. The workshop installs it on a chosen Pi by copying only the files that differ. A Pi compiles nothing. Provisioning a new Pi still copies source and compiles there. |
-| Pi control | `run/control.fifo` takes one-line commands (`menu`, `launch <id>`, `snapshot`, `timing on`, `tv <id>`, ...), handled in `src/platform/linux/host.c`. `run/status.json` and `run/chirky.log` report back. All reached over SSH, a new connection for each request. |
-| Browser control | None. The workshop serves the working tree's build at `/play/`; a tab cannot be inspected, commanded or updated, and the workshop does not know which tabs are open. |
-| What is running where | Every build has an id, shown in each console's Settings. The workshop lists its configured Pis, its own `/play/` build and the published site with the id each reports. |
+| Console control | One link to every console: one JSON line each way, the same commands on a Pi and in a browser tab (`src/link.h`). A Pi's console listens on `run/link.sock`, reached through one SSH session the workshop keeps open; a tab the workshop served calls back to it. `node tools/device.cjs` has a command for each action. `run/control.fifo` takes the same commands with no reply, and `run/status.json` holds the link's status line, for scripts on the Pi itself. Installing a build and restarting a console still use SSH directly, so they work on a console of any age. |
+| What is running where | Every build has an id, shown in each console's Settings. The workshop lists its configured Pis, every tab linked to it, its own `/play/` build and the published site, with the id each reports and what each is showing. |
 | Browser install | None. Every visit fetches the build. |
 | Game data | Each game's files under `games/<id>/`, loaded through the asset calls. Buttonbrook's story and world are compiled in (`games/bb-town/play/data.h`), so content changes need a rebuild. |
-| Saved data | Games save through `save_read` and `save_write`: named records of up to 64 KiB each, as many as a game needs. A Pi keeps them as files in `saves/<game>/`, replaced atomically; a browser keeps them in local storage. Phosphor Run saves scores per level and Buttonbrook its progress; the other games save nothing yet. Each console has its own; nothing copies them between consoles. |
+| Saved data | Games save through `save_read` and `save_write`: named records of up to 64 KiB each, as many as a game needs. A Pi keeps them as files in `saves/<game>/`, replaced atomically; a browser keeps them in local storage. Phosphor Run saves scores per level and Buttonbrook its progress; the other games save nothing yet. Each console has its own. The workshop can list, keep, put back and clear them over the link (`build/saves/`), and a save kept from one console loads on another. |
 | Tests | Scripted play and Node suites run on any machine. The Linux host's C tests run in the publish workflow, or on a Pi from a cross-built set with `make pi-test DEVICE=<name>`. |
 
 ## Decisions
@@ -227,8 +226,7 @@ a deploy, which already installs onto a Pi that has nothing. Until then a
 new Pi needs `build-essential` and one slow first build.
 
 Left on Pis installed before this stage: their source tree, which a deploy
-neither uses nor removes. `tools/capture-profile.py` there is still how a
-frame capture is started until stage 3 gives the link a command for it.
+neither uses nor removes.
 
 Checked on the two Pi 3 B+ consoles: `tools/bb-town/capture.sh` gives the
 approved pictures from a cross-built module (22 of 22 and 140 of 140
@@ -241,40 +239,60 @@ one Pi at a fixed hour of the game's day; a second deploy copies nothing;
 
 ### 3. One link to every console
 
-- The commands move out of the Linux host into the shared console code as
-  one function taking a command and returning a reply. Hosts supply only
-  what differs: capturing a frame, loading a module, replacing an asset.
-- The `hello` carries the link's version. A newer workshop must still be
-  able to list and update a console running an older build; updating never
-  depends on the console understanding a new message.
-- Messages are one JSON object per line: `hello` (name, target, build,
-  graphics driver), `status` on every change of screen or game, `log`,
-  `command` with a matching `result`, and `snapshot`.
-- Pi: the console listens on `run/link.sock`. The server keeps one SSH
-  session per Pi open to it. `run/control.fifo` and `run/status.json` remain
-  until everything that uses them has moved.
-- Browser: when served from the workshop, the player connects back to it.
-  A tab on the developer's machine, a second machine and the phone (through
-  the USB forwarding already used for the Pixel) all appear in the devices
-  list.
-- Saves are reachable over the link: list a game's records, copy one to the
-  workshop, put one on a console, clear one. The workshop keeps named saves
-  per game in the working tree's ignored `build/saves/` ("start of the
-  cave", "all armour"), so a point in a game can be put on any console, and
-  a console's own save can be set aside before a risky change and put back.
-  These go through the console's ordinary save store, so a Pi and a tab
-  take the same record.
-- Each game that saves keeps a few real saves from earlier versions in
-  `tests/saves/<game>/`, and a test loads every one with the current code.
-  A change that can no longer read an old save fails there, not on a
-  player's console.
-- `tools/device.cjs` gives every action a command: `list`, `deploy`,
-  `launch`, `menu`, `snapshot`, `logs`, `timing`, `saves`.
+Built.
 
-Checks: the same `launch`, `snapshot` and `logs` commands work against a Pi
-and a browser tab, and each returns a picture of what that console is
-showing; chirky.org makes no link request (asserted by the publisher's browser
-check); closing the workshop leaves every console playing.
+- The commands live in the shared console code (`src/link.c`): one function
+  takes a command line and gives a reply, for both hosts. A host supplies
+  only what differs, as services: capturing a frame, reloading a game, its
+  save store, its settings. A service a host lacks is answered with
+  "This console cannot ...", never silence.
+- Messages are one JSON object per line. From a console: `hello` (link
+  version, target, name, build, graphics driver), `status` on every change
+  of screen or game, `log`, a `result` for each `command`, `snapshot`
+  (the frame as drawn, 320x240) and `profile` (a finished recording). To a
+  console: `command`, with a number the result repeats. A console ignores
+  what it does not understand, so a newer workshop can still list and
+  update an older console; installing never goes through the link.
+- Commands: `menu`, `launch <game>`, `settings input|display`, `reload`,
+  `launcher-reload`, `snapshot`, `timing on|off`, `tv <id>`, `sound <id>`,
+  `capture <frames>`, `quit`, `poweroff`, `saves <game>` and
+  `save get|put|clear <game> <record>`.
+- Pi: the console listens on `run/link.sock`, a socket only its own user
+  can open, and polls it once a frame without waiting. `build/chirky-link`
+  joins a terminal session to it; the workshop keeps one SSH session per Pi
+  running it, and opens it again when the console restarts. No network port
+  is opened on the Pi. The console's log reaches the link by following its
+  own output file. `run/control.fifo` takes the same command lines and
+  `run/status.json` holds the same status line, for scripts on the Pi.
+- Browser: the workshop adds one line to the page it serves at `/play/`
+  naming where the link is; the player opens it only then. A tab on this
+  machine, on a second machine or on a phone appears in the devices list as
+  `web-1`, `web-2`, ..., described by its browser. The built and published
+  page has no such line and asks for nothing.
+- Saves: `node tools/device.cjs saves list|keep|put|clear`. A kept save is
+  the records themselves in the ignored `build/saves/<game>/<label>/`, so a
+  point in a game can be put on any console, Pi or tab, and a console's own
+  save set aside and put back. A game that is running is stopped first and
+  started again after, so it never writes over what was put.
+- Saves from earlier builds are kept in `tests/saves/` (Phosphor Run) and
+  `tests/bb-town/saves/` (Buttonbrook), and each game's test loads every
+  one with the current code.
+- `node tools/device.cjs`: `list`, `deploy`, `launch`, `menu`, `reload`,
+  `snapshot`, `logs`, `timing`, `capture`, `saves`, and `command` for
+  anything else. The workshop's page uses the same routes.
+
+Checked on the two Pi 3 B+ consoles and a Chrome tab: `launch`, `snapshot`
+and `logs` give the same results against each, and the snapshot is a PNG of
+what that console is showing; a Buttonbrook save kept from a Pi loads in a
+tab; a 600-frame recording comes back over the link with none missed; the
+publisher's browser check fails if a page no workshop served makes a
+workshop request; stopping the workshop leaves both consoles in their games
+with the same process, and frame work is the same with and without a link
+(about 0.7 ms a frame in Phosphor Run, 6 ms in Buttonbrook).
+
+Not done: a recording made on these Pis has no GPU timings (none valid in
+any frame). Recordings made before this stage have none either, so it is not
+the link; the kernel collector's samples are not reaching the console.
 
 ### 4. Live updates
 

@@ -29,7 +29,13 @@ the console and every game for the Pi on the developer's machine; the
 workshop copies the files that differ to a Pi and writes that Pi's
 `build.json` last. A Pi compiles nothing: never copy source to one or run
 `make` there to install a change. `node tools/device.cjs list` shows the build every console
-is running. The installed console runs without the workshop. The public browser build is a separate static site;
+is running. While the workshop runs it keeps a link to every console, each
+Pi and each browser tab opened from its `/play/` (`web-1`, ...), and the
+same commands work on all of them: `node tools/device.cjs launch|menu|snapshot|logs|capture|saves <console> ...`
+(`docs/console-guide.md` "Commands"). Use them to look at a running game
+instead of asking for a photograph: `snapshot <console> file.png` is the
+frame as drawn. The command language is shared console code (`src/link.c`);
+add a command there, never in one host. The installed console runs without the workshop. The public browser build is a separate static site;
 the checked-in publishing target is chirky.org. Do not expose the development
 workshop or its Pi administration routes as a public player service.
 
@@ -124,7 +130,8 @@ For rendering or asset changes:
    (`node tools/device.cjs deploy <name>`, which is
    `POST /api/deploy?device=<name>`), confirm with
    `node tools/device.cjs list` that the Pi reports this checkout's build,
-   launch the game, confirm `/api/status?device=<name>`, inspect a real Pi snapshot, and compare the deployed
+   launch the game (`node tools/device.cjs launch <name> <game>`), confirm with `list` that it is showing,
+   inspect a real Pi snapshot (`node tools/device.cjs snapshot <name> file.png`), and compare the deployed
    asset hash with the tested local asset. A successful build or deploy response
    alone is not visual verification.
 

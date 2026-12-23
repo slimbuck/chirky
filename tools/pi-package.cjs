@@ -24,7 +24,7 @@ function listed(directory, relative = '') {
 function main() {
   // Identity first: the tree as it is while these files are read.
   const data = assets(), made = identity({ root: ROOT, games, data });
-  const compiled = ['build/chirky-host', ...games.map(id => `build/games/${id}.so`)];
+  const compiled = ['build/chirky-host', 'build/chirky-link', ...games.map(id => `build/games/${id}.so`)];
   for (const name of compiled)
     if (!fs.existsSync(path.join(OUT, name))) throw new Error(`Missing ${path.join('build/pi', name)}: run make pi`);
   const copied = [...data, ...SYSTEM];

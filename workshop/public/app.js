@@ -114,7 +114,7 @@ async function refreshDevices() {
     const build = device.build ? `${escapeHtml(device.build)}<span class="pill ${device.current ? "online" : "behind"}">${device.current ? "current" : "differs"}</span>`
       : (device.online ? "not recorded" : "—");
     return `<tr class="${device.online ? "" : "offline"}"><td>${name}</td><td>${build}</td>` +
-      `<td>${pi ? (device.online ? escapeHtml(showing(status)) : "unreachable") : (device.online ? "—" : "unreachable")}</td>` +
+      `<td>${device.online ? (pi || status ? escapeHtml(showing(status)) : "—") : "unreachable"}</td>` +
       `<td>${escapeHtml(status?.tv || "—")}</td><td>${escapeHtml(status?.sound_output || "—")}</td>` +
       `<td>${status ? `${status.viewport_width}×${status.viewport_height}` : "—"}</td></tr>`;
   }).join("");
@@ -195,25 +195,18 @@ async function saveConfig(deploy) {
   await loadGames();
 }
 
-async function drawPpm(url) {
-  const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
-  const {width,height,pixels}=decodePpm(bytes);
+async function drawCapture(url) {
+  const picture = await createImageBitmap(await (await fetch(url)).blob());
   const canvas = $("#snapshotCanvas");
-  canvas.width = width; canvas.height = height;
-  canvas.parentElement.style.aspectRatio = `${width} / ${height}`;
-  const context = canvas.getContext("2d");
-  const image = context.createImageData(width, height);
-  for (let source = 0, target = 0; target < image.data.length; source += 3, target += 4) {
-    image.data[target] = pixels[source]; image.data[target + 1] = pixels[source + 1];
-    image.data[target + 2] = pixels[source + 2]; image.data[target + 3] = 255;
-  }
-  context.putImageData(image, 0, 0);
+  canvas.width = picture.width; canvas.height = picture.height;
+  canvas.parentElement.style.aspectRatio = `${picture.width} / ${picture.height}`;
+  canvas.getContext("2d").drawImage(picture, 0, 0);
   $("#screenEmpty").classList.add("hidden");
 }
 
 $("#snapshotBtn").addEventListener("click", () => act($("#snapshotBtn"), "Capturing", async () => {
   const result = await api("/api/snapshot", { method:"POST" });
-  await drawPpm(result.url);
+  await drawCapture(result.url);
   $("#captureName").textContent = result.name;
   $("#downloadCapture").href = result.url;
   $("#downloadCapture").classList.remove("hidden");

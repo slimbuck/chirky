@@ -183,18 +183,32 @@ static void check_pause_menu(const char *output_dir)
     game_updates=saved_updates;
 }
 
+/* One line arriving on run/control.fifo. */
+static void control(struct host *h,const char *line)
+{
+    int ends[2];assert(pipe(ends)==0);
+    assert(write(ends[1],line,strlen(line))==(ssize_t)strlen(line));
+    h->control_fd=ends[0];process_control(h);h->control_fd=-1;
+    close(ends[0]);close(ends[1]);
+}
 static void check_settings_shortcuts(void)
 {
     struct host h={0};h.mode.hdisplay=320;h.mode.vdisplay=240;h.safe_x=16;h.safe_y=12;
-    open_settings_screen(&h,1);
+    ensure_launcher(&h); /* as every frame does: what this console can do */
+    control(&h,"settings display\n");
     assert(current_screen(&h)==SCREEN_DISPLAY && h.console.settings_menu && h.console.ui_wait_release);
     h.safe_x=20;h.safe_offset_x=2;
-    open_settings_screen(&h,0);
+    control(&h,"settings input\n");
     assert(current_screen(&h)==SCREEN_INPUT && h.safe_x==16 && h.safe_offset_x==0);
     assert(h.console.selected_option==0 && !h.console.setup.active);
     h.console.setup.active=true;
-    open_settings_screen(&h,1);
+    control(&h,"settings display\n");
     assert(!h.console.setup.active && current_screen(&h)==SCREEN_DISPLAY && h.console.saved_display.x==16);
+    /* A line the console does not know changes nothing, and the next one still works. */
+    control(&h,"settings nowhere\n");
+    assert(current_screen(&h)==SCREEN_DISPLAY && strstr(h.link.error,"Unknown command"));
+    control(&h,"menu\n");
+    assert(current_screen(&h)==SCREEN_LAUNCHER && !h.console.settings_menu);
 }
 
 static void check_launcher_menu(void)
