@@ -22,6 +22,7 @@
 #include "launcher_config.h"
 #include "launcher_wordmark.h"
 #include "splash_art.h"
+#include "build_id.h"
 
 #include <dirent.h>
 #include <dlfcn.h>
@@ -332,6 +333,8 @@ struct host {
     int tv,tv_active,sound_output;
     drmModeModeInfo tv_base;
     char device_name[80];
+    /* The id in the installed build.json; empty when there is none. */
+    char build[32];
 };
 
 /* Picture timings a television may need, as the horizontal front porch and
@@ -725,13 +728,13 @@ static void write_status(const struct host *host)
     fprintf(file, "{\n  \"pid\": %ld,\n  \"mode\": \"%s\",\n  \"game\": \"%s\",\n"
                   "  \"width\": %u,\n  \"height\": %u,\n  \"refresh\": %u,\n"
                   "  \"viewport_width\": %d,\n  \"viewport_height\": %d,\n  \"profiling\": %s,\n  \"loading\": %s,\n"
-                  "  \"name\": \"%s\",\n  \"tv\": \"%s\",\n  \"sound_output\": \"%s\"\n}\n",
+                  "  \"name\": \"%s\",\n  \"build\": \"%s\",\n  \"tv\": \"%s\",\n  \"sound_output\": \"%s\"\n}\n",
             (long)getpid(), (const char *[]){"launcher","settings","input","setup","test","display","game","paused"}[current_screen(host)],
             host->active_game ? host->active_game->id : "",
             host->mode.hdisplay, host->mode.vdisplay, host->mode.vrefresh,
             host->api.screen_width, host->api.screen_height,
             host->frame_timing_enabled || host->trace.spans?"true":"false",host->pending_game?"true":"false",
-            host->device_name,host->tv_supported?tv_timings[host->tv_active].id:"",
+            host->device_name,host->build,host->tv_supported?tv_timings[host->tv_active].id:"",
             host->sound_output_supported?sound_outputs[host->sound_output<0?0:host->sound_output].id:"");
     fclose(file);
     rename("run/status.json.tmp", "run/status.json");
@@ -1199,6 +1202,7 @@ static void configure_console(struct host *host)
         save_keyboard_service,action_service,display_service,save_display_service,controller_info_service,save_controller_service,keyboard_conflict_service,
         setting_value_service};
     host->console.device_name=host->device_name;
+    host->console.build=host->build;
     host->console.display=(struct console_display){host->safe_x,host->safe_y,host->safe_offset_x,host->safe_offset_y};
 }
 static void open_settings_screen(struct host *host,int option)
@@ -2273,6 +2277,14 @@ int main(void)
     char hostname[64]="";
     if(gethostname(hostname,sizeof(hostname)-1)==0 && hostname[0] && strcmp(hostname,"localhost"))
         snprintf(host.device_name,sizeof(host.device_name),"%s.local",hostname);
+    /* Which build is installed here. Whatever installs a build writes
+       build.json last, so this names files that are all in place. */
+    char manifest[4096];
+    FILE *installed=fopen("build.json","r");
+    if(installed) {
+        build_id_read(manifest,fread(manifest,1,sizeof(manifest),installed),host.build,sizeof(host.build));
+        fclose(installed);
+    }
     const char *const probe[]={"pinctrl","get","40,41",NULL};
     host.sound_output_supported=run_tool(probe);
     apply_sound_output(&host);

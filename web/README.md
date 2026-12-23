@@ -85,8 +85,12 @@ catalog, assets and configuration all come from this repository. Slimbuck links
 to the site and no longer receives exported game files. Configuration files are
 transported through `configs.json`, retaining their original paths inside WASM.
 
-`build.json` records the source commit, dirty status, and SHA-256 file hashes.
-Rebuild after changes. Test a local build with:
+`build.json` (written by `tools/web-assets.js` in the format
+`tools/build-manifest.cjs` defines) records the build's id, the source
+commit, whether the build's inputs differed from it, a digest of those
+inputs, a source digest and a data digest for each game, and a SHA-256 for
+every file. The player reads the id from it and Settings shows it. A Pi's
+`build.json` has the same format with `"target": "pi"`. Rebuild after changes. Test a local build with:
 
 ```sh
 node tools/publish-web.cjs --check

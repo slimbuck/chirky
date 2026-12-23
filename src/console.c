@@ -341,7 +341,7 @@ void chirky_console_render(struct chirky_console *c,const struct chirky_host_api
             else labels[i]=item->label;
         }
         labels[count]="Back";
-        console_page(api,art,"Settings");console_device_name(api,c->device_name);
+        console_page(api,art,"Settings");console_identity(api,c->device_name,c->build);
         console_draw_settings_menu(api,labels,count+1,c->settings_option,c->menu_offset);break;
     }
     default:console_draw_launcher(api,art,&c->launcher,c->selected_game,c->menu_offset);

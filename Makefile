@@ -118,7 +118,7 @@ build/play/games/%.so: games/%/game.c $$(wildcard games/$$*/*.c games/$$*/*.h) $
 # SAFE=0,0 is the browser's whole 320x240 picture; SAFE=11,9 a Pi calibrated to 298x222.
 OUT ?= build/play/run
 play: $(PLAY) $(PLAY_MODULES)
-	$(PLAY) $(if $(GAME),--game=$(GAME)) $(if $(INPUT),--input=$(INPUT)) $(if $(FRAMES),--frames=$(FRAMES)) $(if $(CAPTURE),--capture=$(CAPTURE)) $(if $(SAFE),--safe=$(SAFE)) --out=$(OUT)
+	$(PLAY) $(if $(GAME),--game=$(GAME)) $(if $(INPUT),--input=$(INPUT)) $(if $(FRAMES),--frames=$(FRAMES)) $(if $(CAPTURE),--capture=$(CAPTURE)) $(if $(SAFE),--safe=$(SAFE)) $(if $(NAME),--name=$(NAME)) $(if $(BUILD),--build=$(BUILD)) --out=$(OUT)
 	$(NODE) tools/play.cjs png $(OUT)
 
 # Every scenario in tests/play against its approved reference.
@@ -165,6 +165,8 @@ test: $(GAME_TARGETS) play-test
 	/tmp/rosey-runtime-test
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/console.c src/console.c -o /tmp/console-test
 	/tmp/console-test
+	$(CC) $(CPPFLAGS) $(CFLAGS) tests/build_id.c -o /tmp/build-id-test
+	/tmp/build-id-test
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/runtime.c src/runtime.c -o /tmp/runtime-test
 	/tmp/runtime-test
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/save_store.c src/platform/linux/save_store.c -o /tmp/save-store-test
@@ -193,7 +195,7 @@ test: $(GAME_TARGETS) play-test
 	/tmp/gpu-timing-test
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/director_client.c src/platform/linux/director_client.c -pthread -o /tmp/director-client-test
 	/tmp/director-client-test
-	$(NODE) --test workshop/editors.test.js workshop/ppm.test.js workshop/launcher.test.js workshop/play.test.js workshop/robot-preview.test.js tests/robot_asset.test.cjs tests/architecture.test.cjs tests/director_server.test.mjs tests/game_catalog.test.cjs tests/player_audio.cjs tests/player_input.cjs tests/web_package.cjs
+	$(NODE) --test workshop/editors.test.js workshop/ppm.test.js workshop/launcher.test.js workshop/devices.test.js workshop/play.test.js workshop/robot-preview.test.js tests/robot_asset.test.cjs tests/architecture.test.cjs tests/director_server.test.mjs tests/game_catalog.test.cjs tests/player_audio.cjs tests/player_input.cjs tests/build_manifest.cjs tests/web_package.cjs
 	sh tests/service_install.sh
 	python3 tests/provision.py
 	mkdir -p build

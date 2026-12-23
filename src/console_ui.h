@@ -203,12 +203,25 @@ static inline void console_draw_settings_menu(const struct chirky_host_api *api,
     console_scroll_list(api,labels,NULL,count,selected,offset,28,api->screen_height-78);
     console_menu_footer(api,true);
 }
-/* The console's network name, small, under the wordmark or page title. */
+/* A small line under the wordmark or page title: 0 is the first, 1 the one
+   below it. Nothing for a missing or empty text. */
+static inline void console_small_line(const struct chirky_host_api *api,const char *text,int line)
+{
+    if(!text || !*text)return;
+    int h=api->screen_height,x=(api->screen_width-230)/2+76;
+    launcher_text(api,x,h-54-12*line,text,0,console_muted,launcher_navy,api->screen_width-8,0,h);
+}
+/* The console's network name, under the wordmark. */
 static inline void console_device_name(const struct chirky_host_api *api,const char *name)
 {
-    if(!name || !*name)return;
-    int h=api->screen_height,x=(api->screen_width-230)/2+76;
-    launcher_text(api,x,h-54,name,0,console_muted,launcher_navy,api->screen_width-8,0,h);
+    console_small_line(api,name,0);
+}
+/* Settings: the network name, then the build this console is running. A
+   console with no network name shows the build in its place. */
+static inline void console_identity(const struct chirky_host_api *api,const char *name,const char *build)
+{
+    console_small_line(api,name,0);
+    console_small_line(api,build,name && *name?1:0);
 }
 static inline void console_draw_controller_profile(const struct chirky_host_api *api,const char *name,int selected,const char *message)
 {

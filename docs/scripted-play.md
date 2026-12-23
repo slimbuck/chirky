@@ -33,6 +33,11 @@ browser shows; `11,9` is a Pi calibrated to 298x222. The limits are the
 console's Display Area limits, 32 and 24. The captured image is always the
 whole 320x240 frame, with the picture in its middle.
 
+`NAME=<name>` (`--name=`) and `BUILD=<id>` (`--build=`) give the console the
+network name and build id a Pi or a browser reads from its system and its
+installed `build.json`. Without them the console has neither, as before.
+`tests/play/console/identity` shows both in Settings.
+
 Each game and the console have a `whole-frame` scenario (`safe=0,0`) and a
 `calibrated` one (`safe=11,9`) beside their longer 288x216 run, so a layout
 that only works at one size fails a reference. Give a new game the same pair.
@@ -74,7 +79,7 @@ A scenario is a directory `tests/play/<group>/<name>/`:
 
 | File | Written by | Contents |
 | --- | --- | --- |
-| `scenario.conf` | you | `game=<id>` (omit to start at the launcher), `input=` (repeat the line to continue the script, with `#` comments between), optional `frames=`, optional `safe=X,Y` (the picture's margins, as `SAFE=` above; default `16,12`), and `keys=` naming the frames kept as images: a list, `every:N`, `all` or `last` |
+| `scenario.conf` | you | `game=<id>` (omit to start at the launcher), `input=` (repeat the line to continue the script, with `#` comments between), optional `frames=`, optional `safe=X,Y` (the picture's margins, as `SAFE=` above; default `16,12`), optional `name=` and `build=` (as `NAME=` and `BUILD=` above), and `keys=` naming the frames kept as images: a list, `every:N`, `all` or `last` |
 | `frames.txt` | `make play-record` | one line per frame: number, FNV-1a 64 hash of the 320x240 RGB frame, console screen |
 | `sounds.txt` | `make play-record` | one line per sound a game played: frame, volume percent, path. Samples the game made are `samples:<voice>:<frames>@<rate>:<hash of the samples>`, and a stopped voice is `stop:<voice>` at volume 0 |
 | `frame-NNNNNN.png` | `make play-record` | the key frames, for people and agents to look at |

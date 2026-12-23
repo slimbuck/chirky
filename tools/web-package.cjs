@@ -1,9 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
-
-const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+const { hash, check } = require('./build-manifest.cjs');
 
 function packageFile(root, name) {
   assert(typeof name === 'string' && !name.includes('\\') && !name.includes(':') &&
@@ -20,11 +18,8 @@ function packageFile(root, name) {
 function readPackage(directory) {
   const root = fs.realpathSync(directory);
   const bytes = fs.readFileSync(packageFile(root, 'build.json'));
-  const build = JSON.parse(bytes);
-  assert.equal(build.version, 1);
-  assert.match(build.sourceCommit, /^[a-f0-9]{40}$/);
-  assert.equal(typeof build.sourceDirty, 'boolean');
-  assert(build.files && typeof build.files === 'object' && !Array.isArray(build.files));
+  const build = check(JSON.parse(bytes));
+  assert.equal(build.target, 'web', 'Not a browser build');
   const names = Object.keys(build.files);
   assert(!names.includes('build.json'));
   const catalog = JSON.parse(fs.readFileSync(packageFile(root, 'catalog.json')));
@@ -37,12 +32,12 @@ function readPackage(directory) {
     assert(['game', 'diagnostic'].includes(game.role), `Invalid role for ${game.id}`);
   }
   assert.equal(new Set(gameIds).size, gameIds.length, 'Duplicate catalog game id');
+  assert.deepEqual(Object.keys(build.games).sort(), [...gameIds].sort(), 'Build and catalog list different games');
   for (const file of ['index.html', 'player.js', 'style.css', 'assets.json', 'configs.json', 'catalog.json',
     'launcher.js', 'launcher.wasm',
     ...catalog.games.flatMap(game => [game.id+'.js', game.id+'.wasm'])])
     assert(names.includes(file), `Missing package file: ${file}`);
   for (const [file, digest] of Object.entries(build.files)) {
-    assert.match(digest, /^[a-f0-9]{64}$/);
     assert.equal(hash(fs.readFileSync(packageFile(root, file))), digest, `Stale or changed build: ${file}. Run make web.`);
   }
   const assets = JSON.parse(fs.readFileSync(path.join(root, 'assets.json')));

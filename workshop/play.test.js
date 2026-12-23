@@ -4,7 +4,7 @@ const {games}=require("../tools/web-assets");
 const {isBrowserPlayerFile}=require("./server");
 
 test("workshop play route serves every packaged browser game",()=>{
-  assert.equal(isBrowserPlayerFile("catalog.json"),true);
+  for(const name of ["catalog.json","build.json"])assert.equal(isBrowserPlayerFile(name),true,name);
   for(const icon of ["favicon.svg","favicon.ico"])assert.equal(isBrowserPlayerFile(icon),true);
   for(const id of ["launcher",...games]) {
     assert.equal(isBrowserPlayerFile(`${id}.js`),true,id);

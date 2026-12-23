@@ -187,6 +187,9 @@ async function main() {
     assert.equal(catalogResponse.status,200);
     const catalog=await catalogResponse.json();
     assert.equal(catalog.version,1);assert(catalog.games.length>0);
+    // The build the page will say it is.
+    const build=await(await fetch(new URL('build.json',assetBase))).json();
+    assert.equal(build.version,2);assert.equal(build.target,'web');assert.match(build.id,/^[0-9a-f]{7}(\+[0-9a-f]{4})?$/);
     // Maximise the same 4:3 display before/after loading and across games,
     // including fractional OS scale and narrow windows.
     const layoutGame=catalog.games.find(game=>game.role==='game');
@@ -358,6 +361,7 @@ async function main() {
         }
         await page.call('Page.navigate',{url:base.href});
         await waitFor('document.querySelector("#status")?.textContent==="Launcher"');
+        assert.equal(await page.eval('document.documentElement.dataset.build'),build.id,'The console must be given the id in build.json');
         if(index===0) {
           await delay(100);
           const shot=await page.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});

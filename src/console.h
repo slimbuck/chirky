@@ -50,6 +50,10 @@ struct chirky_console {
        under the wordmark so two consoles can be told apart. NULL or empty
        on a host that has no such name. */
     const char *device_name;
+    /* Which build this console is running ("464c614", or "464c614+a3f2" when
+       it was made from a modified tree): the id in the installed build.json.
+       Shown in Settings. NULL or empty when the host could not read one. */
+    const char *build;
     unsigned capabilities;
     unsigned input_options;
     struct launcher_config launcher;

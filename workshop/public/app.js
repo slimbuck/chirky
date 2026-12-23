@@ -44,8 +44,13 @@ function renderGameTools(game) {
 window.addEventListener("hashchange",()=>showPage(location.hash.slice(1)));
 showPage(location.hash.slice(1));
 
+// The Pi the page acts on. Every request about a console names it.
+let selectedDevice = localStorage.getItem("chirky.workshop.device") || "";
 async function api(url, options = {}) {
-  const response = await fetch(url, options);
+  const target = new URL(url, location.origin);
+  if (selectedDevice && target.pathname.startsWith("/api/") && target.pathname !== "/api/devices")
+    target.searchParams.set("device", selectedDevice);
+  const response = await fetch(target, options);
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
   return data;
@@ -83,6 +88,39 @@ function decodeThrottle(value) {
   if (flags & 0x8) current.push("Soft temp limit");
   if (current.length) return current.join(", ");
   return "Clean";
+}
+
+function selectDevice(name) {
+  if (name === selectedDevice) return;
+  selectedDevice = name;
+  localStorage.setItem("chirky.workshop.device", name);
+  displayViewport = null;
+  refreshStatus();
+  window.dispatchEvent(new CustomEvent("chirky-device", { detail: name }));
+}
+
+async function refreshDevices() {
+  const data = await api("/api/devices");
+  const consoles = data.devices.filter((device) => device.target === "pi");
+  if (!consoles.some((device) => device.name === selectedDevice)) selectDevice(consoles[0]?.name || "");
+  $("#selectedDeviceName").textContent = selectedDevice || "the Pi";
+  $("#treeBuild").textContent = `Build ${data.tree.build}`;
+  const showing = (status) => !status ? "stopped" : (status.mode === "game" || status.mode === "paused") ?
+    (games.find((game) => game.id === status.game)?.name || status.game) + (status.mode === "paused" ? " (paused)" : "") : status.mode;
+  $("#deviceRows").innerHTML = data.devices.map((device) => {
+    const pi = device.target === "pi", status = device.status;
+    const name = pi ? `<label><input type="radio" name="device" value="${escapeHtml(device.name)}"${device.name === selectedDevice ? " checked" : ""}><span>${escapeHtml(device.name)}<small>${escapeHtml(device.host)}</small></span></label>`
+      : `<span>${escapeHtml(device.name)}<small>${escapeHtml(device.host)}</small></span>`;
+    const build = device.build ? `${escapeHtml(device.build)}<span class="pill ${device.current ? "online" : "behind"}">${device.current ? "current" : "differs"}</span>`
+      : (device.online ? "not recorded" : "—");
+    return `<tr class="${device.online ? "" : "offline"}"><td>${name}</td><td>${build}</td>` +
+      `<td>${pi ? (device.online ? escapeHtml(showing(status)) : "unreachable") : (device.online ? "—" : "unreachable")}</td>` +
+      `<td>${escapeHtml(status?.tv || "—")}</td><td>${escapeHtml(status?.sound_output || "—")}</td>` +
+      `<td>${status ? `${status.viewport_width}×${status.viewport_height}` : "—"}</td></tr>`;
+  }).join("");
+  document.querySelectorAll("#deviceRows input").forEach((input) => input.addEventListener("change", () => {
+    selectDevice(input.value); $("#selectedDeviceName").textContent = input.value;
+  }));
 }
 
 async function refreshStatus() {
@@ -219,8 +257,11 @@ $("#refreshLogsBtn").addEventListener("click", async () => {
   catch (error) { $("#logs").textContent = error.message; }
 });
 
+$("#refreshDevicesBtn").addEventListener("click", () => act($("#refreshDevicesBtn"), "Refreshing", refreshDevices));
+
 (async function init() {
-  try { await loadGames(); await refreshStatus(); }
+  try { await loadGames(); await refreshDevices(); await refreshStatus(); }
   catch (error) { setAction(error.message, true); }
   setInterval(refreshStatus, 4000);
+  setInterval(() => refreshDevices().catch(() => {}), 15000);
 })();

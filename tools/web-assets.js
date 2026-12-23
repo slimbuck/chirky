@@ -56,14 +56,12 @@ if(require.main===module) {
   fs.writeFileSync(path.join(destination,"assets.json"),JSON.stringify(files));
   fs.writeFileSync(path.join(destination,"configs.json"),JSON.stringify(configs(ROOT,files)));
   fs.writeFileSync(path.join(destination,"catalog.json"),JSON.stringify(catalog,null,2)+"\n");
-  const {execFileSync}=require("node:child_process");
-  const {hash}=require("./web-package.cjs");
-  const git=(...args)=>execFileSync("git",args,{cwd:ROOT,encoding:"utf8"}).trim();
+  const {hash,identity,manifest}=require("./build-manifest.cjs");
   const publicFiles=["index.html","player.js","style.css","favicon.svg","favicon.ico","assets.json","configs.json","catalog.json",
     ...["launcher",...games].flatMap(id=>[id+".js",id+".wasm"]),
     ...files.map(file=>"runtime/"+file)];
-  const build={version:1,sourceCommit:git("rev-parse","HEAD"),
-    sourceDirty:!!git("status","--porcelain","--untracked-files=normal"),
-    files:Object.fromEntries(publicFiles.sort().map(file=>[file,hash(fs.readFileSync(path.join(destination,file)))]))};
+  const build=manifest("web",identity({root:ROOT,games,data:files}),
+    Object.fromEntries(publicFiles.map(file=>[file,hash(fs.readFileSync(path.join(destination,file)))])));
   fs.writeFileSync(path.join(destination,"build.json"),JSON.stringify(build,null,2)+"\n");
+  console.log(`Browser build ${build.id}`);
 }

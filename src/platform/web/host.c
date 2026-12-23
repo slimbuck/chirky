@@ -227,7 +227,9 @@ static void gpu_end_api(void *unused)
     rect_renderer_reset(&renderer,0);
 }
 #include "console_bridge.h"
-EMSCRIPTEN_KEEPALIVE int web_init(const char *config)
+/* build: the id in this page's build.json, or an empty string. */
+static char build_id[32];
+EMSCRIPTEN_KEEPALIVE int web_init(const char *build)
 {
     EmscriptenWebGLContextAttributes attrs;emscripten_webgl_init_context_attributes(&attrs);
     /* WebGL 2: the console's own shaders are GLSL ES 1.00, which it runs, and
@@ -249,7 +251,8 @@ EMSCRIPTEN_KEEPALIVE int web_init(const char *config)
         .gpu_begin=gpu_begin_api,.gpu_end=gpu_end_api,
         .director_connect=director_connect_api,.director_event=director_event_api,
         .director_state=director_state_api,.save_read=save_read_api,.save_write=save_write_api};
-    (void)config;splash_load_file_api(&art,&api,"assets/launcher/mascot.ppm");console_init();return 1;
+    snprintf(build_id,sizeof(build_id),"%s",build?build:"");
+    splash_load_file_api(&art,&api,"assets/launcher/mascot.ppm");console_init();console.build=build_id;return 1;
 failed:
     web_destroy();return 0;
 }

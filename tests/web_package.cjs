@@ -34,7 +34,9 @@ function fixture(t) {
     files[game.id+'.wasm']=Buffer.from([0,97,115,109]);
   }
   for (const [name, data] of Object.entries(files)) write(name, data);
-  const build = { version:1, sourceCommit:'a'.repeat(40), sourceDirty:false,
+  const build = { version:2, target:'web', id:'a'.repeat(7), sourceCommit:'a'.repeat(40), sourceDirty:false,
+    source:hash('source'),
+    games:Object.fromEntries(catalog.games.map(game => [game.id, { source:hash('source'), data:hash('data') }])),
     files:Object.fromEntries(Object.entries(files).map(([name, data]) => [name, hash(data)])) };
   const manifest = () => write('build.json', JSON.stringify(build)); manifest();
   fs.mkdirSync(path.join(site, 'apps/chirky'), { recursive:true });

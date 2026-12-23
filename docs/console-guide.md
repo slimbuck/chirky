@@ -144,7 +144,13 @@ see to that.
 The launcher and Settings show the console's network name under the wordmark,
 such as `chirky-shed.local`: the name to give SSH and the workshop.
 
-`run/status.json` reports all three as `name`, `tv` and `sound_output`, and
+Settings shows the build the console is running on the line below that
+(`464c614`, or `464c614+a3f2` for a build made from a modified tree). The
+console reads it at start from `build.json` in its folder, which whatever
+installed the build wrote; a console with no `build.json` shows no build.
+The browser console shows its own in the same place.
+
+`run/status.json` reports these as `name`, `build`, `tv` and `sound_output`, and
 `tv <id>` or `sound <id>` written to `run/control.fifo` sets one without a
 controller (`tv sony`, `sound jack`).
 
@@ -179,7 +185,15 @@ pkill -USR1 -x chirky-host
 ## Workshop and Pi administration
 
 Start the workshop with `node workshop/server.js` from the repository root,
-then open <http://127.0.0.1:3030/>. **Console** shows the snapshot, current state,
+then open <http://127.0.0.1:3030/>. **Devices** lists every configured Pi, the
+browser build this workshop serves at `/play/` and the published site, each
+with the build it is running and whether that is this checkout as it is now.
+Select a Pi there to use it for everything else on the page.
+`node tools/device.cjs list` prints the same table, and `--json` the route's
+whole answer (`GET /api/devices`). Every other route that acts on a Pi takes
+`?device=<name>` and uses the first configured device without it.
+
+**Console** shows the snapshot, current state,
 health, startup, installation, restart, power, and logs. **Launcher** mirrors the
 CRT menu: games, Settings, and Power Down. Browsing its Settings submenu does
 not change the CRT until a screen is selected. **Edit** lists the games and opens
@@ -193,16 +207,34 @@ Names support up to 24 characters using the CRT font. Cancel discards the draft.
 Deployment preserves the Pi’s existing launcher configuration; use Apply to console
 to change it. Missing or invalid configuration falls back to the default menu.
 
-**Install project on Pi** copies and builds the laptop project, then restarts the
-console. **Restart console software** uses the existing Pi build. Put local SSH key paths in
-`workshop/config.local.json`; that file is intentionally ignored by Git.
-The default target is `chirky.local`, advertised by the Pi through mDNS, with
-DHCP assigning its Ethernet/Wi-Fi addresses. For multiple Pis, give each a
-unique hostname and set `host` to the one this workshop should control.
+**Install project on Pi** copies and builds the laptop project on the selected
+Pi, writes its `build.json` once everything is in place, then restarts the
+console. Saving a game's settings or playtesting a level from an editor
+changes single files on the Pi, so those remove its `build.json`: the Pi then
+reports no build until the next install, instead of one it no longer matches.
+**Restart console software** uses the existing Pi build.
+
+List your Pis in `workshop/config.local.json`; that file is intentionally
+ignored by Git and replaces the checked-in list:
+
+```json
+{
+  "devices": [
+    { "name": "chirky-shed", "host": "chirky-shed.local", "identityFile": "/path/to/key" },
+    { "name": "chirky-2", "host": "chirky-2.local" }
+  ]
+}
+```
+
+`name` is what the workshop and its commands call the Pi; `host` is what SSH
+connects to. `user` defaults to `retro` and `remoteRoot` to that user's
+`chirky` folder; `identityFile` and `knownHostsFile` are optional. The
+checked-in list is one Pi at `chirky.local`, advertised through mDNS, with
+DHCP assigning its Ethernet/Wi-Fi addresses. Give each Pi its own hostname.
 Restart the workshop after changing its configuration. See the
 [provisioning guide](../provision/README.md#finding-the-pi-after-a-network-change)
 for Wi-Fi setup, old static installations and finding a Pi when `.local` fails.
-The workshop displays its configured target; it does not scan for devices.
+The workshop lists the devices it is given; it does not scan for them.
 
 The workshop and CRT launcher both include a deliberate Pi power-down action.
 The workshop asks for confirmation; the launcher keeps `POWER DOWN` separate

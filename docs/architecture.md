@@ -161,6 +161,23 @@ validates the same manifests and generates `build/web/catalog.json`, which is
 consumed by the browser launcher, workshop server, package validator, and
 export. Do not add another hand-maintained game-id list.
 
+## Build identity
+
+Every installed build has a `build.json` beside it, in one format for both
+targets, defined only in `tools/build-manifest.cjs`. Its `id` is what a
+console shows in Settings: seven characters of the source commit, then `+`
+and four characters of the input digest when the build's inputs (the
+`INPUTS` list in that file) differ from the commit. The id and the per-game
+`source` and `data` digests are computed from the tree, so a Pi and a browser
+tab built from one tree report the same ones although their files differ.
+
+A console reads its id; nothing compiles it in. The Linux host reads
+`build.json` from its folder at start (`src/build_id.h`), the browser player
+fetches the one beside its page, and both hand the string to the shared
+console (`chirky_console.build`). Whatever installs a build writes
+`build.json` last, and removes it before changing installed files one at a
+time. `docs/workshop.md` has the plan this is the first stage of.
+
 ## Validation
 
 `make test` runs the same console event trace with Linux and browser capabilities,

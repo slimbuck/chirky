@@ -21,11 +21,13 @@ from that source: a native module on the Pi, a WebAssembly side module in the
 browser, like every other game.
 
 Chirky Workshop (`workshop/`, "the workshop" below) is the local Node
-development server. It edits working-tree game data and controls one
-configured Pi at a time over SSH/SCP, normally at `chirky.local` with DHCP.
-Multiple Pis need unique hostnames; the workshop is not a device-discovery service. It
-copies source/assets and invokes the Pi build. The installed console runs
-without the workshop. The public browser build is a separate static site;
+development server. It edits working-tree game data and reaches the Pis
+listed in its configuration over SSH/SCP, normally one at `chirky.local` with
+DHCP; each request names the Pi it is about. Multiple Pis need unique
+hostnames; the workshop is not a device-discovery service. It copies
+source/assets, invokes the Pi build and records what it installed in that
+Pi's `build.json`. `node tools/device.cjs list` shows the build every console
+is running. The installed console runs without the workshop. The public browser build is a separate static site;
 the checked-in publishing target is chirky.org. Do not expose the development
 workshop or its Pi administration routes as a public player service.
 
@@ -116,8 +118,10 @@ For rendering or asset changes:
    device pixel densities on desktop and mobile, as well as native-resolution assets. Do not
    approve a visual change from code review or an atlas preview alone.
 5. Run `wsl make test NODE=node.exe` and `wsl make web NODE=node.exe` on Windows.
-6. When asked to deploy, use the workshop deployment path, launch the game,
-   confirm `/api/status`, inspect a real Pi snapshot, and compare the deployed
+6. When asked to deploy, use the workshop deployment path
+   (`POST /api/deploy?device=<name>`), confirm with
+   `node tools/device.cjs list` that the Pi reports this checkout's build,
+   launch the game, confirm `/api/status?device=<name>`, inspect a real Pi snapshot, and compare the deployed
    asset hash with the tested local asset. A successful build or deploy response
    alone is not visual verification.
 

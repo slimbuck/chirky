@@ -1,6 +1,11 @@
 {
-  "host": "chirky.local",
-  "user": "retro",
-  "remoteRoot": "/home/retro/chirky",
-  "port": 3030
+  "port": 3030,
+  "devices": [
+    {
+      "name": "chirky",
+      "host": "chirky.local",
+      "user": "retro",
+      "remoteRoot": "/home/retro/chirky"
+    }
+  ]
 }

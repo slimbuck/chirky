@@ -112,16 +112,38 @@ with frame scrubbing, live tuning and A/B takes. Build its local module with
 workshop tools or Character balance page. See the
 [workbench guide](games/circuit-clash/README.md#animation-workbench).
 
-For Pi administration, override `host`, `user`, `remoteRoot` and optional
-`identityFile` in the gitignored `workshop/config.local.json`; defaults are in
-[`workshop/config.json`](workshop/config.json), including `host: chirky.local`.
-New installations use DHCP on Ethernet and Wi-Fi. Give multiple Pis unique
-hostnames and point the workshop at one of them at a time. See
+For Pi administration, list your Pis under `devices` in the gitignored
+`workshop/config.local.json` (`name`, `host` and an optional `identityFile`
+each; see [`config.local.example.json`](workshop/config.local.example.json)).
+The checked-in [`workshop/config.json`](workshop/config.json) names one, at
+`chirky.local`. New installations use DHCP on Ethernet and Wi-Fi; give each
+Pi its own hostname. See
 [Wi-Fi and network recovery](provision/README.md#finding-the-pi-after-a-network-change).
-SSH/SCP and working key-based
-SSH access are required. **Install project on Pi** copies and builds the project,
-then restarts the console. See the [console guide](docs/console-guide.md#workshop-and-pi-administration)
-for launcher editing, snapshots and other Pi controls.
+SSH/SCP and working key-based SSH access are required.
+
+The workshop's **Devices** table, and `node tools/device.cjs list` while the
+workshop is running, show every console and the build each is running:
+
+```text
+This checkout: build 464c614+a3f2 (modified since its commit)
+
+DEVICE       TARGET  BUILD                  SHOWING      TV        SOUND  PICTURE  ADDRESS
+chirky-shed  pi      464c614+a3f2  current  Buttonbrook  sony      tv     298x222  chirky-shed.local
+chirky-2     pi      464c614       differs  launcher     standard  jack   294x220  chirky-2.local
+play         web     464c614+a3f2  current  -            -         -      -        127.0.0.1:3030/play/
+published    web     464c614       differs  -            -         -      -        chirky.org
+```
+
+A build id is the first seven characters of the commit it was made from,
+then `+` and four more when the build's inputs differ from that commit, so
+two different modified trees read differently. Each console shows its own in
+Settings. `current` means the id equals this checkout's as it is now.
+
+Select a Pi in that table to use it for the rest of the page. **Install
+project on Pi** copies and builds the project there, records the build and
+restarts the console. See the
+[console guide](docs/console-guide.md#workshop-and-pi-administration) for
+launcher editing, snapshots and other Pi controls.
 
 ## Build and run on a Pi
 

@@ -87,6 +87,14 @@ main { width: min(1180px, calc(100% - 36px)); margin: 24px auto 60px; display: g
 .workshop-page { display:grid; gap:20px; min-width:0; }
 .page-heading h2 { font-size:28px; margin:0 0 5px; }
 .page-heading p,.help-text,.session-actions p { color:var(--muted); margin:0 0 16px; }
+.devices-scroll { overflow-x:auto; margin:0 0 14px; }
+.devices { width:100%; border-collapse:collapse; font:600 13px ui-monospace,Consolas,monospace; }
+.devices th { color:var(--muted); font:700 10px ui-monospace,Consolas,monospace; letter-spacing:.08em; text-transform:uppercase; text-align:left; padding:0 12px 8px 0; }
+.devices td { padding:9px 12px 9px 0; border-top:1px solid var(--line); white-space:nowrap; vertical-align:middle; }
+.devices label { display:flex; align-items:center; gap:8px; cursor:pointer; }
+.devices small { display:block; color:var(--muted); font-weight:400; }
+.devices .pill { margin-left:8px; }.devices .pill.behind { background:rgba(243,184,69,.12); color:var(--amber); }
+.devices tr.offline td { color:var(--muted); }
 .console-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
 .session-actions { border-top:1px solid var(--line); padding-top:15px; margin-top:15px; }
 .session-actions p { font-size:12px; margin:7px 0 0; }

@@ -564,7 +564,8 @@ async function start(){
   startupProgress(5);
   // All independent downloads start together. HTML preloads the large module
   // and launcher artwork before this script has even finished downloading.
-  const [catalogDocument,assetFiles,gameConfigs,launcher,wasmBinary]=await Promise.all([
+  const [build,catalogDocument,assetFiles,gameConfigs,launcher,wasmBinary]=await Promise.all([
+    checked("build.json").then(response=>response.json()),
     checked("catalog.json").then(response=>response.json()),
     checked("assets.json").then(response=>response.json()),
     checked("configs.json").then(response=>response.json()),
@@ -585,7 +586,10 @@ async function start(){
   startupProgress(85);
   await loadFiles(shell,"launcher",()=>true,fraction=>startupProgress(85+10*fraction));
   startupProgress(95);await startupPaint();
-  if(!shell.ccall("web_init","number",["string"],[""]))throw new Error("Could not initialise the console");
+  // Which build this is; Settings shows it, as a Pi's does.
+  const buildId=typeof build?.id==="string" && /^[0-9a-f+]{1,31}$/.test(build.id)?build.id:"";
+  if(!shell.ccall("web_init","number",["string"],[buildId]))throw new Error("Could not initialise the console");
+  document.documentElement.dataset.build=buildId;
   ready=true;
   resizePlayer();status.textContent="Launcher";
   shell._web_render();startupProgress(100);await startupPaint();

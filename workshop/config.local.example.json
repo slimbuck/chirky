@@ -1,4 +1,16 @@
 {
-  "identityFile": "C:/path/to/chirky_ed25519",
-  "knownHostsFile": "C:/path/to/known_hosts"
+  "devices": [
+    {
+      "name": "chirky-shed",
+      "host": "chirky-shed.local",
+      "identityFile": "C:/path/to/chirky_ed25519",
+      "knownHostsFile": "C:/path/to/known_hosts"
+    },
+    {
+      "name": "chirky-2",
+      "host": "chirky-2.local",
+      "identityFile": "C:/path/to/chirky_ed25519",
+      "knownHostsFile": "C:/path/to/known_hosts"
+    }
+  ]
 }

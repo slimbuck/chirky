@@ -120,28 +120,30 @@ later full installs. They become `chirky-shed.local` and `chirky-lounge.local`.
 Do not rely on automatic name-conflict suffixes. Each Pi has its own SSH host
 identity; the same development-computer public key can be authorised on each.
 
-The workshop controls **one configured Pi at a time**. Put your target and
-key in the gitignored `workshop/config.local.json`, preserving any other
-local options you need:
+The workshop lists every Pi you give it and acts on the one selected in its
+**Devices** table. Put each Pi and your key in the gitignored
+`workshop/config.local.json`, preserving any other local options you need:
 
 ```json
 {
-  "host": "chirky-shed.local",
-  "identityFile": "C:/Users/YOUR_USER/.ssh/id_ed25519"
+  "devices": [
+    { "name": "chirky-shed", "host": "chirky-shed.local", "identityFile": "C:/Users/YOUR_USER/.ssh/id_ed25519" },
+    { "name": "chirky-lounge", "host": "chirky-lounge.local", "identityFile": "C:/Users/YOUR_USER/.ssh/id_ed25519" }
+  ]
 }
 ```
 
-Restart `node workshop/server.js` after editing. The status label shows this
-configured target. There is no automatic workshop device picker or console
-Network screen. The checked-in default remains `chirky.local` for one Pi.
+Restart `node workshop/server.js` after editing. The workshop does not scan
+the network for Pis, and the console has no Network screen. The checked-in
+default remains one Pi at `chirky.local`.
 
 ### Using workshops on several computers
 
 Each computer can run its own repository checkout and local workshop. Give
 each computer its own SSH key, add its public key to the Pi user's
-`~/.ssh/authorized_keys` through an already authorised connection, and set that
-computer's `workshop/config.local.json` to the same Pi hostname and its own
-private-key path. Test `ssh retro@chirky-shed.local` from each computer first.
+`~/.ssh/authorized_keys` through an already authorised connection, and list
+the same Pi hostnames in that computer's `workshop/config.local.json` with its
+own private-key path. Test `ssh retro@chirky-shed.local` from each computer first.
 Wi-Fi and wired computers can both connect if the router puts them on the
 same LAN without client isolation. The workshop binds to `127.0.0.1`, so
 open `http://127.0.0.1:3030/` on the computer running that workshop.
@@ -206,8 +208,8 @@ the connection through which you are currently administering the Pi.
    If needed, start hostname advertising with
    `sudo systemctl enable --now avahi-daemon`. `hostname -I` lists addresses
    for all connected interfaces; use `nmcli device show wlan0` to isolate Wi-Fi.
-5. Correct stale `host`, `identityFile` or `knownHostsFile` overrides in
-   `workshop/config.local.json`, then restart the workshop. A reachable Pi
+5. Correct a stale `host`, `identityFile` or `knownHostsFile` in that Pi's
+   entry in `workshop/config.local.json`, then restart the workshop. A reachable Pi
    with a stopped console may still appear offline in workshop status; SSH
    and the service checks above distinguish that from a networking failure.
 
@@ -294,9 +296,11 @@ it.
 A Pi installed before the unit had that line gets it from the next
 **Install project on Pi**.
 
-The service installer retires the old `two-forty` service. Workshop upgrades
-can copy a legacy installation into `/home/retro/chirky`; software-only
-deployment leaves the old hostname/networking intact.
+The service installer retires the old `two-forty` service. The workshop does
+not adopt a `two-forty` folder: to keep such a Pi's calibration and launcher
+list, copy `/home/retro/two-forty/config` to `/home/retro/chirky/config` on
+it before the first install. Software-only deployment leaves the old
+hostname/networking intact.
 
 Validate an installed Pi (supply its actual unique hostname and boot target):
 

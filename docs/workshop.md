@@ -86,11 +86,12 @@ Three rules follow from the table.
 
 | Area | Today |
 | --- | --- |
-| Web build | `make web` on the developer's machine. `tools/web-assets.js` writes `build/web/build.json`: source commit, modified flag and a SHA-256 for every file. chirky.org serves each release under `releases/<identity>/`. |
-| Pi build | The workshop copies source to the Pi with `scp` and runs `make` there (gcc 14, Debian 13, 64-bit). Buttonbrook takes minutes. Nothing records what was installed. |
+| Web build | `make web` on the developer's machine. `tools/web-assets.js` writes `build/web/build.json`: build id, source commit, per-game digests and a SHA-256 for every file. chirky.org serves each release under `releases/<identity>/`. |
+| Pi build | The workshop copies source to a chosen Pi with `scp` and runs `make` there (gcc 14, Debian 13, 64-bit). Buttonbrook takes minutes. It then writes that Pi's `build.json`. |
 | Pi cross-build | `tools/bb-town/cross.sh` builds Buttonbrook's module on a Mac in seconds with Homebrew clang and a copy of a Pi's headers and libraries. Buttonbrook only, and the copy lives outside the repository. |
-| Pi control | `run/control.fifo` takes one-line commands (`menu`, `launch <id>`, `snapshot`, `timing on`, `tv <id>`, ...), handled in `src/platform/linux/host.c`. `run/status.json` and `run/chirky.log` report back. All reached over SSH, one configured Pi at a time. |
-| Browser control | None. The workshop serves the working tree's build at `/play/`; a tab cannot be inspected, commanded or updated. |
+| Pi control | `run/control.fifo` takes one-line commands (`menu`, `launch <id>`, `snapshot`, `timing on`, `tv <id>`, ...), handled in `src/platform/linux/host.c`. `run/status.json` and `run/chirky.log` report back. All reached over SSH, a new connection for each request. |
+| Browser control | None. The workshop serves the working tree's build at `/play/`; a tab cannot be inspected, commanded or updated, and the workshop does not know which tabs are open. |
+| What is running where | Every build has an id, shown in each console's Settings. The workshop lists its configured Pis, its own `/play/` build and the published site with the id each reports. |
 | Browser install | None. Every visit fetches the build. |
 | Game data | Each game's files under `games/<id>/`, loaded through the asset calls. Buttonbrook's story and world are compiled in (`games/bb-town/play/data.h`), so content changes need a rebuild. |
 | Saved data | Games save through `save_read` and `save_write`: named records of up to 64 KiB each, as many as a game needs. A Pi keeps them as files in `saves/<game>/`, replaced atomically; a browser keeps them in local storage. Phosphor Run saves scores per level and Buttonbrook its progress; the other games save nothing yet. Each console has its own; nothing copies them between consoles. |
@@ -100,8 +101,10 @@ Three rules follow from the table.
 
 These hold across every stage.
 
-1. **One manifest format for both targets.** The Pi build gets the same
-   `build.json` the web build has, with the target named in it.
+1. **One manifest format for both targets.** The Pi build has the same
+   `build.json` the web build has, with the target named in it. Its id and
+   per-game digests are computed from the tree, so they are equal on both
+   targets; only the file list differs.
 2. **A console reads its identity; it is not compiled in.** The console reads
    the installed `build.json` at start and after an update. A data-only
    update then changes the identity without touching a binary, and a binary's
@@ -148,26 +151,33 @@ Each stage is usable on its own and ends with checks that can be run.
 
 ### 1. Build identity on every console
 
-- `build.json` version 2: adds `target` (`web` or `pi`) and `games`, a map of
-  game id to `{source, data}` digests. `tools/web-package.cjs` accepts it.
-- Short form for people: the commit's first seven characters; when the tree
-  was modified, `+` and four characters of the manifest's own digest, so two
-  different modified builds read differently (`464c614`, `464c614+a3f2`).
-- The console shows the short form in Settings under the network name. The
-  Pi adds `build` and `games` to `run/status.json`; the browser player shows
-  the same line.
-- Done: the development server's folder, page, package and environment
-  variable are named for the workshop (`workshop/`,
-  `CHIRKY_WORKSHOP_PORT`); the name "dashboard" is gone from the
-  repository.
-- The single configured Pi becomes a list of devices. The workshop's page
-  and `GET /api/devices` show, per device: name, target, build, whether that
-  build is the working tree's current one, the running game, and the Pi's
-  television and sound settings.
+Done. `docs/architecture.md` ("Build identity") describes the format and
+who reads it, `README.md` and `docs/console-guide.md` the devices list and
+its configuration.
 
-Checks: both Pis and a browser tab show the same short form after the same
-build; a one-file change gives a different short form; the publisher still
-verifies and publishes a version 2 package.
+- `build.json` version 2, defined in `tools/build-manifest.cjs`: `target`,
+  `id`, a digest of the build's inputs, and per-game `{source, data}`
+  digests. The id is the commit's first seven characters, then `+` and four
+  characters of the input digest when the inputs differ from the commit. It
+  comes from the tree, not from the built files, so it is the same on every
+  target.
+- Both consoles show the id in Settings; a Pi also reports it in
+  `run/status.json`.
+- The workshop is configured with a list of devices. Its page,
+  `GET /api/devices` and `node tools/device.cjs list` show each Pi, the
+  browser build served at `/play/` and the published site, with the build
+  each is running and whether it is the checkout's current one.
+
+Two things are stand-ins until stage 2:
+
+- A Pi still compiles its own build, so the workshop's install writes that
+  Pi's `build.json` afterwards, reading the compiled files' digests back
+  from it. The routes that change single files on a Pi (an editor's playtest,
+  saving a game's settings) remove its `build.json`, so the Pi reports no
+  build instead of a wrong one.
+- `/play/` serves the last `make web` with data files straight from the
+  working tree, so its id describes the compiled files. The devices list
+  marks it as differing once the tree has changed.
 
 ### 2. Build for the Pi on the developer's machine
 
@@ -317,7 +327,7 @@ Depends only on stage 2.
 
 Checks: a Pi package built by the workflow and one built locally from the
 same commit list the same per-game source and data digests; a Pi running
-the release build shows the same short form as chirky.org.
+the release build shows the same build id as chirky.org.
 
 ## Setting up
 

@@ -508,7 +508,8 @@ static bool parse_safe(const char *text)
 
 static int usage(void)
 {
-    fputs("usage: chirky-play [--game=ID] [--input=SCRIPT] [--frames=N] [--capture=WHICH] [--safe=X,Y] [--out=DIR]\n"
+    fputs("usage: chirky-play [--game=ID] [--input=SCRIPT] [--frames=N] [--capture=WHICH] [--safe=X,Y]\n"
+          "                   [--name=NAME] [--build=ID] [--out=DIR]\n"
           "       chirky-play --scenario=DIR [--out=DIR]\n"
           "  Either form also takes --modules=DIR, the directory holding <id>.so (default build/play/games).\n"
           "  Run from the repository root after building the game modules.\n"
@@ -520,6 +521,8 @@ static int usage(void)
           "  --capture=WHICH last (default), all, none, every:N, or a list such as 0,60,120\n"
           "  --safe=X,Y      the picture's margins in the 320x240 frame (default 16,12, a 288x216 picture;\n"
           "                  0,0 is the whole frame, as in a browser; at most 32,24)\n"
+          "  --name=NAME     the network name the console shows (a Pi's \"chirky-2.local\"); none by default\n"
+          "  --build=ID      the build id Settings shows (\"464c614+a3f2\"); none by default\n"
           "  --out=DIR       frames.txt, sounds.txt, keys.txt and frame-NNNNNN.ppm go here (default build/play/run)\n"
           "  --scenario=DIR  take game=, input=, frames=, keys= and safe= from DIR/scenario.conf and compare with\n"
           "                  DIR/frames.txt and DIR/sounds.txt; also writes the first differing frame.\n"
@@ -530,6 +533,8 @@ static int usage(void)
 /* ---- scenarios ------------------------------------------------------------ */
 
 static char scenario_game[64],scenario_keys[4096],*scenario_input;
+/* What a Pi or a browser reads from its system and its installed build. */
+static char device_name[80],build_id[32];
 static unsigned long scenario_frames;
 
 static bool load_scenario(const char *directory)
@@ -550,6 +555,8 @@ static bool load_scenario(const char *directory)
         else if(!strcmp(key,"frames")) {
             char *end;scenario_frames=strtoul(value,&end,10);valid=*value && !*end && scenario_frames;
         } else if(!strcmp(key,"safe"))valid=parse_safe(value);
+        else if(!strcmp(key,"name"))valid=snprintf(device_name,sizeof(device_name),"%s",value)<(int)sizeof(device_name);
+        else if(!strcmp(key,"build"))valid=snprintf(build_id,sizeof(build_id),"%s",value)<(int)sizeof(build_id);
         else if(!strcmp(key,"input")) { /* repeated lines continue the script */
             size_t length=strlen(value);
             char *grown=realloc(scenario_input,used+length+2);
@@ -598,7 +605,7 @@ int main(int argc,char **argv)
 {
     const char *game_id=NULL,*out="build/play/run",*script="",*capture="last",*scenario=NULL;
     unsigned long total=0;
-    bool safe_given=false;
+    bool safe_given=false,identity_given=false;
     for(int i=1;i<argc;i++) {
         const char *a=argv[i];char *end;
         if(!strncmp(a,"--game=",7))game_id=a+7;
@@ -610,6 +617,12 @@ int main(int argc,char **argv)
         else if(!strncmp(a,"--safe=",7)) {
             if(!parse_safe(a+7))return usage();
             safe_given=true;
+        } else if(!strncmp(a,"--name=",7)) {
+            if(snprintf(device_name,sizeof(device_name),"%s",a+7)>=(int)sizeof(device_name))return usage();
+            identity_given=true;
+        } else if(!strncmp(a,"--build=",8)) {
+            if(snprintf(build_id,sizeof(build_id),"%s",a+8)>=(int)sizeof(build_id))return usage();
+            identity_given=true;
         } else if(!strncmp(a,"--frames=",9)) {
             total=strtoul(a+9,&end,10);
             if(end==a+9 || *end || !total)return usage();
@@ -617,7 +630,7 @@ int main(int argc,char **argv)
     }
     struct reference reference={0};
     if(scenario) {
-        if(game_id || *script || total || safe_given || strcmp(capture,"last"))return usage();
+        if(game_id || *script || total || safe_given || identity_given || strcmp(capture,"last"))return usage();
         if(!load_scenario(scenario))return 2;
         if(*scenario_game)game_id=scenario_game;
         if(scenario_input)script=scenario_input;
@@ -662,6 +675,7 @@ int main(int argc,char **argv)
         action_service,display_service,save_display_service,controller_info_service,save_controller_service,
         keyboard_conflict_service,NULL};
     update_safe_area();
+    console.device_name=device_name;console.build=build_id;
     struct console_game catalog[MAX_GAMES];
     for(int i=0;i<game_count;i++)catalog[i]=(struct console_game){games[i].id,games[i].name,games[i].diagnostic};
     /* The Pi's menu entries. Frame-timing overlays measure real time and are left out. */
