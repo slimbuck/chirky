@@ -18,7 +18,8 @@
 // run: there render() calls the game layer itself.
 //
 // Lab: a line "run=<arguments>" in game.conf plays that run in place of
-// "tv 298 222", for example "run=22 298 222 --route --stages --capture"
+// "tv <width> <height>" at the console's picture size, for example
+// "run=22 298 222 --route --stages --capture"
 // (play/frame.h has the arguments; tools/bb-town/ the scripts that use it).
 #include "chirky_gpu.h"
 
@@ -232,6 +233,7 @@ void hear(const Heard &one) {
       api->sound_play_samples(api->context, (const int16_t *)pak.data + one.first, one.frames, one.rate, (unsigned)std::min(level, 100L));
 }
 
+#ifndef __EMSCRIPTEN__
 // The game layer's thread: its whole life.
 void play() {
   bb::setup();
@@ -256,6 +258,7 @@ void play() {
   // Whoever is waiting for a frame from here stops waiting.
   bb_halt();
 }
+#endif
 
 // The game has stopped: by itself, because something failed, or because a
 // scripted run is done. On the console's thread.
@@ -279,9 +282,10 @@ void over() {
   module.phase = Phase::Over;
 }
 
-// The arguments of this run: the console's play, or the lab's line in game.conf.
+// The arguments of this run: the console's play at the size of the console's
+// picture, or the lab's line in game.conf.
 std::vector<bb::Text> arguments(const char *config) {
-  std::string line = "tv 298 222";
+  std::string line = "tv " + std::to_string(api->screen_width) + " " + std::to_string(api->screen_height);
   if (FILE *f = config ? fopen(config, "r") : nullptr) {
     char text[512];
     while (fgets(text, sizeof text, f))

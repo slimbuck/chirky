@@ -38,10 +38,17 @@ A browser has one thread, and so has a scripted run: there `render` calls the
 game layer itself. The browser build is a side module of the console's page
 (`make web`), with the same source and the same entry.
 
-The picture is 298 x 222 whatever the console's picture area is: centred in a
-larger one (a browser), its middle shown in a smaller one. Inside the renderer
-row zero of every image is the top of the picture; the last pass turns it
-over as it places it in the console's framebuffer (`finish`, `engine/frame.h`).
+The picture is the size of the console's picture area: 320 x 240 in a browser,
+the calibrated area on a television (298 x 222 and 294 x 220 on the two lab
+Pis). The renderer is started with that size and builds its targets, tables
+and shader constants from it (`sized` in `engine/video.cpp`, the layout at
+the top of `engine/fx.h`); both sides must be even, which a console's picture
+always is. A lab run names its own size, and a picture that is not the
+console's size is centred in a larger area and shows its middle in a smaller
+one. The approved captures are at 298 x 222, so `tools/bb-town/capture.sh`
+needs a Pi whose area is at least that. Inside the renderer row zero of every
+image is the top of the picture; the last pass turns it over as it places it
+in the console's framebuffer (`finish`, `engine/frame.h`).
 
 ## Sound
 

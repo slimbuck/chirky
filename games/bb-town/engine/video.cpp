@@ -35,6 +35,26 @@ using namespace std;
 namespace {
 using byte4 = array<unsigned char, 4>;
 static int W, H;
+// A shader's text with the picture's size written in. The sizes are constants
+// to the shader's compiler, as they were when the text named 298 by 222.
+//   {W} {H} width and height      {hw} {hh} half of each
+//   {W-1} {H-1} the last pixel    {cx} {cy} the centre, (W-1)/2 and (H-1)/2
+//   {H-.5} the top row's centre
+static string sized(string text) {
+  auto number = [](double v) {
+    char digits[32];
+    snprintf(digits, sizeof digits, "%.10g", v);
+    string out = digits;
+    if (out.find('.') == string::npos) out += '.';
+    return out;
+  };
+  const pair<const char *, double> names[] = {
+      {"{W}", W}, {"{H}", H}, {"{hw}", W / 2}, {"{hh}", H / 2}, {"{W-1}", W - 1},
+      {"{H-1}", H - 1}, {"{cx}", (W - 1) / 2.}, {"{cy}", (H - 1) / 2.}, {"{H-.5}", H - .5}};
+  for (const auto &name : names)
+    for (size_t at; (at = text.find(name.first)) != string::npos;) text.replace(at, strlen(name.first), number(name.second));
+  return text;
+}
 static bool profile;
 static thread_local float *u;
 using Clock = chrono::steady_clock;

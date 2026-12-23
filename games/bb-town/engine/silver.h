@@ -219,7 +219,7 @@ void main(){
  open=a0.w>12.5?clamp(a1.w,0.,1.):1.;
 }
 )",
-                 config + R"(
+                 config + sized(R"(
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D depthTex,probe,dfg;
@@ -235,7 +235,7 @@ vec3 env(vec2 e,vec2 o){
 }
 void main(){
  // This driver gives integer window coordinates.
- vec2 st=(vec2(ivec2(gl_FragCoord.xy))+.5)*vec2(1./298.,1./222.);
+ vec2 st=(vec2(ivec2(gl_FragCoord.xy))+.5)*vec2(1./{W},1./{H});
  float d=texture2D(depthTex,vec2(st.x,1.-st.y)).r;
  if(abs(gl_FragCoord.z-d)>finish.z)discard;
  vec3 n=normalize(normal),V=normalize(view);
@@ -262,7 +262,7 @@ void main(){
  vec3 col=sunColor*(shade*nl*a2/(den*den)*vis)*F+open*indirect;
  gl_FragColor=vec4(sqrt(col*.125),1.);
 }
-)");
+)"));
     glUseProgram(metal);
     auto mat = [&](const char *name) { return glGetUniformLocation(metal, name); };
     m = {mat("vp"), mat("lightVP"), mat("eye"), mat("sun"), mat("sunColor"), mat("f0"), mat("finish")};

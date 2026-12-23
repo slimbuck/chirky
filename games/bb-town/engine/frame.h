@@ -56,8 +56,12 @@ void main(){
 static int start(int w, int h, float *pts, uint32_t *indices, unsigned *desc, unsigned n, float *parts,
                  unsigned count, const unsigned char *vox, float *sceneData, unsigned stages) {
   Object *objs = (Object *)parts;
-  // Chirky's safe viewport. The passes and their tables are built for it.
-  CHECK(w == 298 && h == 222, 0);
+  // The picture: the console's, which is 320 by 240 less an even border on a
+  // television and all of it in a browser. The effects work at half and at
+  // quarter size (fx.h), so both sides are even.
+  CHECK(w >= 160 && w <= 320 && h >= 120 && h <= 240 && w % 2 == 0 && h % 2 == 0, 0);
+  // A pixel at the far plane is wider in a shorter picture (footprint.h).
+  edgeGuard = 1.19f + max(0.f, 105.f * 2.f * tanf(.324f) / h - .32f);
   W = w;
   H = h;
   u = sceneData;

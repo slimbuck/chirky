@@ -18,20 +18,25 @@
 //    and cosine per pixel, and replaces the per-tap reciprocal square root
 //    and division by direct SFU log/exp.
 //
-// Region layout (texels, origin bottom-left as in gl_FragCoord):
-//   a 149 x 222  AO+shafts rows 0..110, highlights rows 111..221
-//   b 149 x 111  highlights blurred along x
-//   c 149 x 173  near glow rows 0..110; quarter-size shrink of b at (0,111),
-//                81 x 62 including a 6 texel clamp border for the next blur
-//   d 230 x 111  composite at (0,0), 150 x 111 with one clamp column;
-//                wide glow blurred along x at (150,0), 75 x 62
-//   e  75 x  56  wide glow
+// Region layout (texels, origin bottom-left as in gl_FragCoord), for a
+// picture W x H with hw, hh half of each and qw, qh half of those rounded up.
+// In brackets, the numbers at 298 x 222:
+//   a hw x H         AO+shafts rows 0..hh-1, highlights rows hh..H-1 [149 x 222]
+//   b hw x hh        highlights blurred along x [149 x 111]
+//   c hw x hh+qh+6   near glow rows 0..hh-1; quarter-size shrink of b at
+//                    (0,hh), qw+6 x qh+6 including a 6 texel clamp border for
+//                    the next blur [149 x 173, 81 x 62]
+//   d hw+qw+6 x hh   composite at (0,0), hw+1 x hh with one clamp column;
+//                    wide glow blurred along x at (hw+1,0), qw x qh+6
+//                    [230 x 111, 150 x 111, 75 x 62]
+//   e qw x qh        wide glow [75 x 56]
 const string airVaryings = R"(
 varying vec3 origin, rayStep, fogColour;
 varying float facing;
 )";
 struct FxPass {
   Target a, b, c, d, e;
+  int hw = 0, hh = 0, qw = 0, qh = 0;
   GLuint noise = 0, corners = 0, occlude[2] = {}, bright = 0, blur = 0, shrink = 0, compose = 0, post = 0;
   struct Kernel {
     float centre, offset[3], weight[3];
@@ -70,11 +75,12 @@ struct FxPass {
     glGetIntegerv(GL_ACTIVE_TEXTURE, &oldUnit);
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &oldTexture);
     glGetIntegerv(GL_VIEWPORT, oldView);
-    a.create(149, 222, false, true);
-    b.create(149, 111, false, true);
-    c.create(149, 173, false, true);
-    d.create(230, 111, false, true);
-    e.create(75, 56, false, true);
+    hw = W / 2, hh = H / 2, qw = (hw + 1) / 2, qh = (hh + 1) / 2;
+    a.create(hw, H, false, true);
+    b.create(hw, hh, false, true);
+    c.create(hw, hh + qh + 6, false, true);
+    d.create(hw + qw + 6, hh, false, true);
+    e.create(qw, qh, false, true);
     // The glow regions outside the drawn areas are never sampled, but give
     // them defined contents once.
     for (Target *t : {&a, &b, &c, &d, &e}) {
@@ -82,13 +88,13 @@ struct FxPass {
       glClear(GL_COLOR_BUFFER_BIT);
     }
     // Same per-pixel rotation and jitter as hash(xy) with xy = 2 * cell.
-    vector<unsigned char> table(149 * 111 * 4);
-    for (int y = 0; y < 111; y++)
-      for (int x = 0; x < 149; x++) {
+    vector<unsigned char> table(size_t(hw) * hh * 4);
+    for (int y = 0; y < hh; y++)
+      for (int x = 0; x < hw; x++) {
         float t = (2 * x) * .06711056f + (2 * y) * .00583715f;
         t = 52.982f * (t - floorf(t));
         float rand = t - floorf(t), phi = rand * 6.283f;
-        auto p = &table[4 * (y * 149 + x)];
+        auto p = &table[4 * (y * hw + x)];
         p[0] = (unsigned char)lrintf((cosf(phi) * .5f + .5f) * 255);
         p[1] = (unsigned char)lrintf((sinf(phi) * .5f + .5f) * 255);
         p[2] = (unsigned char)lrintf(rand * 255);
@@ -100,7 +106,7 @@ struct FxPass {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 149, 111, 0, GL_RGBA, GL_UNSIGNED_BYTE, table.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, hw, hh, 0, GL_RGBA, GL_UNSIGNED_BYTE, table.data());
 
     // The first glow used to start with a 4-tap filter of variance 0.25 at
     // its own size. The wide glow used to start from the fully blurred near
@@ -137,18 +143,18 @@ void main(){
  fogColour=lum()*(.008*sun.w*(1.22-env.x*.52));
 }
 )";
-    const string airFX = common + airVaryings + R"(
+    const string airFX = common + airVaryings + sized(R"(
 uniform sampler2D depthTex,sunDepth,noiseTex;
 uniform int tapCount;
 float sampleD(vec2 xy){
- return texture2D(depthTex,xy*vec2(1./298.,-1./222.)+vec2(.5/298.,221.5/222.)).r;
+ return texture2D(depthTex,xy*vec2(1./{W},-1./{H})+vec2(.5/{W},{H-.5}/{H})).r;
 }
 void main(){
  vec2 xy=vec2(ivec2(gl_FragCoord.xy))*2.;
- vec4 noise=texture2D(noiseTex,xy*vec2(.5/149.,.5/111.)+vec2(.5/149.,.5/111.));
- const float scale=2.*tan(.324)/222.;
+ vec4 noise=texture2D(noiseTex,xy*vec2(.5/{hw},.5/{hh})+vec2(.5/{hw},.5/{hh}));
+ const float scale=2.*tan(.324)/{H};
  const float k=1.-.1/105.;
- vec3 ray=vec3((xy-vec2(148.5,110.5))*scale,1.);
+ vec3 ray=vec3((xy-vec2({cx},{cy}))*scale,1.);
  float d=sampleD(xy);
  float nz=1.-d*k;
  float z=.1/nz;
@@ -161,8 +167,8 @@ void main(){
  float lenInv=inversesqrt(dot(ray,ray)),dist=z/lenInv;
  float rand=noise.z;
  vec2 dir=noise.xy*2.-1.;
- // 222*.69/dist without the division.
- float r=clamp((222.*.69*10.)*nz*lenInv,5.,110.);
+ // H*.69/dist without the division.
+ float r=clamp(({H}*.69*10.)*nz*lenInv,5.,110.);
  float sum=0.;
  float parity=mod(dot(xy,vec2(.5)),2.);
  const float angle=4.79992;
@@ -171,7 +177,7 @@ void main(){
  // Bound the loop with a uniform to keep Mesa from unrolling all the taps.
  for(int i=0;i<tapCount;i+=2){
   for(int j=0;j<2;j++){
-   vec2 q=vec2(ivec2(clamp(base+dir*(2.+u*u*r),vec2(0.),vec2(297.,221.))));
+   vec2 q=vec2(ivec2(clamp(base+dir*(2.+u*u*r),vec2(0.),vec2({W-1},{H-1}))));
    float s=sampleD(q);
    float w=(s-d)*toSlope;
    vec3 v=vec3(ray.xy*w+(q-xy),w);
@@ -201,7 +207,7 @@ void main(){
  #endif
  gl_FragColor=vec4(colour,shade);
 }
-)";
+)");
     string air = airFX;
 #ifdef __EMSCRIPTEN__
     // WebGL takes a loop bound only as a constant.
@@ -351,42 +357,42 @@ void main(){
     bind(occ, 0, "depthTex", depth.texture);
     bind(occ, 1, "sunDepth", sunDepth.texture);
     bind(occ, 2, "noiseTex", noise);
-    region(occ, a, 0, 0, 149, 111);
+    region(occ, a, 0, 0, hw, hh);
     glUseProgram(bright);
     bind(bright, 0, "image", hdr.texture);
     map(bright, 2.f / W, 2.f / H, 0, -1);
     glUniform2f(glGetUniformLocation(bright, "a"), .5f / W, .5f / H);
     glUniform2f(glGetUniformLocation(bright, "b"), -.5f / W, .5f / H);
-    region(bright, a, 0, 111, 149, 111);
+    region(bright, a, 0, hh, hw, hh);
     // b: highlights along x.
     b.target();
     glClear(GL_COLOR_BUFFER_BIT);
-    gauss(nearK, a.texture, 1 / 149.f, 1 / 222.f, 0, .5f, 1 / 149.f, 0, b, 0, 0, 149, 111);
+    gauss(nearK, a.texture, 1.f / hw, 1.f / H, 0, .5f, 1.f / hw, 0, b, 0, 0, hw, hh);
     // c: near glow, and the quarter-size start of the wide glow.
     c.target();
     glClear(GL_COLOR_BUFFER_BIT);
-    gauss(nearK, b.texture, 1 / 149.f, 1 / 111.f, 0, 0, 0, 1 / 111.f, c, 0, 0, 149, 111);
+    gauss(nearK, b.texture, 1.f / hw, 1.f / hh, 0, 0, 0, 1.f / hh, c, 0, 0, hw, hh);
     glUseProgram(shrink);
     bind(shrink, 0, "sourceTex", b.texture);
-    map(shrink, 1 / 75.f, 1 / 56.f, 0, -111 / 56.f);
-    glUniform2f(glGetUniformLocation(shrink, "d1"), .25f / 75, .25f / 56);
-    glUniform2f(glGetUniformLocation(shrink, "d2"), .25f / 75, -.25f / 56);
-    region(shrink, c, 0, 111, 81, 62);
+    map(shrink, 1.f / qw, 1.f / qh, 0, -float(hh) / qh);
+    glUniform2f(glGetUniformLocation(shrink, "d1"), .25f / qw, .25f / qh);
+    glUniform2f(glGetUniformLocation(shrink, "d2"), .25f / qw, -.25f / qh);
+    region(shrink, c, 0, hh, qw + 6, qh + 6);
     // d: AO blur with shafts and near glow, and the wide glow along x.
     d.target();
     glClear(GL_COLOR_BUFFER_BIT);
     glUseProgram(compose);
     bind(compose, 0, "aux", a.texture);
     bind(compose, 1, "nearTex", c.texture);
-    map(compose, 1 / 149.f, 1 / 111.f, 1, 111 / 173.f);
-    glUniform2f(glGetUniformLocation(compose, "spacing"), 1.05f / 149, 1.05f / 222);
-    glUniform1f(glGetUniformLocation(compose, "top"), 110.5f / 222);
-    region(compose, d, 0, 0, 150, 111);
-    gauss(wideX, c.texture, 1 / 149.f, 1 / 173.f, -150 / 149.f, 111 / 173.f, 1 / 149.f, 0, d, 150, 0, 75, 62);
+    map(compose, 1.f / hw, 1.f / hh, 1, float(hh) / c.h);
+    glUniform2f(glGetUniformLocation(compose, "spacing"), 1.05f / hw, 1.05f / H);
+    glUniform1f(glGetUniformLocation(compose, "top"), (hh - .5f) / H);
+    region(compose, d, 0, 0, hw + 1, hh);
+    gauss(wideX, c.texture, 1.f / hw, 1.f / c.h, -float(hw + 1) / hw, float(hh) / c.h, 1.f / hw, 0, d, hw + 1, 0, qw, qh + 6);
     // e: wide glow.
     e.target();
     glClear(GL_COLOR_BUFFER_BIT);
-    gauss(wideY, d.texture, 1 / 230.f, 1 / 111.f, 150 / 230.f, 0, 0, 1 / 111.f, e, 0, 0, 75, 56);
+    gauss(wideY, d.texture, 1.f / d.w, 1.f / hh, float(hw + 1) / d.w, 0, 0, 1.f / hh, e, 0, 0, qw, qh);
   }
 
   // The caller has bound the output and set its viewport and scissor.
@@ -407,7 +413,7 @@ void main(){
     glUniform3fv(glGetUniformLocation(post, "bg"), 1, bg);
     glUniform2f(glGetUniformLocation(post, "origin"), left, top);
     glUniform2f(glGetUniformLocation(post, "size"), across, down);
-    glUniform2f(glGetUniformLocation(post, "compScale"), 149 / 230.f, 1);
+    glUniform2f(glGetUniformLocation(post, "compScale"), float(hw) / d.w, 1);
     glUniform1f(glGetUniformLocation(post, "vignette"), mix(.72f, 1, max(height, u[58])));
     full(false);
   }

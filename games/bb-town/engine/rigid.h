@@ -15,14 +15,14 @@ struct RigidView {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, z.texture, 0);
     CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
     linkName="rigid-restore";
-    restore = linkDepthWriter(R"(
+    restore = linkDepthWriter(sized(R"(
 uniform highp sampler2D savedZ,savedCodes;
 void main(){
- vec2 st=(floor(gl_FragCoord.xy)+.5)/vec2(298.,222.);
+ vec2 st=(floor(gl_FragCoord.xy)+.5)/vec2({W},{H});
  gl_FragDepthEXT=texture2D(savedZ,st).r;
  gl_FragColor=texture2D(savedCodes,st);
 }
-)");
+)"));
     fprintf(stderr, "Stationary camera surface reuse\n");
   }
   // Snapshot cutaway changes before releasing the selector. The worker

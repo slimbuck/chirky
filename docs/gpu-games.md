@@ -1,7 +1,6 @@
 # Games that draw with the GPU themselves (proposal)
 
-Status: built, 2026-12-22, except the last step of section 12 (the renderer
-drawing the size it is given). `docs/platform-api.md` and
+Status: built, 2026-12-23. `docs/platform-api.md` and
 `docs/architecture.md` describe the platform as it is; this file is the
 design it was built from and is kept for its reasons. Where what was built
 differs from a section, the section says so in a paragraph that starts
@@ -289,6 +288,7 @@ Today it assumes it owns a process that runs once. Read from the code:
   `paint`, `present`, `quit`). In a module they are hidden or prefixed.
 - It refuses any picture but 298 x 222 and any GPU whose name lacks "VC4" on
   the Pi. The first stays until step 8 of section 12; the second goes.
+  (Both are gone.)
 - It steps the game by the wall clock and seeds from the device, so that a
   missed refresh does not slow the game down. Under the host it steps a fixed
   sixtieth of a second per `update`, which needs the host change below.
@@ -360,7 +360,9 @@ Today it assumes it owns a process that runs once. Read from the code:
 8. Buttonbrook's renderer draws the size it is given: the whole frame in a
    browser, the calibrated area on a Pi. Its sizes are literals today (33 in
    `fx.h` alone, some inside shader text), so this is its own step. Check:
-   captures at 298 x 222 unchanged; a browser picture at 320 x 240.
+   captures at 298 x 222 unchanged; a browser picture at 320 x 240. (Done:
+   the captures are byte for byte the approved ones, a browser's picture
+   fills 320 x 240, and a Pi calibrated to 294 x 220 fills its area.)
 
 Later, not part of this: the game's interface text through the console's
 interface service; building for the Pi on the development machine.
