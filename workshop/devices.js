@@ -61,9 +61,12 @@ function findDevice(config, name) {
   return device;
 }
 
-function command(program, args, timeoutMs = 20_000) {
+// input: bytes for the program's standard input, when it reads any.
+function command(program, args, timeoutMs = 20_000, { input, cwd } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(program, args, { windowsHide: true });
+    const child = spawn(program, args, { windowsHide: true, cwd });
+    child.stdin.on("error", () => { /* the program ended without reading it all */ });
+    child.stdin.end(input ?? "");
     const stdout = [];
     const stderr = [];
     const timer = setTimeout(() => {
@@ -93,9 +96,9 @@ function keyOptions(device) {
   return args;
 }
 
-function ssh(device, remoteCommand, timeoutMs) {
+function ssh(device, remoteCommand, timeoutMs, input) {
   return command("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=4", ...keyOptions(device),
-    `${device.user}@${device.host}`, remoteCommand], timeoutMs);
+    `${device.user}@${device.host}`, remoteCommand], timeoutMs, { input });
 }
 
 // Where a path under the console's folder is, as scp names it.

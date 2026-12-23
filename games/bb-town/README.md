@@ -114,9 +114,10 @@ drawn, so on a calibrated television it shows its middle.
 
 ## Building
 
-`make` builds `build/games/bb-town.so` with the other games. On a Pi 3 that
-compile takes minutes; `tools/bb-town/cross.sh` builds the same module on a
-Mac in seconds, given a Pi sysroot.
+`make` builds `build/games/bb-town.so` with the other games for the machine
+it runs on. `make pi` builds the Pi's module on the developer's machine in
+seconds (a Pi 3 takes ten minutes), and `node tools/device.cjs deploy <name>`
+installs it.
 
 ## Checking
 

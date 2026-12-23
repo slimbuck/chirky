@@ -265,8 +265,8 @@ After installation, systemd starts `chirky-host` at boot and restarts it after
 a failure. `config/host.conf` selects `boot_game=launcher` or a game id.
 The workshop's **Boot directly into** selector updates that setting.
 
-The workshop's **Install project on Pi** copies/builds software and restarts
-the console; it does not change hostname or network settings. Deployment
+The workshop's **Install on Pi** copies the build made on the laptop and
+restarts what changed; it does not change hostname or network settings. Deployment
 preserves the Pi's existing configuration. Full `provision/install.ps1`
 reapplies OS settings and copies checked-in configuration; pass the correct
 `-PiName` and use `-SkipNetwork` if keeping custom Ethernet settings.
@@ -285,7 +285,7 @@ it.
 - The service unit has `EnvironmentFile=-/home/retro/chirky/mesa/environment`.
   The file is part of the directory and sets `LD_LIBRARY_PATH` and
   `GBM_BACKENDS_PATH` to it; when the file is absent the line does nothing.
-- **Install project on Pi**, `provision/install.ps1` and `make clean` leave
+- **Install on Pi**, `provision/install.ps1` and `make clean` leave
   the directory in place. `provision/install-chirky.sh` ends by saying which
   Mesa the host will use.
 - `bash tools/pi-mesa/install.sh retro@chirky.local --check` says which driver
@@ -294,7 +294,7 @@ it.
   `sudo systemctl restart chirky.service`. There is no other step.
 
 A Pi installed before the unit had that line gets it from the next
-**Install project on Pi**.
+**Install on Pi**.
 
 The service installer retires the old `two-forty` service. The workshop does
 not adopt a `two-forty` folder: to keep such a Pi's calibration and launcher

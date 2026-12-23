@@ -23,11 +23,13 @@ const VERSION = 2;
 const TARGETS = ['web', 'pi'];
 // Where a build's inputs are. Of a game's folder only its source and its
 // data count (isInput): not its documents, source artwork or editor
-// descriptions. Tests, the workshop, the Pi's system files and tools that do
-// not run during a build are outside the list, so changing them does not
-// change a build's id. Add a tool here when a build starts running it.
-const INPUTS = ['Makefile', '.emscripten-version', 'include', 'src', 'assets', 'games', 'web',
-  'tools/web-assets.js', 'tools/game-catalog.js', 'tools/build-manifest.cjs'];
+// descriptions. Tests, the workshop and tools that do not run during a build
+// are outside the list, so changing them does not change a build's id. Add a
+// tool here when a build starts running it. SYSTEM is what a Pi build
+// carries to install the console's service.
+const SYSTEM = ['deploy/chirky.service', 'deploy/chirky-gpu.service', 'deploy/install-service.sh', 'tools/gpu-profiler.py'];
+const INPUTS = ['Makefile', '.emscripten-version', '.zig-version', 'include', 'src', 'assets', 'games', 'web', ...SYSTEM,
+  'tools/web-assets.js', 'tools/pi-package.cjs', 'tools/game-catalog.js', 'tools/build-manifest.cjs'];
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const HEX = /^[a-f0-9]{64}$/;
 
@@ -122,4 +124,4 @@ function check(build) {
   return build;
 }
 
-module.exports = { VERSION, INPUTS, hash, digest, identity, manifest, check, shortId };
+module.exports = { VERSION, INPUTS, SYSTEM, hash, digest, identity, manifest, check, shortId };

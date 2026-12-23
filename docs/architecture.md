@@ -176,7 +176,24 @@ A console reads its id; nothing compiles it in. The Linux host reads
 fetches the one beside its page, and both hand the string to the shared
 console (`chirky_console.build`). Whatever installs a build writes
 `build.json` last, and removes it before changing installed files one at a
-time. `docs/workshop.md` has the plan this is the first stage of.
+time.
+
+`make pi` makes the Pi build on the developer's machine: `build/pi/` is laid
+out exactly as an installed console, and `tools/pi-package.cjs` writes its
+manifest. A Pi build's files are the console, one module per game, the data
+files a console loads (`tools/web-assets.js`, the same list the browser
+build ships) and the service's files (`SYSTEM` in
+`tools/build-manifest.cjs`). Every file is also kept under its SHA-256 in
+`build/store/` with each build's manifest (`tools/build-store.cjs`), so an
+earlier build can be installed again.
+
+`workshop/deploy.js` is the only thing that installs a build on a Pi. It
+owns `build/`, `games/`, `assets/`, `deploy/` and `tools/` in the console's
+folder and refuses a manifest that names anything else; `config/`, `saves/`,
+`run/` and `snapshots/` belong to the console. It compares what the console
+holds with the manifest, so it needs no record of what it did before, and
+removes only files the previous manifest listed. `docs/workshop.md` has the
+plan these are the first two stages of.
 
 ## Validation
 

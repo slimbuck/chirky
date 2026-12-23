@@ -146,8 +146,9 @@ such as `chirky-shed.local`: the name to give SSH and the workshop.
 
 Settings shows the build the console is running on the line below that
 (`464c614`, or `464c614+a3f2` for a build made from a modified tree). The
-console reads it at start from `build.json` in its folder, which whatever
-installed the build wrote; a console with no `build.json` shows no build.
+console reads it from `build.json` in its folder at start, and again when an
+install reloads a game; whatever installed the build wrote that file. A
+console with no `build.json` shows no build.
 The browser console shows its own in the same place.
 
 `run/status.json` reports these as `name`, `build`, `tv` and `sound_output`, and
@@ -207,11 +208,20 @@ Names support up to 24 characters using the CRT font. Cancel discards the draft.
 Deployment preserves the Pi’s existing launcher configuration; use Apply to console
 to change it. Missing or invalid configuration falls back to the default menu.
 
-**Install project on Pi** copies and builds the laptop project on the selected
-Pi, writes its `build.json` once everything is in place, then restarts the
-console. Saving a game's settings or playtesting a level from an editor
-changes single files on the Pi, so those remove its `build.json`: the Pi then
-reports no build until the next install, instead of one it no longer matches.
+**Install on Pi** builds the laptop project for the Pi (`make pi`, on the
+laptop) and copies the files that differ to the selected Pi, writing its
+`build.json` last. It restarts the least that is needed: the game on screen
+when only that game's files changed, the console when the console itself or
+the set of games changed, and nothing when the game on screen is unaffected.
+A game that was on screen when the console restarted is started again.
+`node tools/device.cjs deploy <name>` does the same from a terminal;
+`--all` installs on every Pi and `--build <id>` puts back a build this
+checkout made earlier (they are kept in `build/store/` until `make clean`).
+Saving a game's settings with **Save + reload** and playtesting a level from
+an editor install the same way. A playtest's start level is written to the
+Pi alone, so after one the Pi reports no build until the next install.
+An install never reads or changes `config/`, `saves/`, `run/` or
+`snapshots/` on the Pi. A compile error stops it before anything is copied.
 **Restart console software** uses the existing Pi build.
 
 List your Pis in `workshop/config.local.json`; that file is intentionally

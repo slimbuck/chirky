@@ -720,6 +720,20 @@ static void power_down_pi(void)
     }
 }
 
+/* Which build is installed here. Whatever installs a build writes build.json
+   last, so this names files that are all in place. Read at start and again
+   whenever a game or the launcher is loaded on request, which is what an
+   install that does not restart the console asks for. */
+static void read_build(struct host *host)
+{
+    char manifest[4096];
+    host->build[0]='\0';
+    FILE *installed=fopen("build.json","r");
+    if(!installed)return;
+    build_id_read(manifest,fread(manifest,1,sizeof(manifest),installed),host->build,sizeof(host->build));
+    fclose(installed);
+}
+
 static void write_status(const struct host *host)
 {
     mkdir("run", 0755);
@@ -1225,7 +1239,7 @@ static void process_control(struct host *host)
     if (strcmp(line, "menu") == 0) {
         chirky_console_home(&host->console,false);
     } else if (!strcmp(line,"launcher-reload")) {
-        load_launcher(host);block_transition_input(host);
+        read_build(host);load_launcher(host);block_transition_input(host);write_status(host);
     } else if (!strcmp(line,"settings input")) {
         open_settings_screen(host,0);
     } else if (!strcmp(line,"settings display")) {
@@ -1259,7 +1273,9 @@ static void process_control(struct host *host)
         host->running = false;
     } else if (strcmp(line, "reload") == 0 && host->active_game != NULL) {
         int active = (int)(host->active_game - host->games);
+        read_build(host);
         load_game(host, active);
+        write_status(host);
     } else if (strncmp(line, "launch ", 7) == 0) {
         const char *id = trim(line + 7);
         for (int index = 0; index < host->game_count; ++index) {
@@ -2277,14 +2293,7 @@ int main(void)
     char hostname[64]="";
     if(gethostname(hostname,sizeof(hostname)-1)==0 && hostname[0] && strcmp(hostname,"localhost"))
         snprintf(host.device_name,sizeof(host.device_name),"%s.local",hostname);
-    /* Which build is installed here. Whatever installs a build writes
-       build.json last, so this names files that are all in place. */
-    char manifest[4096];
-    FILE *installed=fopen("build.json","r");
-    if(installed) {
-        build_id_read(manifest,fread(manifest,1,sizeof(manifest),installed),host.build,sizeof(host.build));
-        fclose(installed);
-    }
+    read_build(&host);
     const char *const probe[]={"pinctrl","get","40,41",NULL};
     host.sound_output_supported=run_tool(probe);
     apply_sound_output(&host);

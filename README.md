@@ -121,6 +121,16 @@ Pi its own hostname. See
 [Wi-Fi and network recovery](provision/README.md#finding-the-pi-after-a-network-change).
 SSH/SCP and working key-based SSH access are required.
 
+`make pi` builds the console and every game for the Pi on this machine, in
+seconds, into `build/pi/`. `node tools/device.cjs deploy <name>` (or the
+workshop's **Install on Pi**) builds the tree as it is and copies to that Pi
+only the files that differ, then restarts no more than is needed: the game
+on screen when only its files changed, the console when the console did.
+`deploy --all` does every Pi; `--build <id>` puts back a build made earlier.
+A Pi compiles nothing. `sh tools/setup.sh` fetches the compilers once per
+machine (`--check` only reports), and `make pi-test DEVICE=<name>` runs the
+Linux host's C tests on a Pi.
+
 The workshop's **Devices** table, and `node tools/device.cjs list` while the
 workshop is running, show every console and the build each is running:
 

@@ -18,7 +18,7 @@ comes from game manifests. These are useful boundaries to retain.
 | Content | Game-owned data, editor descriptions, validation and local workshop saves | Personal content overlays and portable user-content packages |
 | Scores | Phosphor Run stores local per-level records | Online identity, board definitions, submission and verification |
 | Services | Bramble director exchanges revisioned world state | General player-facing services and real-time session transport |
-| Deployment | Workshop copies source/assets to a chosen Pi, builds there and records the build; web publishes a static package | Content installation independent of developer source deployment. Developer builds and deploys: see the plan in `docs/workshop.md` |
+| Deployment | The developer's machine builds for the Pi (`make pi`); the workshop copies the files that differ to a chosen Pi and records the build; web publishes a static package | Content installation independent of developer source deployment. Developer builds and deploys: see the plan in `docs/workshop.md` |
 | Release identity | `build.json` on both targets records the source commit, a build id and, for each game, a digest of its source and of its data (`docs/architecture.md`, "Build identity") | Rules that use those digests to decide which consoles may play together |
 
 The workshop binds to loopback and holds Pi administration powers. Its

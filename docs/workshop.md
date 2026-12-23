@@ -87,15 +87,14 @@ Three rules follow from the table.
 | Area | Today |
 | --- | --- |
 | Web build | `make web` on the developer's machine. `tools/web-assets.js` writes `build/web/build.json`: build id, source commit, per-game digests and a SHA-256 for every file. chirky.org serves each release under `releases/<identity>/`. |
-| Pi build | The workshop copies source to a chosen Pi with `scp` and runs `make` there (gcc 14, Debian 13, 64-bit). Buttonbrook takes minutes. It then writes that Pi's `build.json`. |
-| Pi cross-build | `tools/bb-town/cross.sh` builds Buttonbrook's module on a Mac in seconds with Homebrew clang and a copy of a Pi's headers and libraries. Buttonbrook only, and the copy lives outside the repository. |
+| Pi build | `make pi` on the developer's machine cross-compiles the console and every game into `build/pi/` in seconds and writes its `build.json`. The workshop installs it on a chosen Pi by copying only the files that differ. A Pi compiles nothing. Provisioning a new Pi still copies source and compiles there. |
 | Pi control | `run/control.fifo` takes one-line commands (`menu`, `launch <id>`, `snapshot`, `timing on`, `tv <id>`, ...), handled in `src/platform/linux/host.c`. `run/status.json` and `run/chirky.log` report back. All reached over SSH, a new connection for each request. |
 | Browser control | None. The workshop serves the working tree's build at `/play/`; a tab cannot be inspected, commanded or updated, and the workshop does not know which tabs are open. |
 | What is running where | Every build has an id, shown in each console's Settings. The workshop lists its configured Pis, its own `/play/` build and the published site with the id each reports. |
 | Browser install | None. Every visit fetches the build. |
 | Game data | Each game's files under `games/<id>/`, loaded through the asset calls. Buttonbrook's story and world are compiled in (`games/bb-town/play/data.h`), so content changes need a rebuild. |
 | Saved data | Games save through `save_read` and `save_write`: named records of up to 64 KiB each, as many as a game needs. A Pi keeps them as files in `saves/<game>/`, replaced atomically; a browser keeps them in local storage. Phosphor Run saves scores per level and Buttonbrook its progress; the other games save nothing yet. Each console has its own; nothing copies them between consoles. |
-| Tests | Scripted play and Node suites run on any machine. The Linux host's tests run on a Pi or in the publish workflow. |
+| Tests | Scripted play and Node suites run on any machine. The Linux host's C tests run in the publish workflow, or on a Pi from a cross-built set with `make pi-test DEVICE=<name>`. |
 
 ## Decisions
 
@@ -168,53 +167,77 @@ its configuration.
   browser build served at `/play/` and the published site, with the build
   each is running and whether it is the checkout's current one.
 
-Two things are stand-ins until stage 2:
-
-- A Pi still compiles its own build, so the workshop's install writes that
-  Pi's `build.json` afterwards, reading the compiled files' digests back
-  from it. The routes that change single files on a Pi (an editor's playtest,
-  saving a game's settings) remove its `build.json`, so the Pi reports no
-  build instead of a wrong one.
-- `/play/` serves the last `make web` with data files straight from the
-  working tree, so its id describes the compiled files. The devices list
-  marks it as differing once the tree has changed.
+One thing is a stand-in until stage 4: `/play/` serves the last `make web`
+with data files straight from the working tree, so its id describes the
+compiled files. The devices list marks it as differing once the tree has
+changed.
 
 ### 2. Build for the Pi on the developer's machine
 
+Done, except provisioning (below). `README.md` and `docs/console-guide.md`
+describe the commands, `docs/architecture.md` ("Build identity") the build
+store and what a deploy owns.
+
 - `make pi` cross-compiles the console and every game into `build/pi/`, laid
   out exactly as an installed console (`build/chirky-host`,
-  `build/games/<id>.so`, `games/<id>/...`, `assets/...`), and writes
-  `build/pi/build.json`. It replaces `tools/bb-town/cross.sh`.
-- Toolchain: clang targeting `aarch64-linux-gnu`, `lld`, and a copy of a
-  Pi's headers and libraries (about 60 MB) kept in
-  `~/.cache/chirky/pi-sysroot`, beside the Emscripten SDK. See "Setting up".
+  `build/games/<id>.so`, `games/<id>/...`, `assets/...`, and the service's
+  files under `deploy/` and `tools/`), and writes `build/pi/build.json`.
+  About twenty seconds from nothing on a laptop, under a second when nothing
+  changed. `tools/bb-town/cross.sh` is gone.
+- Toolchain: one zig release (`.zig-version`), which carries clang, the
+  linker, the C library for any glibc version and its own C++ library. The
+  only things taken from a Pi are its four display libraries and the GLES
+  headers, kept in `~/.cache/chirky/pi-libs` with the packages they came
+  from. This replaced the first design (Homebrew clang, a separate linker and
+  a 60 MB copy of a Pi's headers and libraries): one download per machine
+  instead of three parts, the same on macOS and Linux, and a C++ game no
+  longer depends on the Pi's C++ library. `make pi` refuses to build with
+  another zig version.
+- zig defines `NDEBUG` whenever it optimises. `make pi` undoes that
+  (`-UNDEBUG`), so a cross-built program keeps every `assert`, as `make`'s
+  does.
 - `make` stays the build for the machine it runs on. The publish workflow
   uses it for the Linux tests, and it still works on a Pi, but the workshop
   no longer asks a Pi to compile.
-- Deploy compares the device's `build.json` with `build/pi/build.json`,
-  copies the files that differ to temporary names, renames them into place,
-  removes files that were in the old manifest and are not in the new one, and
-  writes `build.json` last. It then does the least that is needed: nothing
-  for a file no running game uses, restart the game for its module or data,
-  restart the console for the console binary.
-- The workshop keeps every file it builds under its fingerprint in
-  `build/store/`, and every build's manifest. Deploy and the browser's
-  updates both read from it, and `deploy <name> --build <id>` puts an
-  earlier build back on a console.
-- The compilers are pinned in the repository as the Emscripten version
-  already is: a file names the clang version and the identity of the Pi
-  headers and libraries, and `make pi` refuses to build with others.
-- Provisioning a new Pi installs a build; it does not install a compiler or
-  copy source.
-- `make pi-test DEVICE=<name>` cross-builds the Linux host's tests, runs them
-  on a Pi and reports the result, so those tests no longer need a source tree
-  there.
+- Deploy (`workshop/deploy.js`) asks the console for the digest of every
+  file under the folders a build owns, sends the ones that differ in one
+  stream, renames each into place, removes files the previous manifest
+  listed and the new one does not, and writes `build.json` last. It then
+  does the least that is needed: nothing when the running game's files did
+  not change, that game again for its module or data, the console (and the
+  game it was showing) for the console binary or a changed set of games, the
+  service for its own files. About four seconds for a code change; nothing
+  is copied when nothing changed. `config/`, `saves/`, `run/` and
+  `snapshots/` are outside what a build may name.
+- Every file `make pi` builds is kept under its fingerprint in
+  `build/store/`, with every build's manifest.
+  `node tools/device.cjs deploy <name> --build <id>` puts an earlier build
+  back on a console. `make clean` empties the store.
+- Saving a game's settings and an editor's playtest install the tree the
+  same way, so a Pi keeps naming a real build. Only a playtest's start
+  level is written to the Pi alone, and that removes its `build.json`.
+- `make pi-test DEVICE=<name>` cross-builds the Linux host's C tests (one
+  list in the Makefile, shared with `make test`), runs them on a Pi in a
+  folder beside the console's, and reports each.
+- `sh tools/setup.sh` checks or fetches the compilers; see "Setting up".
 
-Checks: `tests/bb-town/check.sh` and `tools/bb-town/capture.sh` give the
-approved results from a cross-built module; every game starts on both Pis
-from a cross-built console; frame timing on the Pi is no worse than the gcc
-build's (measure Phosphor Run and Buttonbrook before and after); a deploy
-with nothing changed copies nothing; a deploy never touches `config/`.
+Not done: provisioning a new Pi (`provision/`) still copies source and
+compiles there. It should prepare the system only, and leave the console to
+a deploy, which already installs onto a Pi that has nothing. Until then a
+new Pi needs `build-essential` and one slow first build.
+
+Left on Pis installed before this stage: their source tree, which a deploy
+neither uses nor removes. `tools/capture-profile.py` there is still how a
+frame capture is started until stage 3 gives the link a command for it.
+
+Checked on the two Pi 3 B+ consoles: `tools/bb-town/capture.sh` gives the
+approved pictures from a cross-built module (22 of 22 and 140 of 140
+frames); all 24 C tests pass from a cross-built set; every game's module
+loads from a cross-built console; Buttonbrook's drawing thread and game
+layer and Phosphor Run's frame take the same time as the gcc build's within
+run-to-run variation (about 4%), measured by alternating the two modules on
+one Pi at a fixed hour of the game's day; a second deploy copies nothing;
+`config/` and `saves/` are as they were.
 
 ### 3. One link to every console
 
@@ -338,9 +361,9 @@ each thing it will fetch and from where before fetching it.
 | Needs | For | How |
 | --- | --- | --- |
 | Node 22 or newer | Server, tools, tests | Reported if missing; not installed for you |
-| Emscripten, version in `.emscripten-version` | Web build | Fetched to `~/.cache/chirky/emsdk-<version>` (today a manual step in `web/README.md`) |
-| clang with the `aarch64-linux-gnu` target, and `lld` | Pi build | Reported if missing, with the one command that installs it on this system |
-| A Pi's headers and libraries | Pi build | Copied from a named Pi over SSH to `~/.cache/chirky/pi-sysroot`, with a list of the packages and versions it came from |
+| Emscripten, version in `.emscripten-version` | Web build | Fetched to `~/.cache/chirky/emsdk-<version>` |
+| zig, version in `.zig-version` | Pi build: compiler, linker, C library | Fetched from ziglang.org to `~/.cache/chirky/zig-<version>` and checked against the release index's SHA-256 |
+| A Pi's four display libraries and GLES headers | Pi build | Copied from a Pi the workshop lists (`--pi <device>`, default the first) to `~/.cache/chirky/pi-libs`, with the packages and versions they came from |
 
 macOS and Linux are supported directly. Windows goes through WSL, as the
 web build already does.

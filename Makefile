@@ -22,7 +22,7 @@ GAME_TARGETS += $(patsubst games/%/game.cpp,build/games/%.so,$(CXX_GAME_SOURCES)
 # so a picture or a recorded run made with one can be compared with another's.
 GAME_CXXFLAGS := -std=c++17 -O3 -ffp-contract=off -fno-math-errno -Wall -Wextra -fvisibility=hidden -pthread
 
-.PHONY: all clean test benchmark performance-benchmark web play play-test play-test-web play-record
+.PHONY: all clean test benchmark performance-benchmark web pi pi-toolchain pi-test play play-test play-test-web play-record
 
 EMSDK ?= $(HOME)/.cache/chirky/emsdk-$(shell cat .emscripten-version)
 EMCC ?= $(if $(wildcard $(EMSDK)/upstream/emscripten/emcc),$(EMSDK)/upstream/emscripten/emcc,emcc)
@@ -77,6 +77,50 @@ build/games/%.so: games/%/game.c $$(wildcard games/$$*/*.c games/$$*/*.h) $(wild
 build/games/%.so: games/%/game.cpp $$(shell find games/$$* -name '*.cpp' -o -name '*.h') $(wildcard include/*.h)
 	mkdir -p $(@D)
 	$(CXX) -D_GNU_SOURCE -Iinclude $(GAME_CXXFLAGS) -fPIC -shared $(filter %.cpp,$^) -lm -o $@.next
+	mv $@.next $@
+
+# The Pi build, made on this machine: `make pi` cross-compiles the console and
+# every game into build/pi, laid out as an installed console, and writes its
+# build.json. `make` above stays the build for the machine it runs on.
+# The compiler is the zig release named in .zig-version (its clang, linker
+# and C library for 64-bit Arm Linux); the Pi's display libraries and GLES
+# headers are a copy from a Pi. tools/setup.sh puts both in ~/.cache/chirky.
+ZIG ?= $(HOME)/.cache/chirky/zig-$(shell cat .zig-version)/zig
+PI_LIBS ?= $(HOME)/.cache/chirky/pi-libs
+# glibc 2.36 is Debian 12's, so a build also starts on a Pi that is one
+# release behind. cortex_a53 is the Pi 3 and the Pi Zero 2. zig defines
+# NDEBUG whenever it optimises; -UNDEBUG keeps every assert, as `make` does.
+PI_TARGET := -target aarch64-linux-gnu.2.36 -mcpu=cortex_a53 -UNDEBUG
+PI_CC = "$(ZIG)" cc $(PI_TARGET)
+PI_CXX = "$(ZIG)" c++ $(PI_TARGET)
+PI_CPPFLAGS := -D_GNU_SOURCE -Iinclude -Isrc -Isrc/platform/linux -isystem $(PI_LIBS)/include
+PI_CFLAGS := -std=c11 -O2 -Wall -Wextra -Wpedantic
+# The libraries by file: their names carry versions the Pi has no
+# development links for.
+PI_LDLIBS = -pthread -ldl -Wl,--no-as-needed $(PI_LIBS)/lib/libdrm.so.2 $(PI_LIBS)/lib/libgbm.so.1 $(PI_LIBS)/lib/libEGL.so.1 $(PI_LIBS)/lib/libGLESv2.so.2 -lm
+PI_OUT := build/pi
+PI_GAME_TARGETS := $(patsubst build/games/%,$(PI_OUT)/build/games/%,$(GAME_TARGETS))
+
+pi: pi-toolchain $(PI_OUT)/build/chirky-host $(PI_GAME_TARGETS)
+	$(NODE) tools/pi-package.cjs
+
+pi-toolchain:
+	@$(NODE) tools/pi-toolchain.cjs "$(ZIG)" "$(PI_LIBS)"
+
+$(PI_OUT)/build/chirky-host: $(SOURCES) $(wildcard include/*.h src/*.h) $(LINUX_HEADERS) .zig-version | pi-toolchain
+	mkdir -p $(@D)
+	$(PI_CC) $(PI_CPPFLAGS) $(PI_CFLAGS) -s $(SOURCES) -o $@.next $(PI_LDLIBS)
+	mv $@.next $@
+
+$(PI_OUT)/build/games/%.so: games/%/game.c $$(wildcard games/$$*/*.c games/$$*/*.h) $(wildcard include/*.h) .zig-version | pi-toolchain
+	mkdir -p $(@D)
+	$(PI_CC) $(PI_CPPFLAGS) $(PI_CFLAGS) -s -fPIC -shared $(filter %.c,$^) -lm -o $@.next
+	mv $@.next $@
+
+# One compiler run for the whole module. GL comes from the host's process.
+$(PI_OUT)/build/games/%.so: games/%/game.cpp $$(shell find games/$$* -name '*.cpp' -o -name '*.h') $(wildcard include/*.h) .zig-version | pi-toolchain
+	mkdir -p $(@D)
+	$(PI_CXX) -D_GNU_SOURCE -Iinclude -isystem $(PI_LIBS)/include $(GAME_CXXFLAGS) -s -fPIC -shared $(filter %.cpp,$^) -lm -o $@.next
 	mv $@.next $@
 
 clean:
@@ -147,72 +191,84 @@ play-record: $(PLAY) $(PLAY_MODULES)
 	@for run in first second; do $(PLAY) --scenario=tests/play/$(SCENARIO) --out=build/play/record/$$run >/dev/null; [ $$? -le 1 ] || exit 2; done
 	$(NODE) tools/play.cjs record tests/play/$(SCENARIO) build/play/record/first build/play/record/second
 
+# The C tests of the portable code and the Linux host. Each is one program:
+# its name here, and below what it is compiled from. `make test` builds and
+# runs them on this machine; `make pi-test` builds the same programs for a
+# Pi and runs them there. To add a test, add its name here and a TEST_ line.
+C_TESTS := circuit-clash circuit-workbench ui-service rosey-runtime console build-id runtime save-store \
+	asset-store asset-awaited audio-mixer audio-samples texture-splash platform-runtime trace profile \
+	gpu-timing director-client splash-runtime launcher-runtime host-runtime phosphor-runtime robot-runtime \
+	bramble-runtime
+TEST_circuit-clash := tests/circuit_clash.c
+TEST_circuit-workbench := tests/circuit_workbench.c
+TEST_ui-service := tests/ui_service.c
+TEST_rosey-runtime = tests/rosey_runtime.c $(wildcard games/rosey-chop/*.c) -lm
+TEST_console := tests/console.c src/console.c
+TEST_build-id := tests/build_id.c
+TEST_runtime := tests/runtime.c src/runtime.c
+TEST_save-store := tests/save_store.c src/platform/linux/save_store.c
+TEST_asset-store := tests/asset_store.c src/asset_store.c src/platform/linux/asset_platform.c -pthread
+TEST_asset-awaited := tests/asset_awaited.c src/asset_store.c
+TEST_audio-mixer := tests/audio_mixer.c -pthread -ldl
+TEST_audio-samples := tests/audio_samples.c src/asset_store.c src/platform/linux/asset_platform.c -pthread -ldl
+TEST_texture-splash := tests/texture_splash.c
+TEST_platform-runtime := tests/platform_runtime.c src/asset_store.c src/platform/linux/asset_platform.c -pthread -ldl -lm
+TEST_trace := tests/trace.c
+TEST_profile := tests/profile.c
+TEST_gpu-timing := tests/gpu_timing.c
+TEST_director-client := tests/director_client.c src/platform/linux/director_client.c -pthread
+TEST_splash-runtime := tests/splash_runtime.c
+TEST_launcher-runtime := tests/launcher_runtime.c
+# $(GLES) is the one library a test links that the two builds name differently.
+TEST_host-runtime = -ffunction-sections -fdata-sections tests/host_runtime.c src/platform/linux/input_bindings.c src/rect_renderer.c $(CORE_SOURCES) $(PLATFORM_SOURCES) -pthread -Wl,--gc-sections -ldl $(GLES)
+TEST_phosphor-runtime = -Igames/phosphor-run tests/phosphor_runtime.c $(wildcard games/phosphor-run/*.c) -lm
+TEST_robot-runtime := -Igames/phosphor-run tests/robot_runtime.c games/phosphor-run/robot.c -lm
+TEST_bramble-runtime = tests/bramble_runtime.c $(wildcard games/bramble-hollow/*.c) src/asset_store.c src/platform/linux/asset_platform.c -pthread -lm
+# What a test is given, where it takes anything: paths under the folder the
+# tests run in, which holds build/games and build/tests/frame-module.so.
+ARGS_platform-runtime := build/games
+ARGS_host-runtime := build
+
+define c_test
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(TEST_$(1)) -o /tmp/$(1)-test
+	/tmp/$(1)-test $(addprefix $(CURDIR)/,$(ARGS_$(1)))
+
+endef
+define pi_c_test
+	$(PI_CC) $(PI_CPPFLAGS) $(PI_CFLAGS) $(TEST_$(1)) -o $(PI_TEST_OUT)/bin/$(1)
+
+endef
+
+test: GLES := -l:libGLESv2.so.2
 test: $(GAME_TARGETS) play-test
-	mkdir -p build
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/circuit_clash.c -o /tmp/circuit-clash-test
-	/tmp/circuit-clash-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/circuit_workbench.c -o /tmp/circuit-workbench-test
-	/tmp/circuit-workbench-test
+	mkdir -p build/tests
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared tests/frame_module.c -o build/tests/frame-module.so
+	$(foreach name,$(C_TESTS),$(call c_test,$(name)))
 	$(NODE) --test tests/circuit_art.cjs
 	python3 tests/circuit_sounds.py
 	$(NODE) --test tests/workbench_audio.cjs
 	$(NODE) --test workshop/character-tuning.test.js
 	$(NODE) --test tests/launcher_art.cjs
 	$(NODE) --test tests/ui_atlas.cjs
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/ui_service.c -o /tmp/ui-service-test
-	/tmp/ui-service-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/rosey_runtime.c games/rosey-chop/*.c -lm -o /tmp/rosey-runtime-test
-	/tmp/rosey-runtime-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/console.c src/console.c -o /tmp/console-test
-	/tmp/console-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/build_id.c -o /tmp/build-id-test
-	/tmp/build-id-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/runtime.c src/runtime.c -o /tmp/runtime-test
-	/tmp/runtime-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/save_store.c src/platform/linux/save_store.c -o /tmp/save-store-test
-	/tmp/save-store-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/asset_store.c src/asset_store.c src/platform/linux/asset_platform.c -pthread -o /tmp/asset-store-test
-	/tmp/asset-store-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/asset_awaited.c src/asset_store.c -o /tmp/asset-awaited-test
-	/tmp/asset-awaited-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/audio_mixer.c -pthread -ldl -o /tmp/audio-mixer-test
-	/tmp/audio-mixer-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/audio_samples.c src/asset_store.c src/platform/linux/asset_platform.c -pthread -ldl -o /tmp/audio-samples-test
-	/tmp/audio-samples-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/texture_splash.c -o /tmp/texture-splash-test
-	/tmp/texture-splash-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/platform_runtime.c src/asset_store.c src/platform/linux/asset_platform.c -pthread -ldl -lm -o /tmp/platform-runtime-test
-	/tmp/platform-runtime-test $(CURDIR)/build/games
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/trace.c -o /tmp/trace-test
-	/tmp/trace-test
 	python3 tests/profile_report.py
 	python3 tests/capture_profile.py
 	python3 tests/performance_analysis.py
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/profile.c -o /tmp/profile-test
-	/tmp/profile-test
 	python3 tests/gpu_profiler.py
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/gpu_timing.c -o /tmp/gpu-timing-test
-	/tmp/gpu-timing-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/director_client.c src/platform/linux/director_client.c -pthread -o /tmp/director-client-test
-	/tmp/director-client-test
-	$(NODE) --test workshop/editors.test.js workshop/ppm.test.js workshop/launcher.test.js workshop/devices.test.js workshop/play.test.js workshop/robot-preview.test.js tests/robot_asset.test.cjs tests/architecture.test.cjs tests/director_server.test.mjs tests/game_catalog.test.cjs tests/player_audio.cjs tests/player_input.cjs tests/build_manifest.cjs tests/web_package.cjs
+	$(NODE) --test workshop/editors.test.js workshop/ppm.test.js workshop/launcher.test.js workshop/devices.test.js workshop/deploy.test.js workshop/play.test.js workshop/robot-preview.test.js tests/robot_asset.test.cjs tests/architecture.test.cjs tests/director_server.test.mjs tests/game_catalog.test.cjs tests/player_audio.cjs tests/player_input.cjs tests/build_manifest.cjs tests/build_store.cjs tests/web_package.cjs
 	sh tests/service_install.sh
 	python3 tests/provision.py
-	mkdir -p build
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/splash_runtime.c -o /tmp/splash-runtime-test
-	/tmp/splash-runtime-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/launcher_runtime.c -o /tmp/launcher-runtime-test
-	/tmp/launcher-runtime-test
-	mkdir -p build/tests
-	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared tests/frame_module.c -o build/tests/frame-module.so
-	$(CC) $(CPPFLAGS) $(CFLAGS) -ffunction-sections -fdata-sections tests/host_runtime.c src/platform/linux/input_bindings.c src/rect_renderer.c $(CORE_SOURCES) $(PLATFORM_SOURCES) -pthread -Wl,--gc-sections -ldl -l:libGLESv2.so.2 -o /tmp/host-runtime-test
-	/tmp/host-runtime-test $(CURDIR)/build
-	$(CC) $(CPPFLAGS) $(CFLAGS) -Igames/phosphor-run tests/phosphor_runtime.c games/phosphor-run/*.c -lm -o /tmp/phosphor-runtime-test
-	/tmp/phosphor-runtime-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) -Igames/phosphor-run tests/robot_runtime.c games/phosphor-run/robot.c -lm -o /tmp/robot-runtime-test
-	/tmp/robot-runtime-test
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/bramble_runtime.c games/bramble-hollow/*.c src/asset_store.c src/platform/linux/asset_platform.c -pthread -lm -o /tmp/bramble-runtime-test
-	/tmp/bramble-runtime-test
+
+# The same C tests, built here for a Pi and run on one, in a folder of their
+# own beside the console's (never in it): make pi-test DEVICE=<name>.
+# The device is one the workshop's configuration lists.
+PI_TEST_OUT := build/pi-test
+pi-test: GLES = $(PI_LIBS)/lib/libGLESv2.so.2
+pi-test: pi
+	@test -n "$(DEVICE)" || { echo "usage: make pi-test DEVICE=<name>"; exit 2; }
+	mkdir -p $(PI_TEST_OUT)/bin
+	$(PI_CC) $(PI_CPPFLAGS) $(PI_CFLAGS) -fPIC -shared tests/frame_module.c -o $(PI_TEST_OUT)/frame-module.so
+	$(foreach name,$(C_TESTS),$(call pi_c_test,$(name)))
+	$(NODE) tools/pi-test.cjs $(DEVICE) $(foreach name,$(C_TESTS),$(name):$(ARGS_$(name)))
 
 # Local development tool: same robot evaluator and renderer, outside the public package.
 .PHONY: robot-preview

@@ -5,7 +5,9 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const manifests = require("../tools/build-manifest.cjs");
-const {readConfig, findDevice, ssh, scp, remote, describe} = require("./devices");
+const store = require("../tools/build-store.cjs");
+const deploy = require("./deploy");
+const {readConfig, findDevice, command, ssh, scp, remote, describe} = require("./devices");
 const {assets: browserAssets, catalog: browserCatalog, configs: browserConfigs,
   games: browserGames} = require("../tools/web-assets");
 
@@ -26,9 +28,6 @@ function isBrowserPlayerFile(relative) {
     browserPlayerFiles.has(relative);
 }
 
-// A Pi 3 takes ten minutes to compile a C++ game (Buttonbrook) when its
-// source has changed, and seconds for everything else.
-const BUILD_TIMEOUT_MS = 1_500_000;
 function parseConfig(text) {
   const values = {};
   for (const line of text.split(/\r?\n/)) {
@@ -152,7 +151,9 @@ function sendFile(response, file) {
 async function sendControl(device, commandText) {
   if (!/^(menu|snapshot|reload|quit|poweroff|launcher-reload|settings (input|display)|launch [a-z0-9-]+)$/.test(commandText))
     throw new Error("invalid control command");
-  return ssh(device, `cd ${device.remoteRoot} && printf '%s\\n' '${commandText}' > run/control.fifo`);
+  // Only into the console's pipe: a plain file of that name would stop the
+  // next console from making one.
+  return ssh(device, `cd ${device.remoteRoot} && test -p run/control.fifo && printf '%s\\n' '${commandText}' > run/control.fifo`);
 }
 
 // What this checkout would build now, the browser build it last made, and
@@ -187,20 +188,30 @@ async function listDevices() {
       {name:"published",target:"web",host:new URL(PUBLISHED).host,online:live!==null,build:live,current:live===tree.id}]};
 }
 
-// Until the workshop builds for the Pi itself (docs/workshop.md, stage 2), a
-// Pi compiles the console and the game modules, so their digests are read
-// back from it. made and data describe the tree as it was copied.
-async function stampDevice(device, made, data) {
-  const binaries=["build/chirky-host",...browserGames.map(id=>`build/games/${id}.so`)];
-  const sums=(await ssh(device,`cd ${device.remoteRoot} && sha256sum ${binaries.join(" ")}`)).stdout;
-  const files={...data};
-  for(const line of sums.split("\n")){const [digest,name]=line.trim().split(/\s+/);files[name]=digest;}
-  const build=manifests.manifest("pi",made,files);
-  const temporary=path.join(ROOT,"build","pi-build.json");
-  fs.mkdirSync(path.dirname(temporary),{recursive:true});fs.writeFileSync(temporary,JSON.stringify(build,null,2)+"\n");
-  await scp(device,temporary,remote(device,"build.json.next"));
-  await ssh(device,`cd ${device.remoteRoot} && mv build.json.next build.json`);
-  return build;
+// One build or one install at a time: a second request waits its turn.
+let turn=Promise.resolve();
+function inTurn(work) {
+  const result=turn.then(work);
+  turn=result.catch(()=>{});
+  return result;
+}
+// The Pi build of the tree as it is now. Nothing is compiled when nothing
+// has changed.
+async function buildPi() {
+  try { await command("make",["pi",`NODE=${process.execPath}`],600_000,{cwd:ROOT}); }
+  catch(error) { throw Object.assign(new Error(`The Pi build failed.\n${error.message}`),{status:422}); }
+  return manifests.check(JSON.parse(fs.readFileSync(path.join(ROOT,"build","pi","build.json"),"utf8")));
+}
+// Put a build on a console: the one named, kept from an earlier `make pi`,
+// or else the tree as it is now.
+const DEFAULT_SETTINGS={"host.conf":HOST_CONFIG,"launcher.conf":path.join(ROOT,"config","launcher.conf")};
+function install(device, id) {
+  return inTurn(async()=>{
+    let build;
+    if(id) { try { build=store.read("pi",id); } catch(error) { throw Object.assign(error,{status:404}); } }
+    else build=await buildPi();
+    return deploy.install(device,build,{defaults:Object.fromEntries(Object.entries(DEFAULT_SETTINGS).filter(([,file])=>fs.existsSync(file)))});
+  });
 }
 // A Pi whose files are about to stop matching any one build says so by
 // having no build.json, rather than by naming a build it no longer is.
@@ -248,30 +259,9 @@ const routes = {
     json(response, 200, { ok: true });
   },
 
-  async deploy(_request, response, device) {
-    const root = device.remoteRoot;
-    // What is being installed is the tree as it is now, not as it is when
-    // the Pi finishes compiling it.
-    const made = treeIdentity();
-    const data = Object.fromEntries(browserAssets().map((name) => [name, manifests.hash(fs.readFileSync(path.join(ROOT, name)))]));
-    await ssh(device, `mkdir -p ${root}`);
-    await unstampDevice(device);
-    const hasHostConfig = (await ssh(device, `test -f ${root}/config/host.conf && printf yes || true`)).stdout === "yes";
-    const sources = ["Makefile", "README.md", "include", "src", "assets", "games", "tools", "deploy", "provision"]
-      .map((item) => path.join(ROOT, item));
-    await scp(device, sources, remote(device), { recursive: true, timeoutMs: 60_000 });
-    if (!hasHostConfig) {
-      await ssh(device, `mkdir -p ${root}/config`);
-      await scp(device, HOST_CONFIG, remote(device, "config/host.conf"));
-    }
-    const hasLauncher=(await ssh(device, `test -f ${root}/config/launcher.conf && printf yes || true`)).stdout==="yes";
-    if(!hasLauncher)await scp(device, LAUNCHER_CONFIG, remote(device, "config/launcher.conf"));
-    // scp overlays files, so explicitly retire the removed diagnostic package.
-    const built = await ssh(device, `cd ${root} && rm -rf -- games/latency-test && rm -f -- build/games/latency-test.so include/frame_probe.h && make`, BUILD_TIMEOUT_MS);
-    // build.json last: the console reads it when the service starts it.
-    const build = await stampDevice(device, made, data);
-    await ssh(device, `cd ${root} && sudo -n sh deploy/install-service.sh --user ${device.user}`, 120_000);
-    json(response, 200, { ok: true, device: device.name, build: build.id, output: `${built.stdout || "Build is up to date."}\nInstalled build ${build.id} on ${device.name}.` });
+  async deploy(_request, response, device, id) {
+    if (id && !/^[a-f0-9]{7}(\+[a-f0-9]{4})?$/.test(id)) return json(response, 400, { error: "build must be an id such as 4852100 or 4852100+a61f" });
+    json(response, 200, { ok: true, ...await install(device, id) });
   },
 
   async restart(_request, response, device) {
@@ -296,31 +286,27 @@ const routes = {
   },
 };
 
-// A playtest deploys one coherent game package and launches the selected level.
-// The temporary start level is remote-only; local campaign settings stay intact.
+// A playtest installs the tree as it is and starts the game at the selected
+// level. The start level is on the Pi only, so its build is no longer the
+// one recorded; local campaign settings stay intact.
 async function playEditedGame(device, id, editor) {
-  const directory=gameDirectory(id);
-  let configText=fs.readFileSync(path.join(directory,"game.conf"),"utf8");
+  await install(device);
   if (editor.catalogKind === "level") {
+    const directory=gameDirectory(id);
     const document=JSON.parse(fs.readFileSync(path.join(directory,"editor.json"),"utf8"));
     const index=readCatalog(directory,document.catalog).filter(e=>e.kind==="level").findIndex(e=>e.id===editor.catalogId);
-    configText=configText.replace(/^start_level=.*\r?$/m, "");
-    configText+=`\nstart_level=${index}\n`;
+    const configText=fs.readFileSync(path.join(directory,"game.conf"),"utf8").replace(/^start_level=.*\r?$/m, "")+`\nstart_level=${index}\n`;
+    const temporary=fs.mkdtempSync(path.join(os.tmpdir(),"chirky-play-"));
+    try {
+      const configFile=path.join(temporary,"game.conf");
+      fs.writeFileSync(configFile,configText);
+      await unstampDevice(device);
+      await scp(device,configFile,remote(device,`games/${id}/game.conf`));
+    } finally {
+      fs.rmSync(path.join(temporary,"game.conf"),{force:true}); fs.rmdirSync(temporary);
+    }
   }
-  const temporary=fs.mkdtempSync(path.join(os.tmpdir(),"chirky-play-"));
-  try {
-    const configFile=path.join(temporary,"game.conf");
-    fs.writeFileSync(configFile,configText);
-    await ssh(device,`mkdir -p ${device.remoteRoot}/games`);
-    await unstampDevice(device);
-    await scp(device,directory,remote(device,"games/"),{recursive:true,timeoutMs:60_000});
-    await scp(device,path.join(ROOT,"Makefile"),remote(device,"Makefile"));
-    await scp(device,configFile,remote(device,`games/${id}/game.conf`));
-    await ssh(device,`cd ${device.remoteRoot} && make build/games/${id}.so`,60_000);
-    await sendControl(device,`launch ${id}`);
-  } finally {
-    fs.unlinkSync(path.join(temporary,"game.conf")); fs.rmdirSync(temporary);
-  }
+  await sendControl(device,`launch ${id}`);
 }
 
 async function handle(request, response) {
@@ -367,7 +353,7 @@ async function handle(request, response) {
     if (request.method === "GET" && url.pathname === "/api/games") return await routes.games(request, response);
     if (request.method === "PUT" && url.pathname === "/api/boot") return await routes.boot(request, response, device());
     if (request.method === "POST" && url.pathname === "/api/control") return await routes.control(request, response, device());
-    if (request.method === "POST" && url.pathname === "/api/deploy") return await routes.deploy(request, response, device());
+    if (request.method === "POST" && url.pathname === "/api/deploy") return await routes.deploy(request, response, device(), url.searchParams.get("build"));
     if (request.method === "POST" && url.pathname === "/api/restart") return await routes.restart(request, response, device());
     if (request.method === "GET" && url.pathname === "/api/logs") return await routes.logs(request, response, device());
     if (request.method === "POST" && url.pathname === "/api/snapshot") return await routes.snapshot(request, response, device());
@@ -392,12 +378,9 @@ async function handle(request, response) {
         return json(response, 400, { error: "invalid configuration" });
       const file = path.join(gameDirectory(id), "game.conf");
       fs.writeFileSync(file, body.text.endsWith("\n") ? body.text : `${body.text}\n`, "utf8");
-      if (body.deploy) {
-        await unstampDevice(device());
-        await scp(device(), file, remote(device(), `games/${id}/game.conf`));
-        await sendControl(device(), "reload");
-      }
-      return json(response, 200, { ok: true });
+      // Installing the tree reloads the game when it is the one running.
+      const installed = body.deploy ? await install(device()) : undefined;
+      return json(response, 200, { ok: true, installed });
     }
 
     match = /^\/api\/games\/([^/]+)\/editors\/([^/]+)\/name$/.exec(url.pathname);

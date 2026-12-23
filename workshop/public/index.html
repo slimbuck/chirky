@@ -42,7 +42,7 @@
       <div class="page-heading"><h2>System</h2><p>Startup, installation, and power.</p></div><div class="console-grid">
         <section class="panel"><div class="panel-head"><h2>Startup</h2></div>        <label class="boot-target"><span>Start with</span><select id="bootGameSelect"><option value="launcher">Game launcher</option></select></label>
 <p class="help-text">Applies on the next boot or console restart. Your current session continues.</p></section>
-        <section class="panel"><div class="panel-head"><h2>Install changes</h2></div><p class="help-text">Copy this laptop’s project to the Pi, build it, and restart the console. This ends the current game.</p><button id="deployBtn" class="button accent">Install project on Pi</button></section>
+        <section class="panel"><div class="panel-head"><h2>Install changes</h2></div><p class="help-text">Build this laptop’s project for the Pi and copy what changed. The game on screen restarts only if its files changed; the console restarts only if the console did.</p><button id="deployBtn" class="button accent">Install on Pi</button></section>
         <section class="panel"><div class="panel-head"><h2>Restart console</h2></div><p class="help-text">Restart the game and launcher software already installed on the Pi. Opens your startup selection.</p><button id="restartBtn" class="button">Restart console software</button></section>
         <section class="panel"><div class="panel-head"><h2>Power</h2></div><p class="help-text">Shut down the Pi. You’ll need to power it back on to reconnect.</p><button id="poweroffBtn" class="button danger">Power down Pi</button></section>
       </div>

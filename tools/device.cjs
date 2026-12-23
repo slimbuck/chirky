@@ -1,12 +1,18 @@
-// What is running where. Asks the workshop, which must be running:
+// What is running where, and putting a build on a console. Asks the
+// workshop, which must be running:
 //   npm start --prefix workshop
 //
 //   node tools/device.cjs list [--json]
+//   node tools/device.cjs deploy <name>... | --all  [--build <id>]
+//
+// deploy builds the tree as it is (make pi) and installs what differs.
+// --build installs a build this checkout made earlier instead.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 
-const USAGE = 'usage: node tools/device.cjs list [--json]';
+const USAGE = ['usage: node tools/device.cjs list [--json]',
+  '       node tools/device.cjs deploy <name>... | --all  [--build <id>]'].join('\n');
 
 function address() {
   const directory = path.join(__dirname, '..', 'workshop');
@@ -15,9 +21,9 @@ function address() {
   return `http://127.0.0.1:${port}`;
 }
 
-async function request(route) {
+async function request(route, method = 'GET', timeout = 30000) {
   let response;
-  try { response = await fetch(address() + route, { signal: AbortSignal.timeout(30000) }); }
+  try { response = await fetch(address() + route, { method, signal: AbortSignal.timeout(timeout) }); }
   catch (error) {
     throw new Error(`The workshop is not answering at ${address()} (${error.cause?.code || error.message}). Start it with: npm start --prefix workshop`);
   }
@@ -50,9 +56,26 @@ async function list(json) {
       device.status ? `${device.status.viewport_width}x${device.status.viewport_height}` : '-', device.host])]));
 }
 
+// One console after another: a failure names its console and the rest go on.
+async function deploy(names, build) {
+  if (!names) names = (await request('/api/devices')).devices.filter(device => device.target === 'pi').map(device => device.name);
+  for (const name of names) {
+    const query = new URLSearchParams({ device: name, ...(build ? { build } : {}) });
+    try { console.log((await request(`/api/deploy?${query}`, 'POST', 900000)).output); }
+    catch (error) { console.error(`${name}: ${error.message}`); process.exitCode = 1; }
+  }
+}
+
 async function main() {
   const [name, ...rest] = process.argv.slice(2);
   if (name === 'list' && rest.every(argument => argument === '--json')) return list(rest.includes('--json'));
+  if (name === 'deploy') {
+    const at = rest.indexOf('--build'), build = at < 0 ? null : rest[at + 1];
+    const names = rest.filter((argument, index) => at < 0 || (index !== at && index !== at + 1));
+    const all = names.length === 1 && names[0] === '--all';
+    if ((at < 0 || build) && names.length && (all || names.every(argument => !argument.startsWith('-'))))
+      return deploy(all ? null : names, build);
+  }
   console.error(USAGE);
   process.exitCode = 2;
 }

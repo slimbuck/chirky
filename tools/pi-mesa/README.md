@@ -109,7 +109,7 @@ restarts now, which ends a game in progress. `--root DIR` names a checkout
 other than `~/chirky`, and anything after `--` goes to `ssh`.
 
 The service must have the `EnvironmentFile` line. A Pi installed before this
-change gets it from the workshop's **Install project on Pi**, or from
+change gets it from the workshop's **Install on Pi**, or from
 `sudo sh deploy/install-service.sh` in its checkout; `install.sh` says so when
 the line is missing.
 

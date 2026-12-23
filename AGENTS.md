@@ -24,9 +24,11 @@ Chirky Workshop (`workshop/`, "the workshop" below) is the local Node
 development server. It edits working-tree game data and reaches the Pis
 listed in its configuration over SSH/SCP, normally one at `chirky.local` with
 DHCP; each request names the Pi it is about. Multiple Pis need unique
-hostnames; the workshop is not a device-discovery service. It copies
-source/assets, invokes the Pi build and records what it installed in that
-Pi's `build.json`. `node tools/device.cjs list` shows the build every console
+hostnames; the workshop is not a device-discovery service. `make pi` builds
+the console and every game for the Pi on the developer's machine; the
+workshop copies the files that differ to a Pi and writes that Pi's
+`build.json` last. A Pi compiles nothing: never copy source to one or run
+`make` there to install a change. `node tools/device.cjs list` shows the build every console
 is running. The installed console runs without the workshop. The public browser build is a separate static site;
 the checked-in publishing target is chirky.org. Do not expose the development
 workshop or its Pi administration routes as a public player service.
@@ -119,7 +121,8 @@ For rendering or asset changes:
    approve a visual change from code review or an atlas preview alone.
 5. Run `wsl make test NODE=node.exe` and `wsl make web NODE=node.exe` on Windows.
 6. When asked to deploy, use the workshop deployment path
-   (`POST /api/deploy?device=<name>`), confirm with
+   (`node tools/device.cjs deploy <name>`, which is
+   `POST /api/deploy?device=<name>`), confirm with
    `node tools/device.cjs list` that the Pi reports this checkout's build,
    launch the game, confirm `/api/status?device=<name>`, inspect a real Pi snapshot, and compare the deployed
    asset hash with the tested local asset. A successful build or deploy response

@@ -17,7 +17,9 @@ version in `.emscripten-version`, matching CI. Distro packages can combine older
 Emscripten sources with different LLVM/system libraries; the Ubuntu package
 failed during main-module startup despite compiling successfully.
 
-On Linux or inside WSL, from the repository root:
+`sh tools/setup.sh` fetches it (and the Pi build's compiler) to where
+`make web` looks; `sh tools/setup.sh --check` only reports. By hand, on
+Linux or inside WSL, from the repository root:
 
 ```sh
 version=$(cat .emscripten-version)
