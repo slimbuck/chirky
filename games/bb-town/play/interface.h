@@ -382,7 +382,7 @@ void menuInput(int p) {
 void updateMenu() {
   if (panel == "song" && menu->done >= 0 && t - menu->done > 0.55) {
     closePanel();
-    say(residents[9], encore, true);
+    say(residents[encoreBy], encore, true);
   }
 }
 void startOver() {

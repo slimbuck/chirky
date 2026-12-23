@@ -1,0 +1,535 @@
+{
+  "version": 1,
+  "player": {
+    "name": "Pip",
+    "kind": "bun",
+    "fur": "fff1cf",
+    "coat": "408ac1",
+    "accent": "ed5037",
+    "scale": 1
+  },
+  "residents": [
+    {
+      "name": "Mum",
+      "role": "Your mum",
+      "kind": "bun",
+      "fur": "fff0d8",
+      "coat": "ed7967",
+      "accent": "ffbd42",
+      "x": -11.55,
+      "z": 5.4,
+      "scale": 1.03,
+      "hint": "I think the hill is waking up.",
+      "chat": "Do come home for tea. Even knights need buttered toast."
+    },
+    {
+      "name": "Poppy",
+      "role": "Your aunt",
+      "kind": "cat",
+      "fur": "ffb979",
+      "coat": "619e70",
+      "accent": "ed5553",
+      "x": 20.3,
+      "z": -12.63,
+      "scale": 1.06,
+      "hint": "There’s my favourite little sprout!",
+      "chat": "The secret to a good garden? Sing to the beans."
+    },
+    {
+      "name": "Bean",
+      "role": "Best friend",
+      "kind": "bear",
+      "fur": "c58150",
+      "coat": "f5ab31",
+      "accent": "4886b1",
+      "x": -3.25,
+      "z": 9.6,
+      "scale": 0.92,
+      "hint": "Race you over the bridge! Last one there is a turnip.",
+      "chat": "I was a very fast turnip."
+    },
+    {
+      "name": "Gran",
+      "role": "Your grandma",
+      "kind": "bun",
+      "fur": "dedaf4",
+      "coat": "9871bb",
+      "accent": "ee8461",
+      "x": -20,
+      "z": -13.2,
+      "scale": 1.02,
+      "hint": "Take the blue bike for a spin, love. It used to be mine.",
+      "chat": "You’ve got your mum’s ears. And my sense of adventure."
+    },
+    {
+      "name": "Fig",
+      "role": "Your cousin",
+      "kind": "cat",
+      "fur": "efa673",
+      "coat": "4a94bc",
+      "accent": "f4b13e",
+      "x": 10.5,
+      "z": 4.7,
+      "scale": 0.9,
+      "hint": "Rowan, the old fox, lives near our garden bell.",
+      "chat": "My favourite book has a map on every page."
+    },
+    {
+      "name": "Bram",
+      "role": "Family friend",
+      "kind": "bear",
+      "fur": "a36950",
+      "coat": "45aa9b",
+      "accent": "ffd344",
+      "x": -20.6,
+      "z": 5.3,
+      "scale": 1.11,
+      "hint": "Morning buns! Get them while they’re round!",
+      "chat": "Have a sniff. Cinnamon and a pinch of stardust."
+    },
+    {
+      "name": "Dot",
+      "role": "School friend",
+      "kind": "cat",
+      "fur": "9cadc6",
+      "coat": "ea7054",
+      "accent": "ffca54",
+      "x": 20.5,
+      "z": 5.6,
+      "scale": 0.94,
+      "hint": "That tiny red car has a surprising amount of zoom.",
+      "chat": "Bikes are the best way to feel the wind in your whiskers."
+    },
+    {
+      "name": "Kit",
+      "role": "The blacksmith",
+      "kind": "bear",
+      "fur": "ffc47e",
+      "coat": "49536d",
+      "accent": "ffb557",
+      "x": -10.42,
+      "z": -12.46,
+      "scale": 0.99,
+      "hint": "Your mum kept a pickaxe from the old days.",
+      "chat": "You can hear the hill sing if you put an ear to the anvil."
+    },
+    {
+      "name": "Clover",
+      "role": "Your friend",
+      "kind": "bun",
+      "fur": "ffddba",
+      "coat": "78aa4f",
+      "accent": "ef7057",
+      "x": 9.8,
+      "z": 12.9,
+      "scale": 0.94,
+      "hint": "If you see Bean, tell him I found his missing sock.",
+      "chat": "Just the one sock, mind."
+    },
+    {
+      "name": "Rowan",
+      "role": "Keeper of the bell",
+      "kind": "fox",
+      "fur": "e47b3d",
+      "coat": "3d7269",
+      "accent": "803854",
+      "x": 8.56,
+      "z": -16.79,
+      "scale": 1.015,
+      "hint": "That dragon was once small enough to sleep in my pocket.",
+      "chat": "I still keep a biscuit in my pocket for her. A very big biscuit."
+    }
+  ],
+  "places": [
+    {
+      "id": "home",
+      "name": "Our house",
+      "x": -9,
+      "z": 0,
+      "wall": "ffdf9c",
+      "roof": "e46540",
+      "trim": "319b98",
+      "theme": "home",
+      "postcard": "Mum drew our first front door. Underneath she wrote, “A good home always has room for muddy boots.”"
+    },
+    {
+      "id": "bakery",
+      "name": "Honeybun Bakery",
+      "x": -21,
+      "z": 0,
+      "wall": "ffb7a3",
+      "roof": "99534f",
+      "trim": "ae474c",
+      "theme": "cafe",
+      "postcard": "Bram’s first batch of buns rolled all the way down the hill. Gran still calls it the Great Bun Run."
+    },
+    {
+      "id": "post",
+      "name": "Kit’s Forge",
+      "x": -9,
+      "z": -18,
+      "wall": "e9b087",
+      "roof": "4f5973",
+      "trim": "b44936",
+      "theme": "post",
+      "postcard": "A tiny dragon asleep by the fire. On the back Kit wrote, “Our first apprentice.”"
+    },
+    {
+      "id": "nana",
+      "name": "Gran’s cottage",
+      "x": -21,
+      "z": -18,
+      "wall": "ffe3b4",
+      "roof": "628eb0",
+      "trim": "ad5e73",
+      "theme": "home",
+      "postcard": "Gran in her racing days, crossing the bridge on a shiny blue bike. First place, both ears flying."
+    },
+    {
+      "id": "book",
+      "name": "Story Nook",
+      "x": 10,
+      "z": 0,
+      "wall": "9bd4be",
+      "roof": "426c82",
+      "trim": "d65b42",
+      "theme": "books",
+      "postcard": "Fig drew a map of a tunnel under the river. It starts somewhere under these floorboards…"
+    },
+    {
+      "id": "bike",
+      "name": "Bike shop",
+      "x": 21,
+      "z": 0,
+      "wall": "fff1c4",
+      "roof": "429392",
+      "trim": "d35c47",
+      "theme": "bike",
+      "postcard": "Dot’s sketch of a bicycle for two has a third seat for a very small passenger."
+    },
+    {
+      "id": "aunt",
+      "name": "Poppy’s cottage",
+      "x": 21,
+      "z": -18,
+      "wall": "ffc498",
+      "roof": "a8474f",
+      "trim": "689647",
+      "theme": "home",
+      "postcard": "Aunt Poppy and Mum planted a tiny apple tree together. Now it’s taller than our house."
+    },
+    {
+      "id": "loft",
+      "name": "Maple House",
+      "x": -9,
+      "z": 18,
+      "wall": "ffa78a",
+      "roof": "588898",
+      "trim": "995a5c",
+      "theme": "home",
+      "postcard": "The view from the old loft. Look closely and you can count all the lamps on the riverbank."
+    },
+    {
+      "id": "paint",
+      "name": "Paintbox",
+      "x": -21,
+      "z": 18,
+      "wall": "ffdb8d",
+      "roof": "c76045",
+      "trim": "329698",
+      "theme": "art",
+      "postcard": "A paw print signed by Bean. He says the paint was already on his paws when he got here."
+    },
+    {
+      "id": "cafe",
+      "name": "Pebble Café",
+      "x": 10,
+      "z": 18,
+      "wall": "fec7a4",
+      "roof": "a75864",
+      "trim": "2d827c",
+      "theme": "cafe",
+      "postcard": "Clover’s secret picnic recipe. Two slices of bread, one enormous strawberry and a good friend."
+    },
+    {
+      "id": "bell",
+      "name": "Bell Hall",
+      "x": 21,
+      "z": 18,
+      "wall": "a7dfc9",
+      "roof": "44778b",
+      "trim": "c88143",
+      "theme": "books",
+      "postcard": "The day Gran cast the first flower bell, every bird in Buttonbrook sang along."
+    }
+  ],
+  "rides": [
+    {
+      "type": "bike",
+      "x": -6.65,
+      "z": 6.4,
+      "yaw": -0.97
+    },
+    {
+      "type": "car",
+      "x": -12.9,
+      "z": 9.8,
+      "yaw": 1.57
+    },
+    {
+      "type": "car",
+      "x": 15.3,
+      "z": -4,
+      "yaw": 0.1
+    },
+    {
+      "type": "bike",
+      "x": 18.9,
+      "z": 6,
+      "yaw": 0.94
+    }
+  ],
+  "deposits": [
+    {
+      "x": -11.12,
+      "z": -5.91,
+      "name": "Star iron"
+    },
+    {
+      "x": -8.87,
+      "z": -5.91,
+      "name": "Star iron"
+    },
+    {
+      "x": -6.63,
+      "z": -5.91,
+      "name": "Star iron"
+    }
+  ],
+  "sites": {
+    "forge": {
+      "x": -7.22,
+      "z": -12.56,
+      "name": "Anvil"
+    },
+    "cave": {
+      "x": 22.95,
+      "z": 10,
+      "name": "Ember’s lair"
+    }
+  },
+  "armour": [
+    "Starsteel boots",
+    "Silver breastplate",
+    "Plumed helmet"
+  ],
+  "quests": [
+    {
+      "title": "The Moon Song",
+      "task": "Talk to Mum",
+      "goal": "Mum",
+      "news": "",
+      "speech": [
+        "Pip! The hill sneezed so hard it shook the jam off our toast.",
+        "It was Ember. Every time she sneezes, a star goes out!",
+        "We need to get up that hill. Let’s wake my old pickaxe.",
+        {
+          "puzzle": 0
+        },
+        "It’s glowing! Mine the three rocks behind our house. Take the iron to Kit."
+      ]
+    },
+    {
+      "title": "Starlit iron",
+      "task": "Mine three iron outcrops",
+      "goal": "ore",
+      "news": "Pickaxe collected",
+      "speech": []
+    },
+    {
+      "title": "The village forge",
+      "task": "Bring the iron to Kit",
+      "goal": "Kit",
+      "news": "Three pieces of star iron!",
+      "speech": [
+        "Star iron! With this I can make you some sneeze-proof armour.",
+        "These boots can walk through dragon fire. But the stars have to match!",
+        {
+          "puzzle": 1
+        },
+        "Two happy feet! Try on all three pieces at my anvil."
+      ]
+    },
+    {
+      "title": "Suit up",
+      "task": "Assemble your armour",
+      "goal": "forge",
+      "news": "The forge is ready",
+      "speech": []
+    },
+    {
+      "title": "A forgotten tune",
+      "task": "Find Rowan in the garden",
+      "goal": "Rowan",
+      "news": "Armour complete!",
+      "speech": [
+        "My Ember? She used to sleep in my pocket.",
+        "We sang the stars to sleep every night. Then a storm stole her song.",
+        "She’s been trying to sing it ever since. All that comes out is a sneeze.",
+        "This moonstone remembers our tune. Sing it back to me and it’s yours."
+      ]
+    },
+    {
+      "title": "The fox’s song",
+      "task": "Play Rowan’s lullaby",
+      "goal": "Rowan",
+      "news": "Rowan remembers…",
+      "speech": []
+    },
+    {
+      "title": "A sword that sings",
+      "task": "Bring the gem to Kit",
+      "goal": "Kit",
+      "news": "Moonstone collected!",
+      "speech": [
+        "The moonstone! I can hear tiny voices in there.",
+        {
+          "puzzle": 2
+        },
+        "That’s just enough to wake the Songblade. Set the stone at my anvil.",
+        "Follow the road east to the cave. Dodge the sneezes and help Ember count her stars."
+      ]
+    },
+    {
+      "title": "The dragon’s lair",
+      "task": "Find the cave east of town",
+      "goal": "cave",
+      "news": "Songblade equipped!",
+      "speech": []
+    },
+    {
+      "title": "An old promise",
+      "task": "Tell Rowan what happened",
+      "goal": "Rowan",
+      "news": "Ember is free!",
+      "speech": [
+        "A golden scale! You heard her sing the last note herself?",
+        "Listen. That little rumble is our goodnight song.",
+        "Every night for a hundred years. And tonight, once more. Thank you, Pip."
+      ]
+    },
+    {
+      "title": "Keeper of the song",
+      "task": "Explore or revisit Ember",
+      "goal": "",
+      "news": "Adventure complete!",
+      "speech": []
+    }
+  ],
+  "puzzles": [
+    {
+      "kind": "fill",
+      "who": "Mum",
+      "title": "Mum’s pickaxe",
+      "a": 2,
+      "b": 5,
+      "line": "Two stars are lit. My pickaxe needs five. How many more?"
+    },
+    {
+      "kind": "pair",
+      "who": "Kit",
+      "title": "The wishing boots",
+      "a": 2,
+      "b": 4,
+      "line": "Four stars on one boot, two on the other. How many more to match?"
+    },
+    {
+      "kind": "fade",
+      "who": "Kit",
+      "title": "The moonstone",
+      "a": 7,
+      "b": 3,
+      "line": "Seven stars woke up! Three fell asleep. How many are still awake?"
+    },
+    {
+      "kind": "join",
+      "who": "Ember",
+      "title": "The first echo",
+      "a": 3,
+      "b": 2,
+      "line": "Three gold stars and two blue stars. How many can sing together?"
+    },
+    {
+      "kind": "fade",
+      "who": "Ember",
+      "title": "The second echo",
+      "a": 8,
+      "b": 2,
+      "line": "I had eight stars. The storm blew two away! How many are left?"
+    },
+    {
+      "kind": "fill",
+      "who": "Ember",
+      "title": "The last echo",
+      "a": 6,
+      "b": 10,
+      "line": "Six stars are singing. I need ten. How many more?"
+    },
+    {
+      "kind": "join",
+      "who": "Ember",
+      "title": "The first echo",
+      "a": 4,
+      "b": 3,
+      "line": "Four gold stars and three blue stars. How many can sing together?"
+    },
+    {
+      "kind": "fade",
+      "who": "Ember",
+      "title": "The second echo",
+      "a": 9,
+      "b": 4,
+      "line": "I had nine stars. The storm blew four away! How many are left?"
+    },
+    {
+      "kind": "fill",
+      "who": "Ember",
+      "title": "The last echo",
+      "a": 7,
+      "b": 10,
+      "line": "Seven stars are singing. I need ten. How many more?"
+    }
+  ],
+  "hints": {
+    "join": "Count both colours together.",
+    "pair": "Count the empty stars on the second boot.",
+    "fade": "Count just the stars that are still shining.",
+    "fill": "Count the empty stars."
+  },
+  "numbers": [
+    "One",
+    "Two",
+    "Three",
+    "Four",
+    "Five",
+    "Six",
+    "Seven",
+    "Eight",
+    "Nine",
+    "Ten"
+  ],
+  "ember": {
+    "lines": [
+      "Pip? I can hear you! Help me sing the stars back.",
+      "Rowan! I remember our song. Will you take him my golden scale?"
+    ],
+    "verse": "A river, a star, a leaf, a star. Sing it back to me."
+  },
+  "encore": {
+    "who": "Rowan",
+    "lines": [
+      "The moonstone is singing!",
+      "Take it to Kit. Tell him Ember needs her stars back."
+    ]
+  }
+}

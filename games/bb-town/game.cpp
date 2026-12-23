@@ -99,8 +99,8 @@ static const struct Loaded { Loaded() { remember(); } } loaded;
 
 namespace {
 const struct chirky_host_api *api;
-const char *const fileNames[] = {"town.json", "town.poses", "town.vox"};
-enum { FileCount = 3, RecordLimit = 65536 };
+const char *const fileNames[] = {"story.json", "town.json", "town.poses", "town.vox"};
+enum { FileCount = 4, RecordLimit = 65536 };
 // Loading: the files are on their way. Playing: the game layer is running.
 // Over: it has stopped, and `said` is why.
 enum class Phase { Loading, Playing, Over };

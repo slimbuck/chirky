@@ -90,6 +90,7 @@ Three rules follow from the table.
 | Pi build | `make pi` on the developer's machine cross-compiles the console and every game into `build/pi/` in seconds and writes its `build.json`. The workshop installs it on a chosen Pi by copying only the files that differ. A Pi compiles nothing. Provisioning a new Pi still copies source and compiles there. |
 | Console control | One link to every console: one JSON line each way, the same commands on a Pi and in a browser tab (`src/link.h`). A Pi's console listens on `run/link.sock`, reached through one SSH session the workshop keeps open; a tab the workshop served calls back to it. `node tools/device.cjs` has a command for each action. `run/control.fifo` takes the same commands with no reply, and `run/status.json` holds the link's status line, for scripts on the Pi itself. Installing a build and restarting a console still use SSH directly, so they work on a console of any age. |
 | Live updates | A console marked as following takes each change to the tree as it is saved: the workshop watches the tree, builds the targets that have a follower, and sends each console what differs. A console restarts the least that runs the change. Every other console is pinned and is never touched. `node tools/device.cjs follow|pin|updates`. |
+| Buttonbrook's story | `games/bb-town/assets/story.json`, read when the game starts. Every build has the game layer read it on the developer's machine first and makes the town's files again when the buildings changed (`make bb-town`). |
 | What is running where | Every build has an id, shown in each console's Settings. The workshop lists its configured Pis, every tab linked to it, its own `/play/` build and the published site, with the id each reports and what each is showing. |
 | Browser install | None. Every visit fetches the build. |
 | Game data | Each game's files under `games/<id>/`, loaded through the asset calls. Buttonbrook's story and world are compiled in (`games/bb-town/play/data.h`), so content changes need a rebuild. |
@@ -358,15 +359,51 @@ game or loads its page. A tab keeps a build of its own from stage 6.
 
 ### 5. Buttonbrook's data as files
 
-- Characters, story and world move from `games/bb-town/play/data.h` to
-  files under `games/bb-town/assets/`, loaded through the asset calls. The
-  format is designed with the editor that will write it.
-- The first data-reload call is added here, if restarting Buttonbrook on
-  every edit proves too slow to work with.
+Built.
 
-Checks: `tests/bb-town/check.sh` reports all runs as approved with the data
-loaded from files, with no re-recording; the module no longer rebuilds when
-only data changes.
+- The story is `games/bb-town/assets/story.json`: Pip, the residents, the
+  buildings, the rides, the deposits and sites, the ten stages with what is
+  said at each, the puzzles, hints and postcards. It was compiled into
+  `play/story.h` and `play/quest.h`; `play/story.h` now reads the file when
+  the game starts and holds what it read. `games/bb-town/README.md` "The
+  story" has the entries. (This plan first named `play/data.h`. That file is
+  the generated interface atlas and voice index, and stays compiled in until
+  its generators are brought here.)
+- The file is JSON, as `JSON.stringify(story, null, 2)` writes it, so that a
+  workshop editor, a script or an agent can write it without a formatter of
+  its own. What happens at each stage is still code; the game refuses a
+  file its code could not play, naming the entry.
+- A console compiles nothing, so every build first has the game layer,
+  built for the developer's machine, read the story
+  (`tools/bb-town/town.cjs --build`, a prerequisite of `make`, `make pi` and
+  `make web`). A story the game would refuse fails the build, and under
+  live updates reaches no console, the same as code that does not compile.
+- The town's files (`town.json`, `town.poses`, `town.vox`) are made from the
+  story's buildings, deposits and sites. They stay made on the developer's
+  machine and committed, so that every console has the same town to the last
+  bit, which matters once two consoles share a session: the recorded runs
+  show C libraries rounding a few sines and powers differently. (A Pi's g++
+  and C library do make this town the same as a Mac's; the browser's has not
+  been compared.) `town.json` carries a stamp of what it was made from; the same
+  build step makes the town again when the story's stamp differs, and the
+  game refuses a town that is not its story's.
+- No data-reload call was added. On a Pi 3 B+ Buttonbrook is ready 2.1
+  seconds after it is told to start again, so an edit is playable about five
+  seconds after it is saved, and the game returns to the saved stage. That
+  is quick enough to work with; a call that takes new data without
+  restarting waits for an editor that needs it.
+
+Checked: `tests/bb-town/check.sh` reports 61 of 61 runs as approved with the
+story read from the file, with no re-recording, and the town made from the
+file is the committed town byte for byte. With a Pi 3 B+ and a Chrome tab
+following, a changed quest title and coat colour reached both in 2.5
+seconds with one 14 KB file copied and no module rebuilt; a repainted roof
+made the town again and reached both in 2.8 seconds; a resident of a kind
+the game does not have reached neither, and `node tools/device.cjs updates`
+showed `story.json: residents[3].kind must be one of: bun, cat, bear, fox`.
+
+Not done: the workshop has no editor for the story yet, so the file is
+edited as text; and the interface's own wording is still in the code.
 
 ### 6. The browser console installs itself
 

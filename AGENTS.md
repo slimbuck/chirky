@@ -16,7 +16,10 @@ A fifth game, Buttonbrook (`games/bb-town`), is a 3D town in C++ that draws
 with OpenGL ES in the console's context through the GPU service. Its source
 is here: `games/bb-town/README.md` has its layout, its rules and its two
 checks (`tests/bb-town/check.sh` for the game layer, on any machine;
-`tools/bb-town/capture.sh` for the renderer, on a Pi). Both targets build it
+`tools/bb-town/capture.sh` for the renderer, on a Pi). Its story is data,
+`games/bb-town/assets/story.json`: change that file, not the code, to change
+a character, a building, a quest's wording or a puzzle, and run `make
+bb-town` to have the game layer read it and make the town again. Both targets build it
 from that source: a native module on the Pi, a WebAssembly side module in the
 browser, like every other game.
 

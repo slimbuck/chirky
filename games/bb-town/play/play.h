@@ -12,8 +12,9 @@ namespace bb { namespace {
 
 std::unordered_map<const Ride *, Parked> vehicles;
 
+// Pip starts here, and looks as the story says once it is read (styleHero).
 Critter hero = [] {
-  Critter o = playerStyle;
+  Critter o;
   o.x = -9;
   o.z = 6.23;
   o.yaw = 0.34;
@@ -21,6 +22,14 @@ Critter hero = [] {
   o.speed = 0;
   return o;
 }();
+void styleHero() {
+  hero.name = playerStyle.name;
+  hero.kind = playerStyle.kind;
+  hero.fur = playerStyle.fur;
+  hero.coat = playerStyle.coat;
+  hero.accent = playerStyle.accent;
+  hero.scale = playerStyle.scale;
+}
 double rewardTime = -20,
   t = 0,
   hour = 8.74;

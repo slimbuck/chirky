@@ -21,9 +21,8 @@
 #                                    why in the message.
 #
 # It first checks that the town's files in games/bb-town/assets are the ones
-# the game layer writes: to change the town, change play/ and write them
-# again with "build/bb-town/bb-town-trace 0 298 222 --compile-town" in that
-# folder.
+# the game layer makes from assets/story.json: to change the town, change the
+# story or play/ and make them again with "make bb-town".
 #
 # A line's arguments may begin save=<name>: the run starts from the stored
 # progress in saves/<name>.json, and records what the game then stores.
@@ -56,7 +55,7 @@ play() {
   local save=
   if [ "${1:-}" != "${1#save=}" ]; then save=$here/saves/${1#save=}.json; shift; fi
   local work; work=$(mktemp -d)
-  cp games/bb-town/assets/town.{poses,json,vox} "$work"
+  cp games/bb-town/assets/story.json games/bb-town/assets/town.{poses,json,vox} "$work"
   (cd "$work" && BB_SAVE=$save BB_TRACE=$to "$game" "$n" 298 222 --sound=trace "$@" >"$work/log" 2>&1)
   local status=$?
   [ $status = 0 ] || grep -v '^{"frame"' "$work/log" | tail -20
@@ -66,9 +65,10 @@ play() {
 # The town's three files are written by the game layer itself
 # (--compile-town) and committed: what it writes now must be what is there.
 town=$(mktemp -d)
+cp games/bb-town/assets/story.json "$town"
 (cd "$town" && "$game" 0 298 222 --compile-town >/dev/null 2>&1)
 for file in town.json town.poses town.vox; do
-  cmp -s "$town/$file" "games/bb-town/assets/$file" || { echo "games/bb-town/assets/$file is not what the game layer writes now"; rm -r "$town"; exit 1; }
+  cmp -s "$town/$file" "games/bb-town/assets/$file" || { echo "games/bb-town/assets/$file is not what the game layer makes now: run make bb-town"; rm -r "$town"; exit 1; }
 done
 rm -r "$town"
 [ -n "$record" ] && : > "$sums.new"

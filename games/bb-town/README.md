@@ -17,7 +17,8 @@ history: the experiments and older copies of the game stay there.
 | `game.cpp` | The module's entry (`init`, `update`, `render`, `shutdown`) and the game layer's one translation unit. It stands between the console and the two halves below. |
 | `play/` | The game layer: world, characters, story, menus, interface. It decides what is in each frame and hands the renderer a list of parts, a block of numbers for the camera and lights, and the interface's quads. `play/host.h` is everything it asks of what runs it. |
 | `engine/` | The renderer: sun shadows, bounced light, the camera pass, lighting, silver, the effects, the interface. It knows nothing of the story. `engine/video.cpp` is its one translation unit. |
-| `assets/` | The town as the game loads it: `town.json`, `town.poses`, `town.vox`. The game layer writes them itself and `tests/bb-town/check.sh` holds them to that. |
+| `assets/story.json` | The story: Pip, the residents, the buildings, the bikes and cars, the quests and what is said at each, the puzzles, the postcards. Read when the game starts. See "The story" below. |
+| `assets/town.*` | The town made from the story's buildings: `town.json`, `town.poses`, `town.vox`. The game layer makes them on the developer's machine (`make bb-town`) and `tests/bb-town/check.sh` holds them to that. |
 | `assets/voices.pak` | Every recorded line, one after another: mono 16-bit samples. `play/data.h` has where each begins. |
 | `assets/artwork/` | The load picture, `splash.png` and `splash.ppm` (320 x 240), shown while the town is made ready. |
 | `licenses/` | For the interface font, the pronunciation list and the matrix arithmetic the game layer carries. |
@@ -25,6 +26,56 @@ history: the experiments and older copies of the game stay there.
 `play/seam.h` is the whole interface between the halves and the module's
 entry: every function in it is named `bb_...`, and they are the only names
 the halves share.
+
+## The story
+
+`assets/story.json` is the story, and changing it needs no compiler: the
+game layer reads it when the game starts (`loadStory`, `play/story.h`). With
+a console following (`node tools/device.cjs follow <console>`), saving the
+file restarts Buttonbrook there with the change: on a Pi 3 the file arrives
+in two or three seconds and the game is ready two seconds after that.
+
+| Entry | What it holds |
+|---|---|
+| `player` | Pip's name, kind (`bun`, `cat`, `bear`, `fox`), three colours and scale. |
+| `residents` | Each resident: name, role, kind, colours, where they stand (`x` east, `z` south), scale, and the two lines they say when met (`hint`, then `chat`). |
+| `places` | Each building: `id`, name, position, wall, roof and trim colours, the `theme` of its room (`home`, `cafe`, `post`, `books`, `bike`, `art`) and its `postcard`. |
+| `rides` | Each bike or car: where it is parked and which way it faces. |
+| `deposits`, `sites`, `armour` | The three iron deposits, the anvil and the lair's mouth, and the names of the three pieces of armour. |
+| `quests` | One entry for each of the ten stages: `title`, `task`, `goal` (a resident's name, `ore`, `forge`, `cave` or nothing), the `news` shown when the stage is reached, and the `speech` its resident gives. A speech entry is a line, or `{"puzzle": n}` where puzzle `n` is asked. |
+| `puzzles` | The counting puzzles: `kind` (`fill`, `pair`, `fade`, `join`), who asks, a title, the two numbers and the line that asks it. The lair asks the fourth to sixth, and the seventh to ninth on a second visit. |
+| `hints`, `numbers`, `ember`, `encore` | The hint for each kind of puzzle, the words for one to ten, Ember's lines and verse, and what is said when the moonstone is won, and by whom. |
+
+What the story is, is the file's. What happens in it is still the code's:
+there are ten stages and the code says what each does, three deposits, three
+pieces of armour, and the buildings `home` and `aunt` have gardens. The game
+refuses a file its code could not play and says which entry is wrong
+(`story.json: residents[3].kind must be one of: bun, cat, bear, fox`). The
+interface's own wording (menus, the journal, the camera's hints) is in
+`play/interface.h` and `play/play.h`, not in the file.
+
+A line of speech is the key its recording is looked up by (`play/data.h`).
+Change a line and it is spoken by rule (`play/speech.h`) until it is
+recorded again; `make bb-town` lists the story's lines that have no
+recording.
+
+A console compiles nothing, so two things are done on the developer's
+machine by `tools/bb-town/town.cjs`, which every build runs first
+(`make`, `make pi`, `make web`):
+
+- The game layer, built for this machine, reads the story. A story it would
+  refuse fails the build with the game's own message and reaches no console.
+- The town's files are made again when the story's buildings, deposits or
+  sites are no longer the ones they were made from. `town.json` carries a
+  stamp of those (`townStamp`, `play/story.h`); the game refuses a town
+  whose stamp is not its story's. The town is made here, and committed,
+  rather than on each console, so that every console has the same town to
+  the last bit whatever its C library.
+
+`make bb-town` does both whatever has changed, and writes any of the town's
+files that differs at all. Run it after a change to the scenery's code
+(`play/scenery.h`), and commit the town's files with the change that caused
+them.
 
 ## How a frame is made
 
@@ -84,7 +135,9 @@ wants heard; `update`, on the console's thread, makes the calls.
   the renderer for the same frames.
 
 `play/data.h` (the interface atlas, the voices' index and the fallback
-pronunciations) is generated. Its generators have not been brought here yet:
+pronunciations) is generated, and is still compiled in: it changes only when
+a line is recorded or the interface's art is redrawn. Its generators have not
+been brought here yet:
 they are `ui/`, `sound/` and `play/make-data.mjs` in the old repository.
 
 The button caps in the game's hints are the console's, not the game's. The
@@ -126,6 +179,9 @@ installs it.
   seconds. A change to `play/` that is meant to change nothing leaves it at
   "61 of 61 runs as approved"; the script says how to approve one that is
   meant to.
+- `tests/bb-town/story.test.cjs` (part of `make test`) checks that the town's
+  files are the story's town, and that the game refuses a story it could not
+  play with a message naming the entry.
 - `tools/bb-town/capture.sh` plays a scripted run inside the console on a Pi
   and compares every frame with the approved pictures' sums
   (`tests/bb-town/captures/`). This is the check for a change to `engine/`.

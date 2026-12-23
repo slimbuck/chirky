@@ -12,16 +12,8 @@ bool swordReady = false;
 int mined = 0;
 int armour = 0;
 std::optional<Mining> mining;
-const std::vector<Deposit> deposits = {
-  {-11.12, -5.91, "Star iron", 0},
-  {-8.87, -5.91, "Star iron", 1},
-  {-6.63, -5.91, "Star iron", 2},
-};
-const Special special = {
-  {-7.22, -12.56, "Anvil"},
-  {22.95, 10, "Ember’s lair"},
-};
-static const std::vector<Text> pieces = {"Starsteel boots", "Silver breastplate", "Plumed helmet"};
+// The deposits, the anvil, the lair's mouth and the armour's pieces are the
+// story's (deposits, special, pieces: story.h).
 int countIron() {
   int n = 0;
   for (const Deposit &p : deposits) if (mined & (1 << p.ore)) n++;
@@ -36,20 +28,8 @@ void advanceQuest() {
   stage++;
   rewardTime = t;
   chime(true);
-  static const std::vector<Text> quest_news = {
-    "",
-    "Pickaxe collected",
-    "Three pieces of star iron!",
-    "The forge is ready",
-    "Armour complete!",
-    "Rowan remembers…",
-    "Moonstone collected!",
-    "Songblade equipped!",
-    "Ember is free!",
-    "Adventure complete!",
-  };
   // Past the last one the script's toast had nothing to say.
-  toast(stage >= 0 && stage < (int)quest_news.size() ? quest_news[stage] : Text());
+  toast(stage >= 0 && stage < (int)questNews.size() ? questNews[stage] : Text());
   save();
 }
 Text gearList() {

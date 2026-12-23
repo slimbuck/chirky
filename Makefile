@@ -33,7 +33,7 @@ WEB_TARGETS = $(patsubst games/%/game.c,build/web/%.wasm,$(wildcard games/*/game
 EMXX ?= $(patsubst %emcc,%em++,$(EMCC))
 .SECONDEXPANSION:
 
-web: build/web/launcher.js $(WEB_TARGETS)
+web: bb-town-build build/web/launcher.js $(WEB_TARGETS)
 	$(NODE) tools/web-assets.js
 
 .PHONY: texture-tests-web
@@ -60,7 +60,18 @@ build/web/%.wasm: games/%/game.cpp $$(shell find games/$$* -name '*.cpp' -o -nam
 	mkdir -p $(@D)
 	$(EMXX) -D_GNU_SOURCE -Iinclude $(filter-out -pthread,$(GAME_CXXFLAGS)) -sSIDE_MODULE=2 -sEXPORTED_FUNCTIONS=_chirky_game_entry $(shell find games/$* -name '*.cpp') -o $@
 
-all: $(TARGET) build/chirky-link $(GAME_TARGETS)
+all: bb-town-build $(TARGET) build/chirky-link $(GAME_TARGETS)
+
+# Buttonbrook's story is data (games/bb-town/assets/story.json). Every build
+# first has the game layer read it on this machine, so a story the game would
+# refuse fails here and reaches no console, and makes the town's files again
+# when the story's buildings are no longer the ones they were made from.
+# "make bb-town" does both whatever has changed (tools/bb-town/town.cjs).
+.PHONY: bb-town bb-town-build
+bb-town:
+	$(NODE) tools/bb-town/town.cjs
+bb-town-build:
+	$(NODE) tools/bb-town/town.cjs --build
 
 $(TARGET): $(SOURCES) $(wildcard include/*.h src/*.h) $(LINUX_HEADERS)
 	mkdir -p $(@D)
@@ -106,7 +117,7 @@ PI_LDLIBS = -pthread -ldl -Wl,--no-as-needed $(PI_LIBS)/lib/libdrm.so.2 $(PI_LIB
 PI_OUT := build/pi
 PI_GAME_TARGETS := $(patsubst build/games/%,$(PI_OUT)/build/games/%,$(GAME_TARGETS))
 
-pi: pi-toolchain $(PI_OUT)/build/chirky-host $(PI_OUT)/build/chirky-link $(PI_GAME_TARGETS)
+pi: bb-town-build pi-toolchain $(PI_OUT)/build/chirky-host $(PI_OUT)/build/chirky-link $(PI_GAME_TARGETS)
 	$(NODE) tools/pi-package.cjs
 
 pi-toolchain:
@@ -265,7 +276,7 @@ test: $(GAME_TARGETS) play-test
 	python3 tests/profile_report.py
 	python3 tests/performance_analysis.py
 	python3 tests/gpu_profiler.py
-	$(NODE) --test workshop/editors.test.js workshop/link.test.js workshop/live.test.js workshop/launcher.test.js workshop/devices.test.js workshop/deploy.test.js workshop/play.test.js workshop/robot-preview.test.js tests/robot_asset.test.cjs tests/architecture.test.cjs tests/director_server.test.mjs tests/game_catalog.test.cjs tests/player_audio.cjs tests/player_input.cjs tests/build_manifest.cjs tests/build_store.cjs tests/web_package.cjs
+	$(NODE) --test workshop/editors.test.js workshop/link.test.js workshop/live.test.js workshop/launcher.test.js workshop/devices.test.js workshop/deploy.test.js workshop/play.test.js workshop/robot-preview.test.js tests/robot_asset.test.cjs tests/architecture.test.cjs tests/director_server.test.mjs tests/game_catalog.test.cjs tests/player_audio.cjs tests/player_input.cjs tests/build_manifest.cjs tests/build_store.cjs tests/web_package.cjs tests/bb-town/story.test.cjs
 	sh tests/service_install.sh
 	python3 tests/provision.py
 

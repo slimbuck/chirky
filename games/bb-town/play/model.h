@@ -65,9 +65,11 @@
 //   7. frame.h         4913-4919, then 5751-5824: sound, --compile-town, loadTown,
 //                      --silver, --hour, --start, saveOff, fresh, the stored record
 //
-// Tables whose declaration ended in .map(...) (places, residents, rides,
-// deposits, mouthMap) are finished in their initialisers: that is part of the
-// declaration, not a statement, and needs no setup function.
+// The story's tables (places, residents, rides, deposits, wishes and the
+// rest of story.h) are read from assets/story.json by loadStory(), the first
+// thing setup() does; what the script worked out as it declared them (a
+// place's door, a resident's home) is worked out there. mouthMap is finished
+// in its initialiser.
 //
 // For whoever writes one of the files:
 //   - Define every global declared `extern` here, plainly (not inline, not
@@ -80,8 +82,9 @@
 //     namespace and one translation unit, so two files must not invent the
 //     same name.
 //   - Lists that hold records others point at (places, residents, rides,
-//     deposits, wishes) are filled once and never resized: a pointer to an
-//     element is that record's identity, as the object was in the script.
+//     deposits, wishes) are filled once, when the story is read, and never
+//     resized after: a pointer to an element is that record's identity, as
+//     the object was in the script.
 #pragma once
 #include "parts.h"
 #include "data.h"
@@ -266,7 +269,7 @@ struct Option {
   Critter *who = nullptr;
   Text type;
 };
-extern const Special special;  // quest.h 3280
+extern Special special;  // 3280: story.h reads it
 // Somewhere to walk to or point at: what goal() returns, what navigate()
 // takes and a menu row's spot and walk. The script passed a resident, a
 // deposit, a site, {x, z} or {name, x, z}; all were read at once, so this is
@@ -390,20 +393,27 @@ template <class T, class V> bool includes(std::initializer_list<T> list, const V
 // ===========================================================================
 
 // ---- story.h (867-1210) ----------------------------------------------------
-extern const std::vector<Puzzle> wishes;                 // 869
-extern const std::vector<Text> emberLines;               // 943
-extern const Text verseLine;                             // 947
-extern const std::vector<Text> encore;                   // 948
-extern const std::map<Text, Text> hints;                 // 949: by a puzzle's kind
-extern const std::vector<Text> numberWords;              // 956
+// All but `wish` are read from assets/story.json by loadStory() and are then
+// as fixed as when they were written here.
+extern std::vector<Puzzle> wishes;                       // 869
+extern std::vector<Text> emberLines;                     // 943
+extern Text verseLine;                                   // 947
+extern std::vector<Text> encore;                         // 948
+extern int encoreBy;                                     // which resident says it
+extern std::map<Text, Text> hints;                       // 949: by a puzzle's kind
+extern std::vector<Text> numberWords;                    // 956
 extern std::optional<Wish> wish;                         // 957
-extern const std::vector<Place> places;                  // 965: dir and door worked out from z
-extern const Critter playerStyle;                        // 989
+extern std::vector<Place> places;                        // 965: dir and door worked out from z
+extern Critter playerStyle;                              // 989
 extern std::vector<Critter> residents;                   // 990: i, homeX, homeZ, yaw, step, speed added
-extern const std::vector<Quest> quests;                  // 1140
-extern const std::vector<std::vector<Text>> speeches;    // 1152: by stage
+extern std::vector<Quest> quests;                        // 1140
+extern std::vector<std::vector<Text>> speeches;          // 1152: by stage
+extern std::vector<Text> questNews;                      // 3292: by stage
 extern std::vector<Ride> rides;                          // 1189: i, spin, speed added
-extern const std::map<Text, Text> postcards;             // 1197: by a place's id
+extern std::map<Text, Text> postcards;                   // 1197: by a place's id
+extern std::vector<Text> pieces;                         // 3284: the armour, in the order it is fitted
+bool loadStory();
+Text townStamp();
 
 int solution(const Puzzle &w);                           // 958
 
@@ -520,7 +530,7 @@ extern bool swordReady;                                  // 3275
 extern int mined;                                        // 3276: a bit for each deposit
 extern int armour;                                       // 3277: pieces fitted, 0 to 3
 extern std::optional<Mining> mining;                     // 3278
-extern const std::vector<Deposit> deposits;              // 3279
+extern std::vector<Deposit> deposits;                    // 3279: story.h reads them
 extern const Colour steel, silver, trimGold, navy, moon; // 3286
 
 int countIron();                                         // 3285
@@ -566,6 +576,7 @@ void drawEncounter();                                    // 3985
 // saveLoad are bb_saveStore and bb_saveLoad.
 extern std::unordered_map<const Ride *, Parked> vehicles;  // 159
 extern Critter hero;                                     // 4127
+void styleHero();                                        // the story's look for Pip, once it is read
 extern double rewardTime, t, hour;                       // 4130
 extern int stage;                                        // 4133
 extern double yaw, pitch, zoom, orbit, tilt, zoomSet;    // 4134

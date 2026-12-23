@@ -395,6 +395,9 @@ async function handle(request, response) {
     }
     if(request.method==="GET" && url.pathname.startsWith("/play/")) {
       const relative=decodeURIComponent(url.pathname.slice(6)) || "index.html";
+      // A build a tab is about to run, however it was made: knowing its files
+      // is what lets a later change restart only what it affects (live.js).
+      if(relative==="build.json")try { live?.remember(webManifest()); } catch { /* no browser build yet */ }
       if(relative==="assets.json")return json(response,200,browserAssets());
       if(relative==="configs.json")return json(response,200,browserConfigs());
       if(relative==="catalog.json")return json(response,200,browserCatalog);

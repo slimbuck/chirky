@@ -174,7 +174,7 @@ void compileTown() {
   for (const Group &g : groups) names.push(groupJson(g));
   for (const Shape &m : meshes) shapes.push(m.name);
   Json manifest = Json::record();
-  manifest.set("version", 1).set("state", state).set("fixed", fixed).set("seed", (double)seed).set("serial", serial).set("groups", names).set("meshes", shapes);
+  manifest.set("version", 1).set("story", townStamp()).set("state", state).set("fixed", fixed).set("seed", (double)seed).set("serial", serial).set("groups", names).set("meshes", shapes);
   writeFile("town.poses", parts.data(), (size_t)96 * fixed);
   writeFile("town.vox", w->vox.data(), w->vox.size());
   Text text = manifest.text();
@@ -188,6 +188,11 @@ World *loadTown() {
   for (size_t i = 0; same && i < meshes.size(); i++) same = meta["meshes"][i].str() == meshes[i].name;
   if (meta.bad() || meta["version"].number() != 1 || meta["fixed"].number() * 96 != poses.size() || vox.size() != 262144 || !same) {
     fail("Recompile town");
+    return nullptr;
+  }
+  // The files are the town of the buildings they were made from.
+  if (meta["story"].str() != townStamp()) {
+    fail("The town's files were made for other buildings than story.json has now: run make bb-town");
     return nullptr;
   }
   memcpy(parts.data(), poses.data(), poses.size());
@@ -250,6 +255,9 @@ void setup() {
   innerWidth = args.size() > 1 ? numberOr(args[1], 298) : 298;
   innerHeight = args.size() > 2 ? numberOr(args[2], 222) : 222;
   pixels.assign((size_t)(innerWidth * innerHeight * 4), 0);
+  // The story first: the town, the cast and the hero are made from it.
+  if (!loadStory()) return;
+  styleHero();
   plainMeshes();
   setup_faces();
   setup_armour();
