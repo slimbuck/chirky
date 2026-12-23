@@ -50,16 +50,20 @@ static void check_capture_gpu(void)
     trace_scope_at(&h.trace,"frame",false,0,200,20);
     trace_scope_at(&h.trace,"frame",true,0,200,20);
     trace_scope_at(&h.trace,"frame",false,0,300,30);
-    struct profile_shared shared={.watermark=150,.total=2};
-    shared.jobs[0]=(struct profile_job){1,120,170,(uint64_t)getpid()};
-    shared.jobs[1]=(struct profile_job){2,190,230,(uint64_t)getpid()};
+    static struct profile_shared shared={.watermark=150,.total=2};
+    shared.jobs[0]=(struct profile_job){1,120,170,2};
+    shared.jobs[1]=(struct profile_job){2,190,230,2};
     capture_gpu_resolve(&h,&shared);assert(!h.trace.gpu_cursor);
+    /* A job that runs across the frames' boundary counts in each for the
+       part inside it. */
     shared.watermark=300;capture_gpu_resolve(&h,&shared);
-    assert(h.trace.gpu_cursor==2 && !h.trace.spans[0].gpu_valid && !h.trace.spans[1].gpu_valid);
-    /* Cross-frame jobs cannot be assigned to either frame. */
-    h.trace.gpu_cursor=0;shared.total=1;
+    assert(h.trace.gpu_cursor==2 && h.trace.spans[0].gpu_valid && h.trace.spans[0].gpu_us==60);
+    assert(h.trace.spans[1].gpu_valid && h.trace.spans[1].gpu_us==30);
+    /* Time nothing is known about leaves its frame without a GPU time. */
+    h.trace.gpu_cursor=0;h.trace.spans[0].gpu_valid=h.trace.spans[1].gpu_valid=false;
+    shared.jobs[2]=(struct profile_job){3,240,250,0};shared.total=3;
     capture_gpu_resolve(&h,&shared);
-    assert(h.trace.spans[0].gpu_valid && h.trace.spans[0].gpu_us==50);
+    assert(h.trace.spans[0].gpu_valid && h.trace.spans[0].gpu_us==60);
     assert(!h.trace.spans[1].gpu_valid);
     h.trace.gpu_cursor=0;h.trace.gpu_mode=1;h.trace.spans[0].gpu_valid=false;
     h.trace.spans[0].gpu_serial=1;h.gpu_timing.serial=1;

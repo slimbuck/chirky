@@ -7,9 +7,11 @@
 #include <fcntl.h>
 #include <unistd.h>
 #define PROFILE_HISTORY 120
-#define PROFILE_JOBS 256
-#define PROFILE_MAGIC UINT64_C(0x434849524b594750)
-struct profile_job { uint64_t serial,start,end,pid; };
+#define PROFILE_JOBS 1024
+#define PROFILE_MAGIC UINT64_C(0x434849524b594732)
+/* One span a stage of the GPU spent on a job (tools/gpu-profiler.py). stage:
+   1 the binner, 2 the renderer, 0 a stretch of time nothing is known about. */
+struct profile_job { uint64_t serial,start,end,stage; };
 struct profile_shared {
     uint64_t magic,generation,watermark,total;
     struct profile_job jobs[PROFILE_JOBS];
@@ -49,31 +51,40 @@ static inline void profile_reset(struct profile *p,bool enabled,uint64_t drops)
 {
     memset(p,0,sizeof(*p));p->enabled=enabled;p->drop_base=drops;
 }
-/* All jobs in a frame are merged into a union, so overlapping GPU jobs are
-   never double-counted. Cross-frame, foreign, missing and lost events invalidate
-   the sample rather than producing an optimistic zero. */
-static inline bool profile_gpu(const struct profile_shared *s,uint64_t start,uint64_t end,
-                               uint64_t pid,uint32_t *us)
+/* How long the GPU was working between start and end: the union of every
+   span that falls in that time, each cut to it, so two stages at once and a
+   job that runs across the frame's end are each counted once. That is a
+   frame's GPU time: it is no more than the frame is long, and a GPU that is
+   never idle is a console that is about to miss frames. False when part of
+   that time is unknown (events lost, tracing not yet on, history overwritten)
+   rather than an optimistic small number. */
+static inline bool profile_gpu(const struct profile_shared *s,uint64_t start,uint64_t end,uint32_t *us)
 {
-    struct profile_job jobs[PROFILE_JOBS];unsigned count=0;
+    static struct profile_job jobs[PROFILE_JOBS];unsigned count=0;
     uint64_t first=s->total>PROFILE_JOBS?s->total-PROFILE_JOBS+1:1;
+    if(!s->total || end<=start)return false;
     if(first>1 && s->jobs[(first-1)%PROFILE_JOBS].end>=start)return false;
     for(uint64_t serial=first;serial<=s->total;serial++) {
         struct profile_job j=s->jobs[(serial-1)%PROFILE_JOBS];
-        if(j.serial!=serial)return false;
+        if(j.serial!=serial || j.end<j.start)return false;
         if(j.end<=start || j.start>=end)continue;
-        if(j.pid!=pid || j.start<start || j.end>end || j.end<j.start)return false;
+        if(j.stage!=1 && j.stage!=2)return false;
+        if(j.start<start)j.start=start;
+        if(j.end>end)j.end=end;
         unsigned i=count++;
         while(i && jobs[i-1].start>j.start){jobs[i]=jobs[i-1];i--;}
         jobs[i]=j;
     }
-    if(!count)return false;
-    uint64_t begin=jobs[0].start,finish=jobs[0].end,total=0;
-    for(unsigned i=1;i<count;i++) {
-        if(jobs[i].start>finish){total+=finish-begin;begin=jobs[i].start;}
-        if(jobs[i].end>finish)finish=jobs[i].end;
+    uint64_t total=0;
+    if(count) {
+        uint64_t begin=jobs[0].start,finish=jobs[0].end;
+        for(unsigned i=1;i<count;i++) {
+            if(jobs[i].start>finish){total+=finish-begin;begin=jobs[i].start;}
+            if(jobs[i].end>finish)finish=jobs[i].end;
+        }
+        total+=finish-begin;
     }
-    total+=finish-begin;*us=total>UINT32_MAX?UINT32_MAX:(uint32_t)total;return true;
+    *us=total>UINT32_MAX?UINT32_MAX:(uint32_t)total;return true;
 }
 static inline void profile_poll(struct profile *p,uint64_t now)
 {
@@ -88,7 +99,7 @@ static inline void profile_poll(struct profile *p,uint64_t now)
     for(unsigned i=0;i<p->count;i++) {
         struct profile_frame *f=&p->frames[(p->head+PROFILE_HISTORY-1-i)%PROFILE_HISTORY];
         if(f->resolved || f->end>s.watermark)continue;
-        f->resolved=true;f->valid=profile_gpu(&s,f->start,f->end,(uint64_t)getpid(),&f->gpu);
+        f->resolved=true;f->valid=profile_gpu(&s,f->start,f->end,&f->gpu);
     }
 }
 static inline void profile_push(struct profile *p,uint64_t start,uint64_t end,uint32_t cpu)

@@ -102,7 +102,8 @@ def report(summary):
     print('Times in ms; CPU inclusive/self, elapsed p95 and rectangles are per frame (absent scopes count as zero).')
     print('Inclusive rows overlap. Self CPU excludes nested scopes. Elapsed includes waits/preemption.')
     print(f"GPU: {summary['gpu_attribution']}; {summary['gpu_valid_frames']}/{summary['frames']} valid frames. "
-          'Missing samples are unknown, not zero. GPU timings cover the whole frame, not CPU scopes.')
+          'Missing samples are unknown, not zero. GPU time is the whole frame\'s, not a CPU scope\'s;\n'
+          '  as a kernel estimate it is how long the GPU was working during the frame, at most the frame\'s length.')
     if summary['gpu_valid_frames']:
         print(f"GPU mean {summary['gpu_mean_us']/1000:.3f} ms; p95 {summary['gpu_p95_us']/1000:.3f} ms (valid samples only).")
     print(f"{'Scope':26} {'CPU mean':>9} {'self mean':>9} {'CPU p95':>9} {'CPU max':>9} {'wall p95':>9} {'rects':>8}")

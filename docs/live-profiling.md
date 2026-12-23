@@ -60,11 +60,20 @@ to compare captures without a viewer.
   Recorded wall time ends after handling the flip and releasing the old buffer;
   it is not a physical input-to-photon measurement.
 - Whole-frame GPU timings use asynchronous elapsed queries when supported,
-  otherwise the existing VC4 collector's kernel estimate. Capture activates the
-  collector without showing the overlay. Kernel estimates include dispatch/IRQ
-  latency and merge overlapping jobs. Missing, foreign, cross-frame or lost jobs
-  are rejected by the existing attribution checks. Valid coverage is reported;
-  unavailable samples are `null`, never zero. No GPU completion waits are added.
+  otherwise the VC4 collector's kernel estimate. Capture activates the
+  collector without showing the overlay. On VC4 a frame's GPU time is how long
+  the GPU was working during that frame: the union of every span its binner or
+  its renderer spent on a job, each cut to the frame's own time, so it is never
+  more than the frame is long. A game that draws in several passes has jobs
+  running across the frame's end, dispatched by the kernel from whatever
+  thread the last job's interrupt arrived in, so a job is not tied to a frame
+  or a process: the part of it inside a frame counts for that frame. A GPU
+  that is busy for the whole of every frame is a console about to miss
+  refreshes; the mean over a run, against the frame's length, is how much room
+  is left. Spans include dispatch/IRQ latency. A frame with lost trace events,
+  or one that began before tracing did, has no GPU time: valid coverage is
+  reported, and an unavailable sample is `null`, never zero. No GPU completion
+  waits are added.
 - Drawing scopes measure CPU construction/submission, not individual GPU costs.
   Batches can span several scopes and may flush inside a scope. Rectangle counts
   help explain workload but are not GPU time. Use the existing controlled GPU
@@ -100,10 +109,12 @@ any screen on the Pi (Enter with the default keyboard bindings). It has two runn
 
 - **CPU**: main-thread CPU time for game updates, rendering and frame submission.
   Sleeping, blocked driver waits and waiting for the display flip are excluded.
-- **GPU**: on VC4, approximate GPU time from kernel dispatch/completion events. All
-  jobs within a completed host frame are combined; overlapping intervals are
-  counted once. Interrupt and dispatch latency is included. If OpenGL elapsed
-  timer queries are available, they supply the timing instead.
+- **GPU**: on VC4, how long the GPU was working during the frame, from kernel
+  dispatch/completion events for its binner and its renderer. Overlapping
+  spans are counted once and a job running across the frame's end counts in
+  each frame for the part inside it. Interrupt and dispatch latency is
+  included. If OpenGL elapsed timer queries are available, they supply the
+  timing instead.
 
 The overlay occupies **24 pixels**: two compact rows.
 Each row reads `CPU 3.1 A2.5 M4.8` (or `GPU`): latest time, **A**verage over the

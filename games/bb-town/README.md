@@ -185,5 +185,21 @@ installs it.
 - `tools/bb-town/capture.sh` plays a scripted run inside the console on a Pi
   and compares every frame with the approved pictures' sums
   (`tests/bb-town/captures/`). This is the check for a change to `engine/`.
+- `node tools/bb-town/speed.cjs <console>` plays each route in
+  `tests/bb-town/speed.json` inside the console on a Pi at the speed of play,
+  records 1500 frames' timing and holds three figures to what was approved
+  for that route: the refreshes missed in 1000, how long the GPU was working
+  in a frame, and the console thread's time in a frame. This is the check for
+  a change that adds to the town or to what the renderer does: a picture can
+  be as approved and slower. Run it before and after such a change, on the
+  same Pi; `--record` approves what it measures, and the reason goes in the
+  commit. It leaves a Pi that is showing a game alone unless given `--take`.
+  The routes today are `lap`, a stress on which the GPU is never idle and
+  about one refresh in ten is missed, and `night`, standing in the lamplit
+  town, where the GPU works 14.5 ms of a 16.7 ms frame. That 2 ms is the room
+  there is: a change that takes it shows in `night` first. A frame that
+  misses a refresh lasts two, which is how `lap`'s GPU figure is more than
+  one frame's length. Add a route when the town gains a place worth
+  measuring; its arguments are a scripted run's (`play/frame.h`).
 - A line `run=<arguments>` in `game.conf` on a console plays that scripted
   run in place of the game (`game.cpp`). `play/frame.h` has the arguments.

@@ -1,5 +1,16 @@
 #!/usr/bin/python3
-"""VC4 dispatch-to-completion timings. Runs as a separate privileged service.
+"""When the VC4 GPU was working. Runs as a separate privileged service.
+
+The GPU has two stages, a binner and a renderer, and the kernel hands each
+one job at a time. This publishes every span one of them spent on a job: from
+the kernel's dispatch to the stage's completion interrupt. A console reads
+them to say how much of a frame's time the GPU was busy.
+
+A job is not tied to the frame that asked for it or to a process: the kernel
+dispatches the next job from the interrupt that ended the last, so a game
+that draws in several passes has jobs running across the frame's end, started
+in whatever thread the interrupt arrived in. The spans are the GPU's, whoever
+asked; on a console that is the console.
 
 Only writes its own /run file and uses its own tracefs instance. The host reads
 the shared ring without blocking. Values include kernel/interrupt latency.
@@ -13,10 +24,11 @@ import signal
 import struct
 import time
 
-MAGIC = 0x434849524B594750
-SLOTS = 256
+MAGIC = 0x434849524B594732  # "CHIRKYG2": spans of a stage, not jobs of a process
+SLOTS = 1024
 SIZE = 32 + SLOTS * 32
-EVENT = re.compile(r"-(\d+)\s+\[\d+\].*? (\d+)\.(\d+): (vc4_\w+):.*?dev=(\d+).*?seqno=(\d+)")
+UNKNOWN, BIN, RENDER = 0, 1, 2
+EVENT = re.compile(r" (\d+)\.(\d+): (vc4_\w+):.*?dev=(\d+).*?seqno=(\d+)")
 
 
 class Jobs:
@@ -24,18 +36,21 @@ class Jobs:
         self.pending = {}
 
     def feed(self, line):
+        """A span (start, end, stage) when this line ends one, else None."""
         match = EVENT.search(line)
         if not match:
             return None
-        pid, sec, fraction, event, dev, seq = match.groups()
+        sec, fraction, event, dev, seq = match.groups()
         stamp = int(sec) * 1000000 + int(fraction.ljust(6, '0')[:6])
-        key = (int(dev), int(seq))
-        if event == 'vc4_submit_cl' and 'BCL,' in line:
-            self.pending[key] = (stamp, int(pid))
-        elif event == 'vc4_rcl_end_irq':
-            start = self.pending.pop(key, None)
-            if start and stamp >= start[0]:
-                return start[0], stamp, start[1]
+        if event == 'vc4_submit_cl':
+            stage = BIN if 'BCL,' in line else RENDER if 'RCL,' in line else None
+            if stage:
+                self.pending[(int(dev), int(seq), stage)] = stamp
+            return None
+        stage = {'vc4_bcl_end_irq': BIN, 'vc4_rcl_end_irq': RENDER}.get(event)
+        start = self.pending.pop((int(dev), int(seq), stage), None) if stage else None
+        if start is not None and stamp >= start:
+            return start, stamp, stage
         return None
 
 
@@ -44,7 +59,7 @@ def run():
     root.mkdir(mode=0o755, exist_ok=True)
     trace = Path('/sys/kernel/tracing/instances/chirky-gpu')
     trace.mkdir(exist_ok=True)
-    events = ['vc4_submit_cl', 'vc4_rcl_end_irq']
+    events = ['vc4_submit_cl', 'vc4_bcl_end_irq', 'vc4_rcl_end_irq']
     memory = bytearray(SIZE)
     struct.pack_into('<Q', memory, 0, MAGIC)
     published = 0
@@ -84,8 +99,12 @@ def run():
                 (trace / 'trace').write_text('')
                 jobs.pending.clear()
                 buffer = ''
-                total = 0
                 (trace / 'tracing_on').write_text('1' if requested else '0')
+                # Nothing is known of the time before tracing began: a frame
+                # that reaches back into it has no GPU time, not a small one.
+                began = time.monotonic_ns() // 1000
+                total += 1
+                struct.pack_into('<QQQQ', memory, 32 + ((total - 1) % SLOTS) * 32, total, 0, began, UNKNOWN)
                 if not requested:
                     (root / 'samples').unlink(missing_ok=True)
                 enabled = requested
@@ -110,23 +129,23 @@ def run():
                 while '\n' in buffer:
                     line, buffer = buffer.split('\n', 1)
                     if 'LOST' in line:
-                        samples.append((watermark, before, 0))
+                        samples.append((watermark, before, UNKNOWN))
                         jobs.pending.clear()
                     sample = jobs.feed(line)
                     if sample:
                         samples.append(sample)
-            for key, (start, _) in list(jobs.pending.items()):
+            for key, start in list(jobs.pending.items()):
                 if before - start > 1000000:
-                    samples.append((start, before, 0))
+                    samples.append((start, before, UNKNOWN))
                     del jobs.pending[key]
-            # An incomplete text record or active job must delay the watermark.
-            end = min([before] + [start for start, _ in jobs.pending.values()])
+            # An incomplete text record or a span still open must delay the watermark.
+            end = min([before] + list(jobs.pending.values()))
             if buffer:
                 end = watermark
-            for start, finish, pid in samples:
+            for start, finish, stage in samples:
                 total += 1
                 struct.pack_into('<QQQQ', memory, 32 + ((total - 1) % SLOTS) * 32,
-                                 total, start, finish, pid)
+                                 total, start, finish, stage)
             watermark = max(watermark, end)
             struct.pack_into('<QQ', memory, 16, watermark, total)
             if before - published >= 20000:

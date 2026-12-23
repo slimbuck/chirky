@@ -2033,7 +2033,7 @@ static void capture_gpu_resolve(struct host *host,const struct profile_shared *s
         if(!s->end)return;
         if(t->gpu_mode==2) {
             if(!shared || s->end>shared->watermark)return;
-            s->gpu_valid=profile_gpu(shared,s->start,s->end,(uint64_t)getpid(),&s->gpu_us);
+            s->gpu_valid=profile_gpu(shared,s->start,s->end,&s->gpu_us);
         } else if(t->gpu_mode==1 && s->gpu_serial) {
             const struct gpu_sample *g=&host->gpu_timing.history[(s->gpu_serial-1)%GPU_HISTORY];
             if(g->serial==s->gpu_serial && g->valid){s->gpu_us=g->value;s->gpu_valid=true;}

@@ -1,0 +1,36 @@
+{
+  "what": "Buttonbrook's speed check: tools/bb-town/speed.cjs. Do not edit the approved figures by hand.",
+  "size": [
+    298,
+    222
+  ],
+  "frames": 1500,
+  "settle": 8,
+  "allowed": {
+    "missed": 5,
+    "gpu": 0.3,
+    "cpu": 0.5
+  },
+  "routes": {
+    "lap": {
+      "what": "A stress: from home down the path and along the road, a turn of the camera, then morning, dusk and night, which each light the whole town again. About six seconds a lap. The GPU is never idle on it, so what shows a change here is the refreshes missed.",
+      "arguments": "--drive --lap --real",
+      "approved": {
+        "missed": 97.3,
+        "gpu": 17.4,
+        "cpu": 10.83,
+        "slowed": true
+      }
+    },
+    "night": {
+      "what": "Standing outside home at night with every lamp lit: the heaviest light a player stands in. The GPU has time to spare here, so its figure shows a change before a refresh is missed.",
+      "arguments": "--pipe --start=1,-9,6.23 --hour=21 --input=1:0",
+      "approved": {
+        "missed": 0,
+        "gpu": 14.46,
+        "cpu": 7.52,
+        "slowed": true
+      }
+    }
+  }
+}
