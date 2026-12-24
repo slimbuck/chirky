@@ -38,9 +38,12 @@ if(require.main===module) {
   const shell=fs.readFileSync(path.join(ROOT,"web/shell.js"),"utf8");
   if(!html.includes("<!-- CHIRKY_SHELL -->"))throw new Error("Missing shell bootstrap marker");
   fs.writeFileSync(path.join(destination,"index.html"),html.replace("<!-- CHIRKY_SHELL -->",()=>`<script>${shell}</script>`));
+  // Keep the display pass in the player module without another startup request.
+  fs.writeFileSync(path.join(destination,"player.js"),["crt.js","player.js"]
+    .map(name=>fs.readFileSync(path.join(ROOT,"web",name),"utf8")).join("\n"));
   // install.js and sw.js keep a release in the browser (web/README.md,
   // "Installed copy"). A site also serves sw.js from its root.
-  for(const name of ["player.js","install.js","sw.js","style.css","favicon.svg","favicon.ico"])fs.copyFileSync(path.join(ROOT,"web",name),path.join(destination,name));
+  for(const name of ["install.js","sw.js","style.css","favicon.svg","favicon.ico"])fs.copyFileSync(path.join(ROOT,"web",name),path.join(destination,name));
   // Game JavaScript is only a generated descriptor. The persistent host owns
   // the one renderer, filesystem, asset store and runtime for every game.
   const files=assets(),later=background(ROOT,files);

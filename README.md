@@ -27,7 +27,9 @@ You can also build and play the browser version without any of that hardware.
   browser, using the same C game API.
 - A 320×240 framebuffer. On the Pi the picture is the part of it a CRT shows:
   288×216 by default, calibrated per television. A browser has no overscan and
-  shows the whole frame, at 4:3 with nearest-neighbour presentation.
+  shows the whole frame at 4:3 with adaptive CRT simulation by default.
+  Choose the Ferguson or Sony profile in **Settings → CRT Tube**, or turn off
+  **CRT Filter** for sharp nearest-neighbour scaling.
 - Keyboard and gamepad input on both targets, plus browser touch controls and
   mobile Home Screen launch.
 - Chirky Workshop, a local Node.js server for editing game data, browser

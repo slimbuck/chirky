@@ -24,13 +24,16 @@ function persistentTextureCount(audit) {
     Array.from({length:8},(_,i)=>i+1).some(s=>width===(5*s+4)*16 && height===(7*s+4)*14));
   const sizes=new Set(fonts.map(({width,height})=>`${width}x${height}`));
   assert.equal(fonts.length,sizes.size,'Each font size uploads once per renderer lifetime');
+  // Only the horizontal signal is oversampled. No screen-sized history.
+  assert.deepEqual(audit.uploads.slice(0,7).map(t=>[t.width,t.height]),
+    [...Array(6).fill([320,240]),[1280,240]],'Persistent CRT targets');
   // The interface service's atlas (docs/ui-service.md) is uploaded by the first
   // game that draws with it and kept for the renderer's lifetime. It arrives
   // with its pixels: a texture a game creates empty to draw into is not it,
   // whatever its size (Buttonbrook's lighting atlas is 256x64 as well).
   const ui=audit.uploads.filter(({width,height,pixels})=>pixels && width===uiAtlas.width && height===uiAtlas.height);
   assert(ui.length<=1,'The interface atlas uploads once per renderer lifetime');
-  return 1+sizes.size+ui.length; // Launcher mascot, renderer font cache, interface atlas.
+  return 7+1+sizes.size+ui.length; // Launcher mascot, renderer font cache, interface atlas.
 }
 
 // One line of a screenshot across the frame drawn as alternating one-pixel
@@ -151,7 +154,7 @@ const instrumentation = `(() => {
 
 const attachProbe = `(() => {
   const probe=globalThis.__platformProbe ||= {ticks:0,masks:[],assetPlays:0,seen:new WeakSet()};
-  probe.runtime=runtime;probe.shell=shell;
+  probe.runtime=runtime;probe.shell=shell;probe.render=render;probe.crt=crt;
   probe.state=()=>({ready,paused,muted,leaving,loading,id,inputOptions:consoleInputOptions(),status:status.textContent,screen:shell._web_console_state(),capture:shell._web_capture_keyboard(),assetSounds:assetSounds.size,
     callbacks:['onSound','onAssetReady','onAssetSound'].map(key=>[key,typeof runtime[key]]),
     audioState:audio?.state,activeSounds:sources.size,ticks:probe.ticks,masks:probe.masks,inputs:mask(),heldKeys:[...keys],heldTouches:[...touch.values()],assetPlays:probe.assetPlays,
@@ -162,6 +165,35 @@ const attachProbe = `(() => {
   const play=runtime.onAssetSound;runtime.onAssetSound=function(...args){probe.assetPlays++;return play(...args);};
   const stopped=runtime.onStopped;runtime.onStopped=function(...args){__platformLifecycle('destroy-end');return stopped(...args);};
 })();`;
+
+// Exercise the shipped passes with controlled native frames. Run after a
+// resize so an earlier slow software-rendered scene cannot set the tier.
+async function checkPhosphor(page){
+  const result=await page.eval(`(()=>{
+    const {crt,render}=__platformProbe,gl=document.querySelector('#screen').getContext('webgl2');
+    const pixel=new Uint8Array(4);
+    function sample(value,ms=0,sony=false){
+      const source={_web_render(){
+        gl.clearColor(value/255,value/255,value/255,1);gl.clear(gl.COLOR_BUFFER_BIT);
+      }};
+      const tier=crt.render(source,ms,false,sony);
+      gl.readPixels(gl.drawingBufferWidth/2,gl.drawingBufferHeight/2,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+      return {rgb:Array.from(pixel.slice(0,3)),tier};
+    }
+    const low=sample(80),same=sample(83),next=sample(88);
+    sample(255);const trail=sample(0,16.67),dark=sample(0,16.67);
+    sample(255);const reset=sample(0,16.67,true);
+    render();
+    return {low,same,next,trail,dark,reset,error:gl.getError()};
+  })()`);
+  assert.equal(result.error,0);
+  assert(result.low.tier>0);
+  assert.deepEqual(result.low.rgb,result.same.rgb,'RGB666 drops the two least significant bits');
+  assert(result.next.rgb.every((v,i)=>v>result.low.rgb[i]));
+  assert(result.trail.rgb[1]>result.trail.rgb[2] && result.trail.rgb[1]<40,'Short channel-dependent decay');
+  assert(Math.max(...result.dark.rgb)<3,'No accumulating ghost image');
+  assert.deepEqual(result.reset.rgb,[0,0,0],'Changing tubes must discard phosphor history');
+}
 
 async function main() {
   const base = new URL(process.argv[2] || 'http://localhost:3030/play/');
@@ -203,7 +235,7 @@ async function main() {
     // including fractional OS scale and narrow windows.
     const layoutGame=catalog.games.find(game=>game.role==='game');
     assert(layoutGame);
-    for(const [width,height,density,touch=false] of (process.argv.includes('--console-only') || process.argv.includes('--catalog-only')?[]:[[1280,1000,1.25],[1000,800,1.5],[1280,1000,1.75],[1920,1600,1],[800,600,1],[390,844,2.625],[670,700,1],[844,390,3,true],[667,375,2,true],[390,844,3,true],[390,844,2.625,true],[412,915,2.625,true],[360,640,3,true],[320,568,2,true],[1024,768,2,true]])){
+    for(const [width,height,density,touch=false] of (process.argv.includes('--console-only') || process.argv.includes('--catalog-only')?[]:[[1280,1000,1.25],[1000,800,1.5],[1280,1000,1.75],[1100,1000,2.625],[1920,1600,1],[800,600,1],[390,844,2.625],[670,700,1],[844,390,3,true],[667,375,2,true],[390,844,3,true],[390,844,2.625,true],[412,915,2.625,true],[360,640,3,true],[320,568,2,true],[1024,768,2,true]])){
       const label=`layout-${width}-${density}${touch?'-touch':''}`,target=await(await fetch(`${endpoint}/json/new?about:blank`,{method:'PUT'})).json();
       const page=new CDP(target.webSocketDebuggerUrl);await page.open;
       const report={label,checks:[],errors:[],warnings:[],failedRequests:[],passed:false};reports.push(report);
@@ -257,6 +289,33 @@ async function main() {
         }
         const launcher=await checkLoading('Launcher');
         assert.deepEqual(launcher,firstPaint,'First paint must already have the final launcher layout before player JavaScript downloads');
+        // Check the measured mask and beam frequencies in the actual
+        // composited raster, clear of the launcher text and edge falloff.
+        const factor=launcher.buffer[0]/320;
+        if(factor>=2){
+          const png=Buffer.from((await page.call('Page.captureScreenshot',{format:'png'})).data,'base64');
+          fs.writeFileSync(path.join(out,`${label}-crt.png`),png);
+          const x=Math.round(launcher.x*density)+80*factor,y=Math.round(launcher.y*density)+90*factor;
+          const n=24*factor,column=pngRow(png,y+n,x),row=pngRow(png,y);
+          const blue=Array.from({length:n},(_,i)=>column.pixels[(y+i)*column.channels+2]);
+          const red=Array.from({length:n},(_,i)=>row.pixels[(x+i)*row.channels]);
+          // A non-integer slot pitch cannot be checked by comparing adjacent
+          // runs. Project onto the expected frequency in cycles/source pixel.
+          function amplitude(values,frequency){
+            const mean=values.reduce((sum,v)=>sum+v,0)/n;
+            let re=0,im=0;
+            for(let i=0;i<n;i++){
+              const phase=2*Math.PI*i*frequency/factor;
+              re+=(values[i]-mean)*Math.cos(phase);im+=(values[i]-mean)*Math.sin(phase);
+            }
+            return 2*Math.hypot(re,im)/n;
+          }
+          assert(amplitude(blue,1)>3,'One beam per source row');
+          if(factor===2)assert(Math.max(...red)-Math.min(...red)<=1,'No unresolved mask at 2x');
+          else assert(amplitude(red,factor===3?1:1.52)>1,'Physical RGB pitch');
+          if(factor>=6)assert(amplitude(blue,1.67)>0.6,'Staggered Ferguson slots');
+          report.checks.push('CRT beam and mask frequencies at fitted device density');
+        }
         await page.eval('document.querySelector("#screen").focus()');
         for(const [code,key,value] of [['KeyN','n',78]]){
           await page.call('Input.dispatchKeyEvent',{type:'keyDown',code,key,windowsVirtualKeyCode:value});await delay(100);
@@ -267,7 +326,9 @@ async function main() {
         await page.eval('document.fonts.ready');
         if(!touch)assert(await page.eval(`document.fonts.check('600 20px "Chirky Keys"')`),'Bundled keycap lettering must load');
         assert.deepEqual(game,launcher,'Launcher and game must use the same screen size');
-        assert.deepEqual(game.buffer,[320,240]);assert(!game.overflow);
+        assert(!game.overflow);
+        const outputScale=Math.max(1,Math.round(game.width*density/320));
+        assert.deepEqual(game.buffer,[320*outputScale,240*outputScale],'CRT pass must use the fitted physical grid');
         const physicalScale=game.width*density/320;
         assert(Math.abs(game.height-game.width*240/320)<.03,'Display must preserve 4:3');
         const slot=await page.eval(`(()=>{const r=document.querySelector('#screen-slot').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};})()`);
@@ -322,6 +383,8 @@ async function main() {
         const screenshot=await page.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
         fs.writeFileSync(path.join(out,`${label}.png`),Buffer.from(screenshot.data,'base64'));
         await page.eval('window.requestAnimationFrame=()=>0');await delay(100);
+        await page.eval('ChirkyShell.setCRT(false,false)');
+        assert.deepEqual(await page.eval(measure),{...game,buffer:[320,240]},'Disabling CRT must preserve the layout');
         await page.eval(`(()=>{document.querySelector('#screen').blur();const gl=document.querySelector('#screen').getContext('webgl2');gl.enable(gl.SCISSOR_TEST);for(let x=0;x<320;x++){gl.scissor(x,0,1,240);gl.clearColor(x%2,0,1-x%2,1);gl.clear(gl.COLOR_BUFFER_BIT);}gl.disable(gl.SCISSOR_TEST);})()`);
         const stripes=Buffer.from((await page.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})).data,'base64');
         fs.writeFileSync(path.join(out,`${label}-pixels.png`),stripes);
@@ -366,10 +429,14 @@ async function main() {
         }
         async function press(code,key,value) {
           await page.call('Input.dispatchKeyEvent',{type:'keyDown',code,key,windowsVirtualKeyCode:value});await delay(100);
-          await page.call('Input.dispatchKeyEvent',{type:'keyUp',code,key,windowsVirtualKeyCode:value});await delay(100);
+          await page.call('Input.dispatchKeyEvent',{type:'keyUp',code,key,windowsVirtualKeyCode:value});
+          // The release must reach the fixed-step console before the next
+          // press, even while a software GPU is compiling the display passes.
+          await page.eval('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
+          await delay(50);
         }
         await page.call('Page.navigate',{url:base.href});
-        await waitFor('document.querySelector("#status")?.textContent==="Launcher"');
+        await waitFor('document.querySelector("#status")?.textContent==="Launcher" && document.querySelector("#startup")?.hidden');
         assert.equal(await page.eval('document.documentElement.dataset.build'),build.id,'The console must be given the id in build.json');
         if(index===0) {
           await delay(100);
@@ -477,9 +544,18 @@ async function main() {
       // centre, its outline on the picture's edge (in a browser, the frame's),
       // and the host's squares and caption over it after the game has handed
       // the context back in a hostile state.
-      async function gpuService() {
-        const seen=await page.eval(`(() => {__platformProbe.runtime._web_render();const c=document.querySelector('#screen'),g=c.getContext('webgl2'),p=new Uint8Array(320*240*4);
-          g.readPixels(0,0,320,240,g.RGBA,g.UNSIGNED_BYTE,p);const at=(x,y)=>Array.from(p.slice((y*320+x)*4,(y*320+x)*4+3)).join(',');
+      async function gpuService(filtered) {
+        // Inspect the native colours just before the CRT samples the image.
+        // Both routes must restore the target after the game's last draw.
+        const seen=await page.eval(`(() => {
+          const {runtime,crt}=__platformProbe,g=document.querySelector('#screen').getContext('webgl2'),p=new Uint8Array(320*240*4);
+          function read(active){
+            runtime._web_render(active);
+            if(!!g.getParameter(g.FRAMEBUFFER_BINDING)!==!!active)throw Error('GPU service restored the wrong target');
+            g.readPixels(0,0,320,240,g.RGBA,g.UNSIGNED_BYTE,p);
+          }
+          if(${filtered})crt.render({_web_render:read},0,false,false);else read(0);
+          const at=(x,y)=>Array.from(p.slice((y*320+x)*4,(y*320+x)*4+3)).join(',');
           let caption=0;for(let y=214;y<228;y++)for(let x=110;x<210;x++)if(at(x,y)==='255,255,255')caption++;
           return {outline:[at(0,0),at(319,0),at(0,239),at(319,239),at(160,0),at(0,120)],squares:[at(3,3),at(316,3),at(3,236),at(316,236)],
             ground:at(20,20),bar:at(20,120),target:at(114,74),caption};})()`);
@@ -497,7 +573,7 @@ async function main() {
         const running=(await state()).id;
         const shared=catalog.games.find(entry=>entry.id===running)?.gpu
           ? `{const g=document.querySelector('#screen').getContext('webgl2');for(let i=0;i<16 && g.getError();i++);}` : '';
-        const pixels=await page.eval(`(() => {${shared}__platformProbe.runtime._web_render();const c=document.querySelector('#screen'),g=c.getContext('webgl2'),p=new Uint8Array(c.width*c.height*4);g.readPixels(0,0,c.width,c.height,g.RGBA,g.UNSIGNED_BYTE,p);let hash=2166136261,lit=0;const colors=new Set();for(let i=0;i<p.length;i+=4){hash=Math.imul(hash^p[i],16777619);hash=Math.imul(hash^p[i+1],16777619);hash=Math.imul(hash^p[i+2],16777619);if(p[i]||p[i+1]||p[i+2])lit++;colors.add((p[i]<<16)|(p[i+1]<<8)|p[i+2]);}const r=c.getBoundingClientRect();return {hash:hash>>>0,lit,colors:colors.size,glError:g.getError(),rect:{x:r.x,y:r.y,width:r.width,height:r.height},overflow:document.documentElement.scrollWidth>innerWidth,touchVisible:getComputedStyle(document.querySelector('.touch')).display!=='none'};})()`);
+        const pixels=await page.eval(`(() => {${shared}__platformProbe.render();const c=document.querySelector('#screen'),g=c.getContext('webgl2'),p=new Uint8Array(c.width*c.height*4);g.readPixels(0,0,c.width,c.height,g.RGBA,g.UNSIGNED_BYTE,p);let hash=2166136261,lit=0;const colors=new Set();for(let i=0;i<p.length;i+=4){hash=Math.imul(hash^p[i],16777619);hash=Math.imul(hash^p[i+1],16777619);hash=Math.imul(hash^p[i+2],16777619);if(p[i]||p[i+1]||p[i+2])lit++;colors.add((p[i]<<16)|(p[i+1]<<8)|p[i+2]);}const r=c.getBoundingClientRect();return {hash:hash>>>0,lit,colors:colors.size,glError:g.getError(),rect:{x:r.x,y:r.y,width:r.width,height:r.height},overflow:document.documentElement.scrollWidth>innerWidth,touchVisible:getComputedStyle(document.querySelector('.touch')).display!=='none'};})()`);
         // The input table uses flat bitmap cells; a touch-only row has fewer
         // colours than the illustrated menus. C tests verify its labels/highlights.
         // The plainest game screen, Circuit Clash waiting for players, is nine
@@ -542,6 +618,10 @@ async function main() {
           await tap('[data-button="4"]');assert.equal((await state()).screen,1);
           await page.call('Page.navigate',{url:new URL(`?game=${game}`,base).href});await ready();
         }
+        if(!mobile){
+          await checkPhosphor(page);
+          report.checks.push('RGB666 wire levels, phosphor decay and history reset');
+        }
         report.initial=await state();assert.equal(report.initial.assetSounds,game==='phosphor-run'?8:7);
         assert(report.initial.callbacks.every(([,type])=>type==='function'));
         const title=await capture('title');assert.equal(title.touchVisible,mobile);
@@ -554,9 +634,9 @@ async function main() {
           assert((await state()).ticks>=targetTicks,'Level introduction did not advance');
         }
         await delay(250);const playing=await capture('playing');assert.notEqual(playing.hash,title.hash);
-        assert.equal(report.initial.audit.programsCreated,2,'The renderer starts with rectangle and sprite programs');
+        assert.equal(report.initial.audit.programsCreated,7,'Five CRT passes plus rectangle and sprite programs');
         const playingPrograms=(await state()).audit.programsCreated;
-        assert.equal(playingPrograms,game==='phosphor-run'?3:2,
+        assert.equal(playingPrograms,game==='phosphor-run'?8:7,
           'The robot lazily creates exactly one mesh program on its first draw');
         if(mobile){await click('[data-button="1"]',350);await click('[data-button="4"]');await click('[data-button="5"]');}
         else{await key('ArrowRight','ArrowRight',39,350);await key('KeyM','m',77);await key('KeyN','n',78);}
@@ -587,7 +667,7 @@ async function main() {
         await key('ArrowDown','ArrowDown',40);await key('KeyN','n',78);await delay(250);
         assert.equal((await state()).screen,0);assert.equal((await state()).id,'launcher');
         const unloaded=await state();
-        assert.equal(unloaded.audit.texturesCreated-unloaded.audit.texturesDeleted,persistentTextureCount(unloaded.audit),'Only launcher and cached font textures should remain');
+        assert.equal(unloaded.audit.texturesCreated-unloaded.audit.texturesDeleted,persistentTextureCount(unloaded.audit),'Only CRT, launcher and cached font textures should remain');
         assert.equal(await page.eval('document.fullscreenElement?.id'),'player');
         assert(await page.eval('document.querySelector("#screen")===__originalCanvas && __originalCanvas.getContext("webgl2")===__originalGL'));
         report.checks.push('in-console return keeps canvas, WebGL context and fullscreen alive');
@@ -693,6 +773,21 @@ async function main() {
         }
         await key('ArrowDown','ArrowDown',40);await key('KeyQ','q',81);assert((await state()).muted);
         assert.equal((await state()).activeSounds,0);await key('KeyQ','q',81);assert(!(await state()).muted);
+        await key('ArrowDown','ArrowDown',40);
+        const filtered=await capture('crt-on');
+        await key('KeyQ','q',81);
+        assert.equal(await page.eval('localStorage.getItem("chirky.crt.v1")'),'off');
+        assert.equal(await page.eval('document.querySelector("#screen").width'),320);
+        const unfiltered=await capture('crt-off');
+        assert.deepEqual(unfiltered.rect,filtered.rect);
+        await key('KeyQ','q',81);
+        assert.equal(await page.eval('localStorage.getItem("chirky.crt.v1")'),'on');
+        assert.equal(await page.eval('document.querySelector("#screen").width'),Math.round(filtered.rect.width));
+        await key('ArrowDown','ArrowDown',40);await key('KeyQ','q',81);
+        assert.equal(await page.eval('localStorage.getItem("chirky.crt.tube.v1")'),'sony');
+        const sony=await capture('crt-sony');
+        assert.deepEqual(sony.rect,filtered.rect);
+        report.checks.push('CRT toggle and tube selection keep the same layout');
         await key('KeyM','m',77);
         // Leaving Settings preserves its launcher row; scroll back to the game.
         for(let i=launchGames.findIndex(g=>g.id===game);i<launchGames.length;i++)await key('ArrowUp','ArrowUp',38);
@@ -775,13 +870,13 @@ async function main() {
             rendererPrograms((await state()).audit,playingPrograms,entry.gpu);
             assert(await page.eval('__platformProbe.runtime===__platformProbe.shell && document.querySelector("#screen")===__originalCanvas'));
             await capture(`switch-${cycle}-${entry.id}`);
-            if(entry.id==='gpu-check')await gpuService();
+            if(entry.id==='gpu-check')await gpuService(cycle===1);
             await key('KeyQ','q',81);await delay(100);
             await key('F1','F1',112);
             const destination=entry.role==='diagnostic'?1:0;
             assert.equal((await state()).screen,destination);
             assert.equal((await state()).audit.texturesCreated-(await state()).audit.texturesDeleted,persistentTextureCount((await state()).audit),
-              'Game textures are released; launcher and cached fonts remain');
+              'Game textures are released; CRT, launcher and cached fonts remain');
             rendererPrograms((await state()).audit,playingPrograms,false);
           }
           await page.eval('__platformProbe.runtime.onDirectorConnect=__connectDirector');
@@ -794,6 +889,7 @@ async function main() {
         assert.equal(await page.eval('JSON.parse(localStorage.getItem("chirky.inputs.v1")).keys[4]'),'KeyQ');
         assert.equal(await page.eval('document.querySelector("#key-help-4").textContent'),'Q','Keyboard guide must restore the saved mapping');
         assert.equal(await page.eval('Object.values(JSON.parse(localStorage.getItem("chirky.controllers.v2"))).length'),1);
+        assert.equal(await page.eval('localStorage.getItem("chirky.crt.tube.v1")'),'sony');
         await capture('restarted');
         report.lifecycle=await page.eval('JSON.parse(sessionStorage.getItem("platform-browser-lifecycle")||"[]")');
         assert(report.lifecycle.filter(e=>e.event==='destroy-end').length>=2);

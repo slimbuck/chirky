@@ -3,6 +3,15 @@
 (() => {
 const $=selector=>document.querySelector(selector);
 const canvas=$("#screen");
+const nativeSize={width:canvas.width,height:canvas.height};
+const crtKey="chirky.crt.v1";
+let crtEnabled=true;
+try{crtEnabled=localStorage.getItem(crtKey)!=="off";}catch{}
+function setCRT(enabled,save=true){
+  crtEnabled=enabled;
+  if(save)try{localStorage.setItem(crtKey,enabled?"on":"off");}catch{}
+  resizePlayer();
+}
 const inputNames=["Left","Right","Up","Down","Primary","Secondary","Start","Menu"];
 const defaultKeys=["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","KeyN","KeyM","Enter","Escape"];
 const settingsKey="chirky.inputs.v1";
@@ -59,20 +68,26 @@ function resizePlayer(){
   $("header").style.removeProperty("width");
   // Fit whole physical pixels, including fractional browser/OS pixel densities.
   // Only downscale when even a native-size physical frame cannot fit.
-  const bounds=slot.getBoundingClientRect();
+  const bounds=slot.getBoundingClientRect(),{width:w,height:h}=nativeSize;
   const density=window.devicePixelRatio || 1;
-  const fit=Math.min(Math.max(1,bounds.width-2)/320,Math.max(1,bounds.height-2)/240)*density;
-  const scale=(fit>=1?Math.floor(fit+1e-6):fit)/density;
-  canvas.style.width="320px";canvas.style.height="240px";
+  const fit=Math.min(Math.max(1,bounds.width-2)/w,Math.max(1,bounds.height-2)/h)*density;
+  const physicalScale=fit>=1?Math.floor(fit+1e-6):fit;
+  const scale=physicalScale/density;
+  // Only the final CRT pass uses the physical grid. The original presentation
+  // keeps a native drawing buffer, including when a full row cannot fit.
+  const output=crtEnabled && physicalScale>=2?physicalScale:1;
+  if(canvas.width!==w*output)canvas.width=w*output;
+  if(canvas.height!==h*output)canvas.height=h*output;
+  canvas.style.width=`${w}px`;canvas.style.height=`${h}px`;
   canvas.style.transformOrigin="top left";canvas.style.transform=`scale(${scale})`;
-  display.style.width=`${320*scale+2}px`;display.style.height=`${240*scale+2}px`;
+  display.style.width=`${w*scale+2}px`;display.style.height=`${h*scale+2}px`;
   if(!touchVisible && !fullscreen){
     const style=getComputedStyle(player),px=name=>parseFloat(style[name]) || 0;
-    const width=320*scale+2+px("paddingLeft")+px("paddingRight")+px("borderLeftWidth")+px("borderRightWidth");
+    const width=w*scale+2+px("paddingLeft")+px("paddingRight")+px("borderLeftWidth")+px("borderRightWidth");
     player.style.width=`${width}px`;
     // The keyboard guide can wrap after the shell narrows. Measure it at that
     // final width so the screen and all hints retain their own space.
-    player.style.height=`${240*scale+2+$(".help").getBoundingClientRect().height+px("rowGap")+px("paddingTop")+px("paddingBottom")+px("borderTopWidth")+px("borderBottomWidth")}px`;
+    player.style.height=`${h*scale+2+$(".help").getBoundingClientRect().height+px("rowGap")+px("paddingTop")+px("paddingBottom")+px("borderTopWidth")+px("borderBottomWidth")}px`;
     $("header").style.width=`${width}px`;
   }
   // Centre the shell first, then align its native canvas with physical pixels.
@@ -96,5 +111,5 @@ function watchPixelDensity(){
 }
 watchPixelDensity();
 resizePlayer();
-window.ChirkyShell={playerKeysConflict,inputNames,defaultKeys,settingsKey,validKeys,keyName,renderInputSettings,initialSettings,resizePlayer};
+window.ChirkyShell={nativeSize,setCRT,get crtEnabled(){return crtEnabled;},playerKeysConflict,inputNames,defaultKeys,settingsKey,validKeys,keyName,renderInputSettings,initialSettings,resizePlayer};
 })();

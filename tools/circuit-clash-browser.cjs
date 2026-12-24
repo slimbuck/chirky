@@ -57,12 +57,14 @@ async function main(){
     page.on('Fetch.requestPaused',async e=>{await page.call('Fetch.fulfillRequest',{requestId:e.requestId,responseCode:200,
       responseHeaders:[{name:'Content-Type',value:'application/javascript'}],body:Buffer.from(source).toString('base64')});});
     await page.call('Page.addScriptToEvaluateOnNewDocument',{source:`
+      // Pixel probes compare exact authored colours in the native buffer.
+      localStorage.setItem('chirky.crt.v1','off');
       globalThis.testPads=[0,1].map(index=>({index,id:'Identical test pads',mapping:'standard',
         buttons:Array.from({length:16},()=>({pressed:false})),axes:[0,0]}));
       Object.defineProperty(navigator,'getGamepads',{value:()=>testPads});`});
     const navigation=await page.call('Page.navigate',{url:base});
     assert(!navigation.errorText,JSON.stringify(navigation));
-    for(let i=0;i<200;i++){if(await page.eval('globalThis.fighterProbe?.state()===0'))break;await delay(100);}
+    for(let i=0;i<200;i++){if(await page.eval('globalThis.fighterProbe?.state()===0 && document.querySelector("#startup").hidden'))break;await delay(100);}
     assert.equal(await page.eval('fighterProbe.state()'),0);
     await page.eval('document.querySelector("#screen").focus()');await delay(150);
     async function launcherKey(code) {
@@ -77,6 +79,7 @@ async function main(){
     await launcherKey('KeyN');
     for(let i=0;i<200;i++){if(await page.eval('globalThis.fighterProbe?.ready()'))break;await delay(100);}
     assert(await page.eval('globalThis.fighterProbe?.ready()'),JSON.stringify({errors,state:await page.eval('({url:location.href,html:document.documentElement.outerHTML.slice(0,500)})')}));
+    assert.equal(await page.eval('new URL(location.href).searchParams.get("game")'),'circuit-clash');
     await page.eval('fighterProbe.freeze();fighterProbe.step(10)');
     async function shot(name){
       const clip=await page.eval(`(()=>{const r=document.querySelector('#screen').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,scale:1};})()`);

@@ -200,14 +200,17 @@ static int ui_button_cap_api(void *unused,enum chirky_button action,int x,int y,
     struct ui_gpu_target target=ui_target();struct ui_sink sink=ui_gpu_sink(&target);
     return ui_button_cap_for(&sink,(enum ui_cap_device)physical_device(),(int)action,text,x,y,colour);
 }
-/* GPU service (include/chirky_gpu.h). The screen target is the canvas. */
+/* Give the scene framebuffer a GLES name so a GPU game can switch targets
+   and return to the same native picture as the console. Zero is the canvas. */
+static GLuint crt_frame,screen_frame;
+EM_JS(void,init_crt,(void),{Module.onCRTInit();});
 static bool game_rendering,gpu_lent;
 static bool gpu_begin_api(void *unused,struct chirky_gpu_frame *frame)
 {
     (void)unused;
     if(!frame || !game_rendering || gpu_lent)return false;
     rect_renderer_flush(&renderer);
-    *frame=(struct chirky_gpu_frame){.framebuffer=0,
+    *frame=(struct chirky_gpu_frame){.framebuffer=screen_frame,
         .width=CHIRKY_FRAMEBUFFER_WIDTH,.height=CHIRKY_FRAMEBUFFER_HEIGHT,
         .x=0,.y=0, /* a browser gives the game the whole frame */
         .picture_width=api.screen_width,.picture_height=api.screen_height};
@@ -218,13 +221,13 @@ static void gpu_end_api(void *unused)
     (void)unused;if(!gpu_lent)return;
     gpu_lent=false;
     /* What WebGL 2 adds to the state the console's draws depend on. */
-    glBindFramebuffer(GL_FRAMEBUFFER,0);
-    glBindVertexArray(0);glBindSampler(0,0);glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);
+    glBindFramebuffer(GL_FRAMEBUFFER,screen_frame);
+    glBindVertexArray(0);glBindSampler(0,0);glBindSampler(1,0);glBindSampler(2,0);glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);
     glPixelStorei(GL_UNPACK_ROW_LENGTH,0);glPixelStorei(GL_UNPACK_SKIP_ROWS,0);glPixelStorei(GL_UNPACK_SKIP_PIXELS,0);
     glDisable(GL_RASTERIZER_DISCARD);
     for(GLuint i=0;i<4;i++)glVertexAttribDivisor(i,0);
-    GLenum back=GL_BACK;glDrawBuffers(1,&back);
-    rect_renderer_reset(&renderer,0);
+    GLenum back=screen_frame?GL_COLOR_ATTACHMENT0:GL_BACK;glDrawBuffers(1,&back);
+    rect_renderer_reset(&renderer,screen_frame);
 }
 #include "console_bridge.h"
 /* Which build this page is: web_init is told, and the link when it changes. */
@@ -240,6 +243,9 @@ EMSCRIPTEN_KEEPALIVE int web_init(const char *build)
     attrs.alpha=0;attrs.depth=1;attrs.stencil=0;attrs.antialias=0;attrs.majorVersion=2;attrs.minorVersion=0;
     context=emscripten_webgl_create_context("#screen",&attrs);
     if(context<=0 || emscripten_webgl_make_context_current(context)!=EMSCRIPTEN_RESULT_SUCCESS)goto failed;
+    glGenFramebuffers(1,&crt_frame);
+    glBindFramebuffer(GL_FRAMEBUFFER,crt_frame);
+    init_crt(); /* JS attaches colour and depth, then restores the canvas. */
     if(!rect_renderer_init(&renderer,CHIRKY_FRAMEBUFFER_WIDTH,CHIRKY_FRAMEBUFFER_HEIGHT))goto failed;
     assets=asset_store_create();if(!assets)goto failed;
     api=(struct chirky_host_api){.abi_version=CHIRKY_ABI_VERSION,
@@ -262,8 +268,9 @@ EMSCRIPTEN_KEEPALIVE void web_tick(unsigned mask)
 {
     (void)mask;chirky_runtime_update(&runtime,&input);
 }
-EMSCRIPTEN_KEEPALIVE void web_render(void)
+EMSCRIPTEN_KEEPALIVE void web_render(int filtered)
 {
+    screen_frame=filtered?crt_frame:0;
     emscripten_webgl_make_context_current(context);
     glViewport(0,0,CHIRKY_FRAMEBUFFER_WIDTH,CHIRKY_FRAMEBUFFER_HEIGHT);
     glDisable(GL_SCISSOR_TEST);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
@@ -316,6 +323,6 @@ EMSCRIPTEN_KEEPALIVE void web_destroy(void)
 {
     web_unload();splash_free(&art);
     asset_store_destroy(assets);assets=NULL;
-    if(context>0){ui_gpu_destroy(&ui,&renderer);rect_renderer_destroy(&renderer);emscripten_webgl_destroy_context(context);}
+    if(context>0){glDeleteFramebuffers(1,&crt_frame);ui_gpu_destroy(&ui,&renderer);rect_renderer_destroy(&renderer);emscripten_webgl_destroy_context(context);}
     context=0;previous=0;memset(&input,0,sizeof(input));memset(&local_inputs,0,sizeof(local_inputs));
 }

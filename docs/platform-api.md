@@ -79,9 +79,10 @@ its native size. Fractional ratios such as reducing a large generated character
 to a small destination distribute source texels unevenly even with nearest
 sampling and can make lines, wheels, and animation alignment appear malformed.
 
-The browser page enlarges the completed 320x240 framebuffer at integer multiples
-where space permits and uses `image-rendering: pixelated`. This page-level scale
-does not change game coordinates. Native CRT calibration likewise changes only
+The browser enlarges the completed 320x240 framebuffer at integer multiples
+where space permits. The optional CRT shader runs after game and console
+drawing. Disabling it restores nearest-neighbour presentation. Neither mode
+changes game coordinates. Native CRT calibration likewise changes only
 the position and dimensions of the logical viewport, never individual sprites.
 
 `draw_text` uses the built-in 5x7 font. `x` is its left edge and `y` identifies
@@ -282,7 +283,7 @@ if (host->gpu_begin(host->context, &frame)) {
 
 | Field | Meaning |
 |---|---|
-| `framebuffer` | The framebuffer the host presents. Bind it to draw to the screen. |
+| `framebuffer` | The framebuffer the host presents. Bind it to draw to the screen. It may change between frames when CRT presentation changes. |
 | `width`, `height` | Its size in pixels; the only viewport allowed on it. |
 | `x`, `y` | Bottom-left corner of the game's picture inside it, in GL window coordinates. |
 | `picture_width`, `picture_height` | The picture's size: `screen_width` by `screen_height`. |

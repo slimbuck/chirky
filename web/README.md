@@ -295,11 +295,26 @@ Launcher order comes from each `game.conf`'s optional `launcher_order` integer
   same logical Chirky inputs to the shared console and games.
   Canvas presentation uses the largest integer scale in physical device pixels
   that fits its slot at 4:3. CSS sizes can still be fractional on high-density
-  displays; browser zoom and density changes recalculate the fit. The native
-  framebuffer stays 320x240, aligned to physical pixels with nearest-neighbour
-  scaling and no filtering shader. If even 1x cannot fit, the display downscales.
-  Browser checks cover stable loading, equally sized unblended rows and columns
-  in raster screenshots, and controls staying visible without overlap.
+  displays. Browser zoom and density changes recalculate the fit. If even
+  1x cannot fit, the display downscales.
+- **Settings → CRT Filter** toggles CRT simulation for menus and games.
+  **Settings → CRT Tube** switches between two flat 14-inch TV profiles.
+  Ferguson (default) uses staggered slots and focus tuned against photos of
+  the actual screen. Sony is an alternative with a tighter beam and continuous
+  RGB stripes. Both use the same colour response. The filter and tube choices are saved
+  independently under `chirky.crt.v1` and `chirky.crt.tube.v1` in localStorage.
+  Turning the filter off restores nearest-neighbour scaling.
+- The effect adapts to physical pixels. Below 2x, the original image is
+  preserved. At 2x the beam softens edges without a mask. At 3x the player
+  resolves RGB stripes. At 4x and above it can resolve staggered slot gaps.
+  The Ferguson pattern follows the measured spacing as resolution increases.
+  The game always draws at 320x240 regardless of display size.
+- Touch devices and very large canvases start with a narrower glow.
+  The player automatically adds wider light diffusion after sustained smooth
+  playback, or reduces the work if frames repeatedly run late. The lightest
+  mode keeps the CRT appearance in one pass, omitting temporal decay and
+  multi-pass bloom. If the GPU cannot initialise even that pass, the player
+  hides the CRT controls and uses nearest-neighbour scaling for that session.
 - **Settings → Full Screen** toggles the whole player. Double-clicking or
   double-tapping the display also toggles it. Touch selections request fullscreen
   on finger-up, when the browser grants permission; short menu taps are delivered

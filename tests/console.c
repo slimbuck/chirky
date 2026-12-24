@@ -445,5 +445,16 @@ int main(void)
     struct fixture web;init(&web,CONSOLE_CAN_FULLSCREEN|CONSOLE_CAN_SOUND);
     chirky_console_open(&web.console,CONSOLE_DISPLAY);assert(chirky_console_screen(&web.console)==SCREEN_LAUNCHER);
     chirky_console_timing(&web.console,true,0);chirky_console_timing(&web.console,true,3000000);assert(!web.actions);
+    assert(launcher_count(&web.console.launcher,true)==4);
+    init(&web,CONSOLE_CAN_FULLSCREEN|CONSOLE_CAN_SOUND|CONSOLE_CAN_CRT);
+    const struct launcher_item *crt=launcher_at(&web.console.launcher,true,4);
+    assert(crt && crt->action==CONSOLE_CRT && !strcmp(crt->label,"CRT Filter"));
+    chirky_console_open(&web.console,CONSOLE_SETTINGS);
+    web.console.settings_option=4;tap(&web,CHIRKY_BUTTON_PRIMARY);
+    assert(web.actions==1 && chirky_console_screen(&web.console)==SCREEN_SETTINGS);
+    const struct launcher_item *tube=launcher_at(&web.console.launcher,true,5);
+    assert(tube && tube->action==CONSOLE_TUBE && !strcmp(tube->label,"CRT Tube"));
+    tap(&web,CHIRKY_BUTTON_DOWN);tap(&web,CHIRKY_BUTTON_PRIMARY);
+    assert(web.actions==2 && web.console.settings_option==5);
     puts("Console: same navigation, mapping, release gates, pause, diagnostics and load failures across platform capabilities.");
 }

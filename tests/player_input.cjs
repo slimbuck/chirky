@@ -21,6 +21,52 @@ function player(saved,controllers={}){
   run(fs.readFileSync(require.resolve('../web/player.js'),'utf8').replace('start().catch(startupFailed);',''));
   return {run,element,touch,events,storage,document,localStorage};
 }
+test('CRT defaults on, restores the preference and tolerates unavailable storage',()=>{
+  const p=player();
+  assert.equal(p.run('onCRT(0)'),-1,'no setting before the filter is available');
+  assert.equal(p.run('crt={};onCRT(0)'),1);
+  assert.equal(p.run('onCRT(1)'),0);
+  assert.equal(p.storage.get('chirky.crt.v1'),'off');
+  const restored=player(null,{'chirky.crt.v1':'off'});
+  assert.equal(restored.run('crt={};onCRT(0)'),0);
+  restored.localStorage.setItem=()=>{throw Error('Storage blocked');};
+  assert.equal(restored.run('onCRT(1)'),1);
+  assert.equal(restored.run('onCRT(0)'),1);
+  p.run('onCRT(1);window.ChirkyShell.setCRT(false,false)');
+  assert.equal(p.run('onCRT(0)'),0);
+  assert.equal(p.storage.get('chirky.crt.v1'),'on','fallback preserves the saved choice');
+});
+test('tube selection is independent of the filter switch and survives a reload',()=>{
+  const p=player();
+  assert.equal(p.run('onTube(0)'),0);
+  assert.equal(p.run('onTube(1)'),1);
+  assert.equal(p.storage.get('chirky.crt.tube.v1'),'sony');
+  const second=player(null,Object.fromEntries(p.storage));
+  assert.equal(second.run('crt={};onCRT(1);onTube(0)'),1);
+  assert.equal(second.run('onTube(1)'),0);
+  assert.equal(second.storage.get('chirky.crt.tube.v1'),'ferguson');
+});
+test('CRT quality responds to sustained missed frames with a recovery delay',()=>{
+  const sample=vm.runInNewContext(fs.readFileSync(require.resolve('../web/crt.js'),'utf8')+'\ncrtQuality()');
+  function frames(count,ms){
+    let tier;
+    for(let i=0;i<count;i++)tier=sample(4,false,ms);
+    return tier;
+  }
+  assert.equal(sample(4,false,0),2);
+  assert.equal(frames(10,500),2,'ignore tab suspension');
+  assert.equal(frames(1,80),2,'a single stutter is harmless');
+  assert.equal(frames(100,16),2);
+  assert.equal(frames(46,33),1);
+  assert.equal(frames(46,33),0);
+  assert.equal(frames(1000,16),0,'avoid repeated quality oscillation');
+  assert.equal(frames(400,16),1);
+  assert.equal(frames(650,16),2);
+  assert.equal(sample(3,true,0),1,'mobile starts with near bloom only');
+  for(let i=0;i<1250;i++)sample(3,true,8.33);
+  assert.equal(sample(3,true,8.33),2,'sustained headroom promotes a fast phone');
+  assert.equal(sample(9,false,0),1,'very large buffers start conservatively');
+});
 test('touch layout hides keyboard setup and diagnostics until keyboard use without removing input sources',()=>{
   const p=player();
   assert.equal(p.run('consoleInputOptions()'),0);

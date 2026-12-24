@@ -142,8 +142,8 @@ fingerprint, because a module stays loaded under its name for the life of
 the page.
 `console_bridge.h` transports manifest metadata, raw input, localStorage mapping
 results and browser actions to the portable console. Display calibration is
-portable console code exposed by the Linux capability; fullscreen and muting
-are browser capabilities. Power-down, timing instrumentation, the television's
+portable console code exposed by the Linux capability. Fullscreen, muting
+and CRT presentation are browser capabilities. Power-down, timing instrumentation, the television's
 picture timing and the sound output are Linux services; the last two are
 Settings rows the Linux host adds after the catalog
 (`chirky_console_device_rows`), with their current values from the host's
@@ -152,7 +152,7 @@ Settings rows the Linux host adds after the catalog
 `web/player.js` creates the canvas WebGL context once. `launcher.js/.wasm` is
 one persistent Emscripten main module containing the console, game runtime,
 renderer, asset store, image cache and virtual filesystem. Games compile as
-side modules containing only their own C sources. Their generated `<id>.js`
+side modules containing only their own C or C++ sources. Their generated `<id>.js`
 files are descriptors, not separate hosts. JavaScript downloads module bytes and
 assets into the host filesystem. The C adapter uses `emscripten_dlopen` to
 compile and load them asynchronously, then starts the game through `src/runtime.c`.
@@ -169,9 +169,55 @@ activate a game. URL/history changes do not reload the document, preserving
 fullscreen and fitted 4:3 canvas scaling. Games draw on the whole 320x240
 framebuffer in a browser: there is no CRT-safe margin, calibration or Display
 Area setting there. The browser presents the native 320x240
-canvas at integer physical-pixel scales, accounting for fractional device pixel
+frame at integer physical-pixel scales, accounting for fractional device pixel
 densities and aligning the display to avoid uneven rows or columns. Only windows
 too small for a native-size physical frame use fractional downscaling.
+
+`web/crt.js` is bundled into the player by `tools/web-assets.js`. The CRT
+pass targets the [RGBerry configuration](../provision/rgbberry-config.txt),
+which specifies progressive RGB666 with a 6.4 MHz pixel clock, 407 clocks per
+line and 262 lines per frame. Browser simulation stays at 60 ticks per second.
+Both tube profiles keep straight edges and the whole frame. The default
+Ferguson profile uses the repeating pattern measured in RAW photographs of
+the 14-inch set. In the closest wordmark shot, the 16-source-pixel letter
+spacing spans about 385 half-resolution sensor samples and a colour triad
+spans about 16. A flat patch gives approximately 26.5 samples per scanline
+and 15.8 per slot vertically. The shader uses rounded ratios of 1.52 and
+1.67 cycles per source pixel and attenuates them for the output pixel
+footprint. At 3x it substitutes a faint grid-aligned triad. Below 3x the
+mask disappears. Dark areas have more pronounced scanlines than bright
+lettering. The Sony option uses an estimated aperture grille and tighter
+focus. Neither preset copies camera white balance, shutter bands or clipping.
+Colours, diffusion strength and decay times are visual estimates.
+
+At 2x physical scale or higher, the shared renderer draws the game and console
+into a persistent 320x240 texture with a depth buffer. The host passes this
+same framebuffer to games using the GPU service and restores it for overlays.
+Workshop snapshots capture the native image before CRT presentation. The full path
+runs the following WebGL 2 passes in that same context.
+
+1. Drop the two least significant bits of each RGB channel, apply an offset
+   power law and decay the previous emission on falling edges. Two native
+   textures alternate. History is discarded on game transitions, changes of
+   tube or scale, disabling the filter, long frame gaps and suspension.
+2. Apply separable Gaussian diffusion at two radii for near bloom and a dim
+   halo. Store square-root light values between passes to preserve dark
+   gradients on ordinary RGBA8 hardware.
+3. Reconstruct each line at four horizontal samples per native pixel, with
+   slight edge defocus and RGB convergence error. This is the only enlarged
+   intermediate texture (1280x240).
+4. At output resolution, sum three overlapping beams with current-dependent
+   widths, accounting for the output pixel footprint. Apply the physical
+   phosphor mask to the beam, combine with scattered light and compress
+   highlights before sRGB encoding.
+
+The CRT pass never reads pixels back. Only the final pass depends
+on display size. A frame-time controller samples 1.5-second windows. Repeated
+late frames first drop wide diffusion and then switch to a one-pass fallback.
+Stable rendering for nine seconds permits an upgrade, with a 20-second hold
+after a downgrade. Touch-capable browsers and outputs at 8x and above start
+at the middle tier. No tier changes layout, game coordinates or simulation
+timing. Below 2x or with CRT off, the host draws directly to the native canvas.
 
 Every game is declared once by `games/<id>/game.conf` beside its `game.c`
 (`game.cpp` for a C++ game).

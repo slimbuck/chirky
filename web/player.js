@@ -674,6 +674,29 @@ document.querySelectorAll("[data-button]").forEach(button=>{
   button.onpointercancel=button.onlostpointercapture=event=>{touch.delete(event.pointerId);fullscreenQueued=false;refreshTouchFeedback();};
   button.oncontextmenu=event=>event.preventDefault();
 });
+let crt;
+const tubeKey="chirky.crt.tube.v1";
+let sonyTube=false;
+try{sonyTube=localStorage.getItem(tubeKey)==="sony";}catch{}
+function onTube(toggle){
+  if(toggle){
+    sonyTube=!sonyTube;
+    try{localStorage.setItem(tubeKey,sonyTube?"sony":"ferguson");}catch{}
+  }
+  return Number(sonyTube);
+}
+function onCRT(toggle){
+  if(!crt)return -1;
+  const display=window.ChirkyShell;
+  if(toggle)display.setCRT(!display.crtEnabled);
+  return Number(display.crtEnabled);
+}
+function render(ms=0){
+  if(crt && canvas.width>crt.width)
+    return crt.render(runtime,ms,navigator.maxTouchPoints>0,sonyTube);
+  crt?.reset();
+  runtime._web_render();
+}
 function frame(now){
   if(leaving)return;
   const connected=pads();localDevices(connected);updateLabelDevice(connected);
@@ -700,7 +723,7 @@ function frame(now){
   }
   if(nextPaused && !paused)stopSounds();paused=nextPaused;
   if(linkOpen)shell._web_link_poll();
-  runtime._web_render();
+  render(last && !loading?now-last:0);
   last=now;requestAnimationFrame(frame);
 }
 // Published URLs belong to one immutable release; development servers send no-store.
@@ -738,7 +761,7 @@ async function start(){
   document.documentElement.dataset.build=buildId;
   ready=true;
   resizePlayer();status.textContent="Launcher";
-  shell._web_render();startupProgress(100);await startupPaint();
+  render();startupProgress(100);await startupPaint();
   $("#startup").hidden=true;
   if(window===window.top)canvas.focus({preventScroll:true});
   requestAnimationFrame(frame);
@@ -751,7 +774,15 @@ async function start(){
 async function createModule({default:create},wasmBinary){
   await startupPaint();
   return create({canvas,wasmBinary,preinitializedWebGLContext:displayContext,
-    onSound:playSound,onAssetReady:prepareAssetSound,onAssetSound:playAssetSound,onSamples:playSamples,onVoiceStop:stopVoice,onAssetAwaited:file=>awaited.has(file),
+    onCRTInit(){
+      try{
+        crt=createCRT(displayContext,window.ChirkyShell.nativeSize);
+      }catch(error){
+        console.warn("CRT filter unavailable",error);
+        window.ChirkyShell.setCRT(false,false);
+      }
+    },
+    onCRT,onTube,onSound:playSound,onAssetReady:prepareAssetSound,onAssetSound:playAssetSound,onSamples:playSamples,onVoiceStop:stopVoice,onAssetAwaited:file=>awaited.has(file),
     onDirectorConnect,onDirectorDisconnect,onDirectorEvent,onDirectorState,
     onLauncherCount:()=>ids.length,onLauncherName:index=>titles[ids[index]],onLauncherId:index=>ids[index],
     onDiagnostic:index=>catalog[index].role==="diagnostic",
@@ -797,6 +828,7 @@ async function loadFiles(module,gameId,isCurrent=()=>true,onProgress=()=>{},late
   return loadedSounds;
 }
 function gameStopped(){
+  crt?.reset();
   ++loadSequence;loading=false;stopSounds();onDirectorDisconnect();
   assetSounds.clear();sounds.clear();pending=0;dpadPending=0;
   id="launcher";status.textContent="Launcher";
@@ -871,7 +903,7 @@ function initializeModule(module,config,sequence){
   moduleLoadQueue=work.catch(()=>{});return work;
 }
 window.addEventListener("popstate",()=>{const query=new URLSearchParams(location.search);switchGame(query.get("game") || "launcher",false,query.get("level"));});
-window.addEventListener("pagehide",()=>{leaving=true;++loadSequence;stopSounds();if(ready)shell._web_destroy();audio?.close();});
+window.addEventListener("pagehide",()=>{leaving=true;++loadSequence;stopSounds();crt?.destroy();if(ready)shell._web_destroy();audio?.close();});
 window.addEventListener("pageshow",event=>{if(event.persisted)location.reload();});
 canvas.addEventListener("webglcontextlost",event=>{event.preventDefault();leaving=true;stopSounds();status.textContent="Display connection lost. Reload to continue.";});
 start().catch(startupFailed);
