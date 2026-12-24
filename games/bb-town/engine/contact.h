@@ -12,6 +12,7 @@ void main(){foot=a1;gl_Position=vec4(a0,0.,1.);}
 )",
                    common + R"(
 uniform sampler2D depthTex;
+uniform vec3 slope;
 varying highp vec4 foot;
 void main(){
  vec2 st=(floor(gl_FragCoord.xy)+.5)/viewport.xy;
@@ -20,7 +21,8 @@ void main(){
  vec3 p=h.xyz/h.w;
  vec2 off=(p.xz-foot.xy)*foot.zw;
  float b=max(0.,1.-dot(off,off));
- float contact=p.y<.22?1.-.61*b*b:1.;
+ float ground=clamp((-p.z-slope.x)*slope.y,0.,slope.z);
+ float contact=p.y<ground+.22?1.-.61*b*b:1.;
  // The HDR target stores sqrt(colour/8). Scale it by sqrt(contact).
  gl_FragColor=vec4(vec3(sqrt(contact)),1.);
 }
@@ -42,11 +44,13 @@ void main(){
       const float *v = feet + 4 * i;
       // Enclose the ellipse from below the town floor to above the shader
       // cutoff. Depth reconstruction still decides which pixels receive it.
+      bool uphill=!volumeNow && v[1]<-24;
+      float ground=uphill ? trailHeight(v[1]) : 0;
       float l = 1, r = -1, t = 1, b = -1;
       bool whole = !(v[2] > 0 && v[3] > 0);
       bool behind = true, cross = false;
       for (int k = 0; k < 8 && !whole; k++) {
-        V p = {v[0] + ((k & 1) ? 1.f : -1.f) / v[2], (k & 2) ? .25f : -2.5f,
+        V p = {v[0] + ((k & 1) ? 1.f : -1.f) / v[2], ground+((k & 2) ? (uphill?.8f:.25f) : -2.5f),
                v[1] + ((k & 4) ? 1.f : -1.f) / v[3]};
         auto q = [&](int j) { return u[j] * p.x + u[j + 4] * p.y + u[j + 8] * p.z + u[j + 12]; };
         float w = q(3);
@@ -76,6 +80,8 @@ void main(){
     if (!n)
       return;
     scene(program);
+    glUniform3f(glGetUniformLocation(program,"slope"),ascentStart,ascentRise/ascentLength,
+                !volumeNow ? ascentRise : 0);
     depth.use(program, 4, "depthTex");
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferData(GL_ARRAY_BUFFER, n * sizeof(Corner), data, GL_STREAM_DRAW);

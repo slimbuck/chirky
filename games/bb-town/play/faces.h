@@ -12,25 +12,32 @@ namespace bb { namespace {
 // All three surfaces share the same meridians, including where both lids meet.
 // A single contiguous WebGPU patch, shared by all characters. More samples
 // near the corners keep the silhouette smooth even on a closed-lip smile.
-void setup_faces() {
-  mesh("dome", [](const Grid &grid) {
-    grid(16, 10, [](double u, double v) {
+struct FaceMeshes { int dome, lid, iris, brow, mouth; };
+static FaceMeshes patches[2];
+void setup_faces(bool small) {
+  mesh(small ? "domeFar" : "dome", [=](const Grid &grid) {
+    grid(small ? 8 : 16, small ? 5 : 10, [](double u, double v) {
       const double a = (u - 0.5) * PI,
                    b = (v - 0.5) * PI,
                    n[3] = {sin(a), cos(a) * sin(b), cos(a) * cos(b)};
       return Vertex{n[0] * 0.5, n[1] * 0.5, n[2] * 0.5, n[0], n[1], n[2]};
     });
   });
-  mesh("lid", [](const Grid &grid) { grid(16, 7, [](double u, double v) { return Vertex{u, v * v, 0, 0, 0, 1}; }); });
-  mesh("iris", [](const Grid &grid) { grid(16, 4, [](double u, double v) { return Vertex{v * cos(u * TAU), v * sin(u * TAU), 0, 0, 0, 1}; }); });
-  mesh("brow", [](const Grid &grid) { grid(12, 6, [](double u, double v) { return Vertex{u, cos(v * TAU), sin(v * TAU), 0, 0, 1}; }); });
+  mesh(small ? "lidFar" : "lid", [=](const Grid &grid) { grid(small ? 8 : 16, small ? 4 : 7, [](double u, double v) { return Vertex{u, v * v, 0, 0, 0, 1}; }); });
+  mesh(small ? "irisFar" : "iris", [=](const Grid &grid) { grid(small ? 8 : 16, small ? 2 : 4, [](double u, double v) { return Vertex{v * cos(u * TAU), v * sin(u * TAU), 0, 0, 0, 1}; }); });
+  mesh(small ? "browFar" : "brow", [=](const Grid &grid) { grid(small ? 6 : 12, small ? 4 : 6, [](double u, double v) { return Vertex{u, cos(v * TAU), sin(v * TAU), 0, 0, 1}; }); });
+  if (small) meshes.back().flags = 4; // brows are two-sided
   // The mouth (1816).
-  mesh("mouth", [](const Grid &grid) {
-    grid(20, 6, [](double u, double v) {
+  mesh(small ? "mouthFar" : "mouth", [=](const Grid &grid) {
+    grid(small ? 10 : 20, small ? 3 : 6, [](double u, double v) {
       const double a = PI * u;
       return Vertex{-cos(a), sin(a) * (2 * v - 1), 0, 0, 0, 1};
     });
   });
+  auto &ids = patches[small];
+  ids = {meshId(small ? "domeFar" : "dome"), meshId(small ? "lidFar" : "lid"),
+         meshId(small ? "irisFar" : "iris"), meshId(small ? "browFar" : "brow"),
+         meshId(small ? "mouthFar" : "mouth")};
 }
 
 // Per-performer attention and expression tracks. A conversation temporarily
@@ -220,8 +227,7 @@ Face &expression(const Critter &o, double t, const Text &mode, double moving) {
   return f;
 }
 void drawEyes(const Critter &o, Face &f, double t, double breath) {
-  // The meshes' numbers, looked up once (they are registered before anything is drawn).
-  static const int faces_dome = meshId("dome"), faces_lid = meshId("lid"), faces_iris = meshId("iris"), faces_brow = meshId("brow");
+  const auto &grids = patches[f.far];
   const int id = o.i.value_or(13);
   const Vec3 fur = rgb(o.fur);
   const Colour tint = Vec3{fur[0] * 0.925, fur[1] * 0.755, fur[2] * 0.697};
@@ -249,18 +255,18 @@ void drawEyes(const Critter &o, Face &f, double t, double breath) {
     at(0.314 * side, 0.061, 0.608, side * 0.091, [&] {
       // Fixed eye volume, with a recessed dark rim around the whites.
       ball("54303a", 0, 0.002, -0.024, 0.468, 0.549, 0.145);
-      part(faces_dome, "fffefa", 0, 0, 0, 0.448, 0.519, 0.183, 0, 0, 0, -0.29);
+      part(grids.dome, "fffefa", 0, 0, 0, 0.448, 0.519, 0.183, 0, 0, 0, -0.29);
       const double gx = f.x - side * 0.114,
                    gy = f.y + 0.006;
       auto patch = [&](const Colour &c, double x, double y, double r, double z, double em) {
-        sculpt(part(faces_iris, c, 0, 0, 0, 0.448, 0.519, 0.183, 0, 0, 0, em, 7), x, y, r, z);
+        sculpt(part(grids.iris, c, 0, 0, 0, 0.448, 0.519, 0.183, 0, 0, 0, em, 7), x, y, r, z);
       };
       patch(iris, gx, gy, 0.64, 0.018, -0.06);
       patch("261e2d", gx, gy + 0.035, 0.552, 0.033, -0.43);
       patch("fffefa", gx * 0.84 - 0.212, gy * 0.86 + 0.305, 0.189, 0.044, 0.54);
       patch("fff9ec", gx * 0.9 + 0.194, gy * 0.94 - 0.201, 0.083, 0.047, 0.43);
       auto lid = [&](double kind, double y, double bank, double bend) {
-        sculpt(part(faces_lid, tint, 0, 0, 0, 0.458, 0.532, 0.222, 0, 0, 0, 0, kind), y, bank, bend, 0);
+        sculpt(part(grids.lid, tint, 0, 0, 0, 0.458, 0.532, 0.222, 0, 0, 0, 0, kind), y, bank, bend, 0);
       };
       lid(8, mix(upper, seam - 0.006, closure), cant, mix(0.018, curl, closure));
       lid(9, mix(lower, seam + 0.006, closure), cant * closure, mix(-0.02, curl, closure));
@@ -283,7 +289,7 @@ void drawEyes(const Critter &o, Face &f, double t, double breath) {
     const double depth = 0.61 - max(0, height - 0.33) * 0.47;
     sculpt(
       part(
-        faces_brow,
+        grids.brow,
         id == 3 ? "5d4456" : id == 9 ? "ffebcf" : "65382e",
         side * (0.319 - 0.033 * f.worry),
         0.061 + height,
@@ -359,7 +365,6 @@ static const MouthShape &faces_shape(const Text &name) {
   return it->second;
 }
 void drawMouth(const Critter &o, Face &f, const Text &mode, double mood, double t) {
-  static const int faces_mouth = meshId("mouth");
   const bool active = mode == "talk" && currentSpeech.has_value();
   std::optional<MouthSample> track;
   if (active) track = sampleSpeech(*currentSpeech);
@@ -381,10 +386,10 @@ void drawMouth(const Critter &o, Face &f, const Text &mode, double mood, double 
   const double tilt = 0.012 * f.query - 0.006 * f.worry + 0.003 * sin(t * 3.5 + o.i.value_or(0));
   const double curl = lift + (0.014 * f.smile - 0.024 * f.worry) * clamp((width - 0.1) * 12);
   const double jaw = -0.226 - 0.38 * height - 0.011 * f.worry;
-  Item &patch = part(faces_mouth, Vec3{top, tongue, bottom}, 0, jaw, 0.617, 1, 1, 1, 0, 0, 0, o.kind == "bun" ? tooth : 0, -1);
+  Item &patch = part(patches[f.far].mouth, Vec3{top, tongue, bottom}, 0, jaw, 0.617, 1, 1, 1, 0, 0, 0, o.kind == "bun" ? tooth : 0, -1);
   sculpt(patch, width, height, curl, tilt);
 }
 
 // What stop() puts back (keep.h).
-static const Kept kept_faces{performances};
+static const Kept kept_faces{performances, patches};
 } }  // namespace bb

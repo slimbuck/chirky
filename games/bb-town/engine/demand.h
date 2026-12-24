@@ -1,7 +1,7 @@
-// Volume topology and hit groups stay resident. Only the draw indices vary.
+// Probe validity is independent of the residency of the source buffers.
 // Each [y,z] row of the 64 x 16 x 64 volume has a 64-bit validity mask.
 // Only cells near a visible surface are lit, and a periodic refresh is
-// spread over two frames in a staging volume before it is published.
+// staged for fixed grids or spread over world-space stripes outdoors.
 struct ProbeCache {
   bool pinned=false, ready=false;
   Target saved;
@@ -9,7 +9,9 @@ struct ProbeCache {
   // complete sunDepth and uniforms until every newly exposed cell is lit.
   bool pending=false;
   Target staging;
-  float lastSun[4]{}, lastFocus[4]{};
+  GridCentre centre;
+  GLuint scroll=0;
+  ProbeRefresh stripes;
   float light[384]{};
   unsigned offset[65537]{};
   uint64_t valid[1024]{},visible[1024]{},guarded[1024]{};
@@ -47,6 +49,7 @@ struct ProbeCache {
       for(int j=0;j<4;j++)
         a[j]=(k==5?0.f:u[4*j+3])+(k%2?1:-1)*u[4*j+k/2];
       V n=read3(a);
+      a[3]+=a[0]*centre.x+a[2]*centre.z;
       a[3]+=1.04f*(fabsf(n.x)+fabsf(n.y)+fabsf(n.z))+
               (.82f+margin)*sqrtf(n.dot(n));
     }
@@ -77,29 +80,49 @@ struct ProbeCache {
       while(mask){
         int i=row*64+__builtin_ctzll(mask);mask&=mask-1;
         points.push_back(i);
+        if (!volumeNow) continue;
         for(unsigned j=offset[i];j<offset[i+1];j++)
           (j<65536?lo:hi).push_back(uint16_t(j));
       }
     }
     return collect && !points.empty();
   }
-  // Stage periodic changes only. Hard sun changes, camera cuts and a
-  // second refresh before publication replace the whole volume at once.
-  bool canStage(bool refresh){
-    bool smooth=ready && !pending;
-    for(int i=0;i<4;i++){
-      if(fabsf(lastSun[i]-u[52+i])>.003f ||
-         fabsf(lastFocus[i]-u[380+i])>(i==3?.12f:.75f))smooth=false;
-    }
-    memcpy(lastSun,u+52,sizeof lastSun);
-    memcpy(lastFocus,u+380,sizeof lastFocus);
-    return refresh && smooth;
+  enum Batch { Extend, Immediate, Begin, Finish, Roll };
+  void move(GridCentre to) {
+    int dx=to.x-centre.x,dz=to.z-centre.z;
+    shiftValidity(valid,dx,dz);
+    centre=to;
+    if(abs(dx)>=64 || abs(dz)>=64)return;
+    glDisable(GL_DEPTH_TEST);
+    staging.target();
+    glUseProgram(scroll);
+    rad.use(scroll,0,"source");
+    glUniform2f(glGetUniformLocation(scroll,"delta"),dx,dz);
+    full();
+    swap(rad,staging);
   }
-  enum Batch { Extend, Immediate, Begin, Finish };
+  void rolling(bool refresh, bool busy) {
+    if(refresh) {
+      // Capture the full shadow once. Only old radiance is allowed to
+      // lag. Empty cells in this view must be filled before publication.
+      pinned=true;
+      memcpy(light,u,sizeof light);
+      stripes.begin();
+    }
+    if(centre!=drawGrid.visible)move(drawGrid.visible);
+    if(!refresh)stripes.advance(valid,centre.z,busy);
+  }
   bool schedule(Batch batch){
+    if (batch==Roll) {
+      if(!select(0,false))return false;
+      points.clear();
+      return select(.85f,true,false);
+    }
     bool refresh=batch!=Extend;
     if(refresh){
       if(batch!=Finish){
+        centre=drawGrid.visible;
+        stripes={};
         memset(valid,0,sizeof valid);
         memcpy(light,u,sizeof light);
       }

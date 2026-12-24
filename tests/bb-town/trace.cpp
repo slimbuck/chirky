@@ -10,7 +10,7 @@
 //   ATLS  int32 width, height; RGBA pixels
 //   STRT  int32 width, height; uint32 floats, indices, meshes, fixed, stages;
 //         vertices (float32), indices (uint32), descriptors (5 uint32 a mesh),
-//         town parts (24 float32 each), voxels (262144 bytes), uniforms (384 float32)
+//         town parts (24 float32 each), voxels (3 tiles of 262144 bytes), uniforms (384 float32)
 //   SCEN  int32 town; voxels
 //   BEGN  int32 refresh; uniforms; hidden groups (4096 bytes)
 //   UIQD  uint32 count; quads (10 int16 each)
@@ -52,7 +52,7 @@ void bb_uiAtlas(const unsigned char *rgba, int width, int height) {
   put(width); put(height); put(rgba, (size_t)width * height * 4); write("ATLS");
 }
 int bb_start(int w, int h, float *pts, uint32_t *indices, unsigned *desc, unsigned n, float *objs, unsigned fixed,
-          const unsigned char *vox, float *uni, unsigned stages) {
+          const unsigned char *vox, float *uni, unsigned stages, unsigned) {
   uint32_t count = 0, floats = 0;
   for (unsigned i = 0; i < n; i++) {
     if (desc[i * 5] + desc[i * 5 + 1] > count) count = desc[i * 5] + desc[i * 5 + 1];
@@ -61,10 +61,10 @@ int bb_start(int w, int h, float *pts, uint32_t *indices, unsigned *desc, unsign
   for (uint32_t i = 0; i < count; i++) if ((indices[i] + 1) * 6 > floats) floats = (indices[i] + 1) * 6;
   put(w); put(h); put(floats); put(count); put((uint32_t)n); put((uint32_t)fixed); put((uint32_t)stages);
   put(pts, floats); put(indices, count); put(desc, (size_t)n * 5); put(objs, (size_t)fixed * Part);
-  put(vox, Voxels); put(uni, Uniforms); write("STRT");
+  put(vox, 3 * Voxels); put(uni, Uniforms); write("STRT");
   return 1;
 }
-void bb_scene(const unsigned char *vox, int town) { put(town); put(vox, Voxels); write("SCEN"); }
+void bb_scene(const unsigned char *vox, int town) { put(town); put(vox, town ? 3 * Voxels : Voxels); write("SCEN"); }
 void bb_beginTown(float *uni, unsigned char *hidden, int refresh) {
   put(refresh); put(uni, Uniforms); put(hidden, Hidden); write("BEGN");
 }

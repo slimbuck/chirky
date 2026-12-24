@@ -69,6 +69,9 @@ void main(){
 const string mainFS = common + R"(
 varying vec3 pos,normal;
 varying vec4 color,opt;
+#if FAMILY == 5
+uniform sampler2D paint;
+#endif
 #ifdef NOISE_TABLE
 // Sample the original integer hash field with cubic-smoothed fractions.
 // Texel 672 is world cell zero, with the same mapping for all three scales.
@@ -86,7 +89,10 @@ float noise2(vec2 p){
 void main(){
  vec3 p=pos,n=normalize(normal);
  vec2 idx=color.rg;
- #if FAMILY == 3
+ #if FAMILY == 5
+ float cover=texture2D(paint,opt.xy).r;
+ idx.x+=floor(31.*cover+.5)/255.;
+ #elif FAMILY == 3
  vec3 albedo=color.xyz;
  float dist=distance(eye.xyz,p);
  float x=opt.x,y=opt.y,h=opt.w,span=opt.z;

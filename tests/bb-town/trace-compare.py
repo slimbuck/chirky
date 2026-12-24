@@ -8,7 +8,7 @@ with where in the call, and a summary. Exit status 1 if anything differs."""
 import struct, sys
 from array import array
 
-UNI, HIDDEN, VOX, PART = 384, 4096, 64 * 16 * 64 * 4, 24
+UNI, HIDDEN, PART = 384, 4096, 24
 UNIFORMS = [(0, 'view-projection'), (16, 'shadow view-projection'), (32, 'inverse view-projection'), (48, 'eye'), (51, 'time'),
             (52, 'sun'), (55, 'day'), (56, 'high'), (57, 'lamps'), (58, 'room'), (59, 'light count'), (60, 'width'), (61, 'height'),
             (62, 'roughness'), (63, 'silver'), (64, 'lights'), (320, 'contacts'), (380, 'focus'), (383, 'yaw')]
@@ -28,11 +28,12 @@ def sections(tag, b):
     """(name, kind, bytes, describe) for each part of a record's payload."""
     if tag == 'STRT':
         w, h, floats, idx, meshes, fixed, stages = struct.unpack_from('<iiIIIII', b, 0); at = 28
+        vox = len(b) - at - (floats + idx + meshes * 5 + fixed * PART + UNI) * 4
         yield 'header', 'bytes', b[:at], None
         for name, kind, size, what in (('vertices', 'f', floats * 4, lambda i: 'vertex %d %s' % (i // 6, 'xyzabc'[i % 6])),
                                        ('indices', 'bytes', idx * 4, None), ('descriptors', 'bytes', meshes * 20, None),
                                        ('town parts', 'f', fixed * PART * 4, lambda i: 'part %d %s' % (i // PART, FIELDS[i % PART])),
-                                       ('voxels', 'bytes', VOX, None), ('uniforms', 'f', UNI * 4, uniform)):
+                                       ('voxels', 'bytes', vox, None), ('uniforms', 'f', UNI * 4, uniform)):
             yield name, kind, b[at:at + size], what; at += size
     elif tag == 'BEGN':
         yield 'refresh', 'bytes', b[:4], None

@@ -13,7 +13,7 @@
 struct LitPass {
   GLuint program = 0;
   GLint uEye, uSun, uSunColor, uSkyColor, uFillBase, uFillSlope, uHaze, uFog, uShadowEye, uShadowNormal,
-      uInvVP, uLightVP;
+      uInvVP, uLightVP, uGrid;
   void init() {
     linkName = "lit";
     const string vertex = R"(
@@ -44,6 +44,7 @@ uniform vec4 eye,sun;
 uniform vec3 sunColor,skyColor,fillBase,fillSlope,haze,shadowEye;
 uniform mat3 shadowNormal;
 uniform float fogAmount;
+uniform vec3 gridOffset;
 varying vec2 uv;
 varying vec3 ray,sray;
 float lit(float zr,float s,float t){return step(zr,texture2D(sunDepth,vec2(s,t)).r);}
@@ -75,7 +76,7 @@ void main(){
  shade+=(1.-shade)*fade*fade*(3.-2.*fade);
 
  // Bounce light. The sampler blends four probes in each of two slices.
- vec3 q=p+n*.74+vec3(31.5,-.5,31.5);
+ vec3 q=p+n*.74+gridOffset;
  float cy=clamp(q.y,0.,15.),fy=float(int(cy)),cz=clamp(q.z,0.,63.);
  vec2 st=vec2(q.x*(1./64.)+(.5/64.),(cz+fy*64.)*(1./1024.)+(.5/1024.));
  vec3 ga=texture2D(volume,st).rgb,gb=texture2D(volume,vec2(st.x,st.y+(1./16.))).rgb;
@@ -107,6 +108,7 @@ void main(){
     program = link(vertex, fragment);
     glUseProgram(program);
     auto at = [&](const char *name) { return glGetUniformLocation(program, name); };
+    uGrid = at("gridOffset");
     uEye = at("eye"), uSun = at("sun"), uSunColor = at("sunColor"), uSkyColor = at("skyColor");
     uFillBase = at("fillBase"), uFillSlope = at("fillSlope"), uHaze = at("haze"), uFog = at("fogAmount");
     uShadowEye = at("shadowEye"), uShadowNormal = at("shadowNormal");
@@ -149,7 +151,15 @@ void main(){
     glUniform3fv(uFillBase, 1, &fillBase.x);
     glUniform3fv(uFillSlope, 1, &fillSlope.x);
     glUniform3fv(uHaze, 1, &haze.x);
-    glUniform1f(uFog, 1 - indoors);
+    glUniform3f(uGrid,31.5f-drawGrid.visible.x,-.5f,31.5f-drawGrid.visible.z);
+    float fog = 1 - indoors;
+    if (!indoors) {
+      // Keep the snow line legible through the haze from the bridge.
+      float river=clamp((12.f-fabsf(u[380]))*.2f,0.f,1.f)*clamp((-u[382]-5)*.2f,0.f,1.f);
+      float tower=clamp((-u[380]-31)*.2f,0.f,1.f);
+      fog*=1-.18f*max(river,tower);
+    }
+    glUniform1f(uFog, fog);
     glUniform3fv(uShadowEye, 1, shadowEye);
     glUniformMatrix3fv(uShadowNormal, 1, GL_FALSE, normal);
     auto bind = [](int unit, GLuint texture) {

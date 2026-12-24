@@ -42,6 +42,9 @@ sums=$here/scenarios.sums
 out=build/bb-town
 game=$PWD/$out/bb-town-trace
 mkdir -p "$out/traces/new"
+# Renderer paging checks use fake records and require no GL context.
+${CXX:-c++} -std=c++17 -O2 -Wall -Wextra tests/bb-town/stream.cpp -o "$out/stream-test" || exit 1
+"$out/stream-test" || exit 1
 # Where a run that keeps its pictures writes them (play/frame.h); the
 # recording renderer's are blank.
 mkdir -p /tmp/bb-town

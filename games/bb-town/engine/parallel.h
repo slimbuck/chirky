@@ -37,7 +37,7 @@ struct TownJobs {
     if(chunks.empty()){
       for(auto &pool:pools[1])for(unsigned j=0;j<pool.used;j++)chunks.push_back(&pool.chunks[j]);
       // The order of selection is independent of submission order.
-      sort(chunks.begin(),chunks.end(),[](Chunk*a,Chunk*b){return a->all.size()>b->all.size();});
+      sort(chunks.begin(),chunks.end(),[](Chunk*a,Chunk*b){return a->capacity+a->sourceVertices > b->capacity+b->sourceVertices;});
     }
     next.store(0);
   }

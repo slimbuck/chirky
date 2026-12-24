@@ -204,10 +204,10 @@ installs it.
 
 ## Checking
 
-- `tests/bb-town/check.sh` checks shop and park interactions and plays 65 scripted runs through the game layer with
+- `tests/bb-town/check.sh` checks the shops, park, trail and cave save point and plays 68 scripted runs through the game layer with
   a renderer that records what it is asked and draws nothing. No GPU, a few
   seconds. A change to `play/` that is meant to change nothing leaves it at
-  "65 of 65 runs as approved"; the script says how to approve one that is
+  "68 of 68 runs as approved"; the script says how to approve one that is
   meant to.
 - `tests/bb-town/story.test.cjs` (part of `make test`) checks that the town's
   files are the story's town, and that the game refuses a story it could not
@@ -233,3 +233,95 @@ installs it.
   measuring; its arguments are a scripted run's (`play/frame.h`).
 - A line `run=<arguments>` in `game.conf` on a console plays that scripted
   run in place of the game (`game.cpp`). `play/frame.h` has the arguments.
+
+## Expanded town
+
+The regular game loads the compiled valley on both platforms and keeps
+progress through the existing host save callbacks. The save format is
+unchanged. When a save is made in the lair, Pip returns to the trail
+outside the entrance. Scripted runs and renderer comparisons skip saves.
+Run `make web` and `node tools/serve-web.cjs 3048`, then open
+[Buttonbrook](http://127.0.0.1:3048/?game=bb-town).
+
+Walk west off the upstream bridge, then turn north at the purple crystal. Follow
+the left bank past the lamps and up the hill to the waterfall. Press A
+to read the warning or, once equipped for the Songblade quest, enter
+Ember’s lair. Leaving the encounter returns Pip to the top of the trail.
+On the map (Enter), choose Lair for the automatic walk. Clock church
+takes Pip to the tower at the west end of High Street. Its hands follow
+the town clock. The church is an exterior landmark.
+
+The shop sign material draws the capitals in `engine/lettering.h`
+as round-ended strokes, filters their coverage with mipmaps and chooses
+one of 32 shades of enamel per pixel. This happens before ordinary
+lighting and fog. The final picture and the HUD stay nearest-neighbour.
+
+### Scenery and lighting
+
+- The renderer groups scenery transforms by 16-unit square and material.
+  The visibility workers build vertex data and face lists the first time a
+  block intersects the camera or shadow pass. Large silhouettes, ground and
+  water stay resident. Uploads of nearby optional detail have a 1 MiB budget
+  per frame. Anything needed for the current view takes priority. Distant
+  unused GPU buffers expire after 120 frames. CPU geometry lasts 240 frames
+  away from both passes, so repeated shadow checks can reuse it.
+- The game moves the outdoor 64 × 16 × 64 lighting grid in four-unit
+  steps with the camera focus. The renderer copies overlapping texels and
+  shifts their validity masks by the same amount. It fills new visible cells
+  before shading, including after a camera cut. Gradual sunlight changes
+  refresh six groups of world rows, preferably on frames that reuse static
+  shadows. Large lighting jumps and scene changes refresh immediately.
+  Rooms use the original fixed volume.
+- `--stream-stats` reports the centre, cumulative
+  geometry builds and probe traces, and current and peak payload in KiB.
+  VBO counts packed detail buffers on the GPU. GI counts CPU cells and ray
+  hits in a 10 × 10 cache of 8 × 16 × 8 blocks. It excludes spare allocation
+  capacity, indices, permanent assets, textures and temporary draw buffers.
+- The game reduces sampling on animated resident faces below about nine
+  pixels per eye. It restores full detail at 10.5 pixels and in dialogue.
+  Pip and Ember keep full detail. `--no-residents` omits resident models
+  for timing. The renderer uses a smaller proxy for distant buds and their
+  coarse shadows.
+- `--resident-mesh` keeps scenery buffers resident for comparison.
+  `--full-faces` and `--full-leaves` disable the two detail reductions.
+
+`play/valley.h` places the church, hillside, brook and falls.
+`world.h` defines the slope and the address of each occupancy cell.
+The town, north and west each have a 64 × 16 × 64 RGBA tile. A ray
+can cross tile borders during a probe trace. Source transforms and
+these three tiles are resident, while detailed meshes and intersections
+are generated as needed. This is still a finite map.
+
+`tests/bb-town/check.sh` also exercises probe relocation, overlapping
+refreshes during reversals, negative coordinates, cross-boundary rays,
+cache collisions, draw limits and buffer retirement without a GL context.
+
+For a temporary test build installed through Workshop, run
+`node tools/bb-town/speed.cjs <console> --stream-trial` from the launcher.
+The trial records 900 frames per route at that console's calibrated size.
+Choose individual routes by appending names. `road` walks High Street
+using the normal renderer. `full`, `pages` and `resident` repeat the walk
+with full face and foliage detail, paging statistics and resident geometry
+respectively. `bridge`, `lap`, `night`, `church`, `falls` and `ascent` use the
+normal renderer.
+The ascent starts a stage-seven map walk and includes time standing
+at the entrance. The trial cannot write approved measurements.
+
+### Expanded town on chirky-2
+
+The release candidate and preview ran at 294 × 220 for 900 measured
+frames per route. GPU times are estimates from the console. It reported
+heat or voltage throttling on the High Street, ascent and waterfall runs.
+The church and waterfall measurements are from the preview.
+
+| Route | Missed refreshes in 900 frames | Mean GPU ms | Mean CPU ms |
+| --- | ---: | ---: | ---: |
+| ascent | 2 | 12.05 | 7.98 |
+| church | 0 | 12.43 | 6.91 |
+| road (High Street) | 41 | 16.52 | 13.09 |
+| falls | 0 | 11.48 | 6.47 |
+| bridge | 0 | 12.89 | 6.81 |
+
+The High Street walk still exceeds the 16.67 ms frame budget on busy
+frames. Measurements for the earlier, shorter map do not cover the
+walk to the waterfall or the new church and signs.

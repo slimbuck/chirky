@@ -7,6 +7,7 @@ struct Swatch {
 struct Book {
   Target colors, directions, raw;
   vector<Swatch> fixed, live;
+  vector<F4> enamels;
   vector<byte4> palette;
   float last = -1.f;
   // With two frames in flight an in-place row update would wait for the
@@ -70,6 +71,25 @@ struct Book {
   }
   F4 encode(const Object &o, bool stable) {
     int fx = int(o.fx);
+    // The two spare diffuse rows have room for sixteen 32-shade
+    // gradients from the shop colour to warm ivory.
+    if (fx == -2) {
+      F4 base=o.color;base[3]=0;
+      auto it=find(enamels.begin(),enamels.end(),base);
+      int i=it-enamels.begin();
+      CHECK(i<16,{});
+      int row=30+i/8, col=32*(i%8);
+      if(it==enamels.end()){
+        enamels.push_back(base);
+        for(int k=0;k<32;++k){
+          float t=k/31.f;
+          F4 c=base;
+          for(int j=0;j<3;++j)c[j]+=t*(F4{1,.95f,.79f}[j]-c[j]);
+          palette[row*256+col+k]=pigment(c,.35f*t);
+        }
+      }
+      return {col/255.f,row/255.f,0,0};
+    }
     if (fx == -1)
       return o.color;
     auto &list = stable ? fixed : live;

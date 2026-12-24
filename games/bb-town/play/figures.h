@@ -41,6 +41,13 @@ void critter(const Critter &o, double t, const Text &mode, const Text &riding, d
     walk = sin(phase) * moving,
     breath = sin(t * 3.35 + i * 1.5);
   Face &face = expression(o, t, mode, moving);
+  if (!pip && !hasArg("--full-faces")) {
+    // Estimate the projected width of an eye. Hysteresis avoids flicker
+    // when a resident stands on the threshold. Keep speech close-ups full.
+    const double depth = project(o.x, 1.6*scale, o.z)[2];
+    const double pixels = innerHeight * .334 * scale / max(.1, depth);
+    face.far = !dialog && pixels < (face.far ? 10.5 : 9.);
+  }
   bool talk = mode == "talk",
     wave = mode == "wave",
     happy = mode == "happy";
@@ -52,7 +59,7 @@ void critter(const Critter &o, double t, const Text &mode, const Text &riding, d
   double stamp = t + i * 7.23;
   at(
     o.x - (car ? 0.172 : bike ? 0.196 : 0) * sin(o.yaw),
-    car ? 0.696 : bike ? 0.413 : 0,
+    elevation(o.z) + (car ? 0.696 : bike ? 0.413 : 0),
     o.z - (car ? 0.172 : bike ? 0.196 : 0) * cos(o.yaw),
     o.yaw,
     [&] {
@@ -248,7 +255,7 @@ void vehicle(const Ride &v, bool active, double) {
   const int sideCount = car ? 2 : 1;
   at(
     v.x,
-    0,
+    elevation(v.z),
     v.z,
     v.yaw,
     [&] {

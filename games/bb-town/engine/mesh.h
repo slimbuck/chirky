@@ -7,6 +7,7 @@ struct Object {
   float wind, fx, group, mesh;
 };
 #include "book.h"
+#include "lettering.h"
 enum MeshFlags { SoftEdge = 1, Leaf = 2, DoubleSided = 4 };
 struct Shape {
   unsigned flags;
@@ -102,6 +103,11 @@ void buildObject(const Object &o, vector<T> &out,const F4 &code,bool reduced) {
     float x = p.x, y = p.y, rim = 0;
     F4 opt = {o.fx, o.wind, 0, 0};
     switch (int(o.fx)) {
+    case -2: {
+      int glyph=int(o.color[3]);
+      opt={(32*(glyph%8)+16+32*x)/256.f,(64*(glyph/8)+32-44*y)/256.f,0,0};
+      break;
+    }
     case 7: {
       x *= c;
       y *= c;
@@ -268,6 +274,7 @@ struct Chunk {
   }
   vector<FacePacket> lists[2];
   vector<Cell> bins;
+  GridCentre marked;
   float oldFocus[4] = {};
   float oldVP[16] = {};
   V oldSun = {};
@@ -296,8 +303,66 @@ struct Chunk {
     all.clear();
     camera.dirty = shadow.dirty = true;
   }
+  // A block starts as transforms and palette codes only. Visibility
+  // workers build its vertices, faces and welded depth stream on demand.
+  struct Recipe { Object obj; F4 code; };
+  vector<Recipe> source;
+  unsigned sourceVertices=0;
+  bool generated=false;
+  unsigned unused=0;
+  void buildPage() {
+    verts.reserve(sourceVertices);
+    seg.reserve(source.size());
+    for (auto &item : source) append(item.obj,true,&item.code);
+    upload(true);
+    generated=true;
+  }
+  Page page;
+  Cell bounds{};
+  bool paged = false, asleep = false;
+  vector<float> packed;
+  vector<F4> packedDepth;
+  size_t pageBytes() const {
+    return packed.size()*sizeof(float) + packedDepth.size()*sizeof(F4);
+  }
+  void resident(bool needed, size_t &budget) {
+    const float distance = page.distance(u[380],u[382]);
+    if (page.expire(needed, distance) && vbo) {
+      glDeleteBuffers(1, &vbo);
+      if (shadowVbo) glDeleteBuffers(1, &shadowVbo);
+      vbo = shadowVbo = 0;
+      // A returning page can produce the same list as its last visit.
+      // Clear the CPU copy too, so filterCamera cannot suppress re-upload.
+      for (IndexList *idx : {&camera, &shadow}) {
+        if (idx->buf) glDeleteBuffers(1, &idx->buf);
+        *idx = {};
+      }
+      streaming.geometry.drop(pageBytes());
+    }
+    // CPU work is needed for culling even when it produces no draw.
+    // A shadow-only block wakes on every shadow rebuild. Do not let the
+    // shorter GPU lifetime force its expansion again on every rebuild.
+    if (!asleep || distance < 36) unused=0;
+    else if (unused<240) ++unused;
+    if (unused==240 && !packed.empty()) {
+      // Workers keep stable Chunk pointers, not pointers into its data.
+      Chunk empty;
+      empty.page=page;
+      empty.bounds=bounds;
+      empty.source.swap(source);
+      empty.sourceVertices=sourceVertices;
+      empty.fixedMesh=empty.paged=empty.asleep=true;
+      *this=std::move(empty);
+    }
+    if (packed.empty() || vbo || (!needed && (distance > 20 || pageBytes() > budget))) return;
+    vbo = buffer(GL_ARRAY_BUFFER, packed.data(), packed.size()*sizeof(float));
+    if (!packedDepth.empty())
+      shadowVbo = buffer(GL_ARRAY_BUFFER, packedDepth.data(), packedDepth.size()*sizeof(F4));
+    streaming.geometry.load(pageBytes());
+    budget -= min(budget,pageBytes());
+  }
   void upload(bool fixed) {
-    if (!vbo)
+    if (!vbo && !paged)
       glGenBuffers(1, &vbo);
     if (!fixed) {
       stride = compactBody ? sizeof(BodyVertex) : sizeof(Vertex);
@@ -305,13 +370,13 @@ struct Chunk {
       else storage.write(GL_ARRAY_BUFFER, vbo, verts.size()*stride, verts.data());
       return;
     }
-    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    if (!paged) glBindBuffer(GL_ARRAY_BUFFER, vbo);
     // Scenery stores two floats for material. Mouths and eyelids keep
     // every attribute in the regular stream.
     bool lean = !verts.empty();
     for (const auto &s : seg) {
       if (!lean) break;
-      if (s.obj.fx == -1 || s.obj.fx == 8 || s.obj.fx == 9) lean = false;
+      if (s.obj.fx < 0 || s.obj.fx == 8 || s.obj.fx == 9) lean = false;
     }
     if (lean) {
       bool wind = verts.front().wind != 0;
@@ -334,9 +399,11 @@ struct Chunk {
                                     v.n[0],v.n[1],v.n[2],wind ? v.n[3] : v.col[1]});
         if (wind) stream.insert(stream.end(), {v.col[0],v.col[1]});
       }
-      glBufferData(GL_ARRAY_BUFFER, stream.size()*sizeof(float), stream.data(), GL_STATIC_DRAW);
-      fprintf(stderr,"Scenery %zu vertices, stride %d\n",verts.size(),stride);
+      if (paged) packed.swap(stream);
+      else glBufferData(GL_ARRAY_BUFFER, stream.size()*sizeof(float), stream.data(), GL_STATIC_DRAW);
+      if (!paged) fprintf(stderr,"Scenery %zu vertices, stride %d\n",verts.size(),stride);
     } else {
+      CHECK(!paged);
       glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(Vertex), verts.data(), GL_STATIC_DRAW);
     }
     // Precompute triangle planes when we first upload the static town.
@@ -365,7 +432,8 @@ struct Chunk {
           if(result.second)pos.push_back({v.p.x,v.p.y,v.p.z,0});
           sunIndex.push_back(result.first->second);
         }
-        shadowVbo=buffer(GL_ARRAY_BUFFER,pos.data(),pos.size()*sizeof(F4));
+        if (paged) packedDepth.swap(pos);
+        else shadowVbo=buffer(GL_ARRAY_BUFFER,pos.data(),pos.size()*sizeof(F4));
       }
       if (!verts.empty() && verts.front().wind == 0) {
         positions.reserve(verts.size());
@@ -390,12 +458,12 @@ struct Chunk {
       vector<Vertex>().swap(verts);
     }
   }
-  void append(const Object &o,bool stable) {
+  void append(const Object &o,bool stable,const F4 *code=nullptr) {
     auto &shape = shapes[int(o.mesh)];
     seg.push_back({o, (unsigned)all.size(), (unsigned)shape.ix.size(),
                    unsigned(all.size() + shape.ix.size()), unsigned(shape.coarse.size()), 0});
     capacity+=shape.points.size();
-    seg.back().code=book.encode(o,stable);
+    seg.back().code=code ? *code : book.encode(o,stable);
     // Live parts are expanded only once they are known to be drawn.
     if(!stable)return;
     expand(seg.back(),false);
@@ -441,6 +509,20 @@ struct Chunk {
     bool sameView = fixedMesh && !memcmp(u, oldVP, sizeof oldVP) &&
                     !memcmp(oldFocus, u + 380, sizeof oldFocus) && !hiddenChanged;
     const bool cached = fixedMesh && sceneryShadow.pending == ShadowPlan::Reuse;
+    if (paged) {
+      // Skip all segment work for a page outside both passes, even if
+      // its buffers are still warm. Rebuild lists on the first frame back.
+      if (!sceneryOn || (!bounds.intersects(viewClip) && (cached || !bounds.intersects(shadowClip)))) {
+        asleep = true;
+        return;
+      }
+      if (packed.empty()) buildPage();
+      if (asleep) {
+        sameView = asleep = false;
+        camera.dirty = shadow.dirty = true;
+      }
+    }
+    if (marked != selectionGrid.plan.visible) { marked = selectionGrid.plan.visible; sameView = false; }
     if(cached && sameView)return;
     if(!sameView)memset(potential,0,sizeof potential);
     bool receiverChanged = false;
@@ -482,7 +564,7 @@ struct Chunk {
           float m=r*size+2.f*fabsf(o.wind)+.01f;
           s.footprint.set(read3(o.m+12),{m,m,m});
         }
-        s.footprint.mark(potential);
+        s.footprint.mark(potential,marked);
       }
       bool sun = !cached && broad && (!bin||bin->shadow) && o.fx != 1 && o.fx != 6 && shadowClip.accept(o) && !sunBlocked(o, r);
       bool reaches = sun && receivers.needed(o, r);
@@ -679,7 +761,7 @@ struct Pool {
     chunks[used - 1].append(o,stable);
   }
 };
-enum Family { Body, Ground, Water, Lips, Foliage, FamilyCount };
+enum Family { Body, Ground, Water, Lips, Foliage, Enamel, FamilyCount };
 Pool pools[2][FamilyCount];
 void prepare(Object *obs, int count, bool fixed) {
   if(!fixed){book.live.clear();book.liveLids=0;}
@@ -692,6 +774,7 @@ void prepare(Object *obs, int count, bool fixed) {
     if (!fixed && !viewClip.accept(o) && !shadowClip.accept(o))
       continue;
     int f = o.wind != 0              ? Foliage
+            : o.fx == -2             ? Enamel
             : o.fx == -1             ? Lips
             : o.fx == 2 || o.fx == 3 ? Ground
             : o.fx == 1              ? Water
@@ -726,7 +809,48 @@ void setupGeometry(float *pts, uint32_t *indices, unsigned *desc, int n, Object 
         fabsf(o.m[10]) > 5)
       houses.push_back(o);
   }
-  prepare(objects, count, true);
+  if (streaming.mesh) {
+    // The base landscape, water and distant silhouettes stay resident.
+    // Sort detail into spatial pages, preserving author order within a page.
+    using Key = pair<int,int>;
+    map<Key,vector<Object>> tiles;
+    vector<Object> base;
+    for (int k=0;k<count;k++) {
+      auto &o = objects[k];
+      CHECK(o.mesh >= 0 && o.mesh < shapes.size() && o.group >= 0 && o.group < 4096);
+      const float *m = o.m;
+      if (o.fx == 1 || o.fx == 2 || o.fx == 3 || o.fx < 0 || o.fx == 8 || o.fx == 9 ||
+          read3(m).dot(read3(m)) >= 49 || read3(m+4).dot(read3(m+4)) >= 49 ||
+          read3(m+8).dot(read3(m+8)) >= 49) base.push_back(o);
+      else tiles[{int(floorf(m[12]/16)),int(floorf(m[14]/16))}].push_back(o);
+    }
+    prepare(base.data(),base.size(),true);
+    size_t total=0;
+    for (const auto &tile : tiles) {
+      for (int f : {Body,Foliage}) {
+        auto &pool = pools[1][f];
+        unsigned first = pool.used;
+        for (auto &o : tile.second) {
+          if ((o.wind != 0) != (f == Foliage)) continue;
+          if (pool.used == first || pool.chunks.back().sourceVertices + shapes[int(o.mesh)].points.size() > 32000) {
+            pool.chunks.emplace_back();
+            pool.used++;
+          }
+          auto &c = pool.chunks.back();
+          c.source.push_back({o, book.encode(o,true)});
+          c.bounds.add(o);
+          c.sourceVertices += shapes[int(o.mesh)].points.size();
+        }
+        for (unsigned i=first; i<pool.used; ++i) {
+          auto &c = pool.chunks[i];
+          c.page = {tile.first.first,tile.first.second};
+          c.paged = c.fixedMesh = c.asleep = true;
+          total += c.source.size()*sizeof(Chunk::Recipe);
+        }
+      }
+    }
+    fprintf(stderr,"Stream %zu terrain tiles, %zu KiB detail recipes\n",tiles.size(),total/1024);
+  } else prepare(objects, count, true);
   error("fixed buffers");
 }
 #include "parallel.h"
@@ -757,6 +881,7 @@ void startTown(unsigned char *hidden, bool refresh) {
   hiddenChanged = memcmp(hiddenBefore, hidden, sizeof hiddenBefore) != 0;
   if (hiddenChanged)
     memcpy(hiddenBefore, hidden, sizeof hiddenBefore);
+  selectionGrid.select(u, refresh, sceneryChanged, sceneryOn);
   hiddenChanged |= sceneryChanged;
   sceneryChanged = false;
   sceneryShadow.plan(refresh, hiddenChanged);
@@ -816,6 +941,7 @@ struct MetalBatch {
 };
 static vector<MetalBatch> metalCommands;
 void uploadGeometry(bool deferPalette = false) {
+  drawGrid = selectionGrid.plan;
   metalCommands.clear();
   sceneryShadow.draw = sceneryShadow.pending;
   // Only cache the contiguous fixed Body/Ground interval. A future
@@ -826,11 +952,27 @@ void uploadGeometry(bool deferPalette = false) {
   for (auto &pass : commands)
     for (auto &v : pass)
       v.clear();
+  size_t prefetch = 1024*1024;
   for (int fixed = 0; fixed < 2; fixed++)
     for (int f = 0; f < FamilyCount; f++) {
       auto &pool = pools[fixed][f];
       for (unsigned k = 0; k < pool.used; k++) {
         auto &chunk = pool.chunks[k];
+        if (fixed && chunk.paged) {
+          if (chunk.generated) { ++streaming.built; chunk.generated=false; }
+          if (chunk.asleep) {
+            if (sceneScenery) chunk.resident(false, prefetch);
+            continue;
+          }
+          const bool needed = !chunk.camera.list.empty() ||
+                              (sceneryShadow.draw != ShadowPlan::Reuse && !chunk.shadow.list.empty());
+          chunk.resident(needed, prefetch);
+          if (!needed) {
+            chunk.camera.dirty = false;
+            if (sceneryShadow.draw != ShadowPlan::Reuse) chunk.shadow.dirty = false;
+            continue;
+          }
+        }
         for(int row=0;row<1024;row++)demand.visible[row]|=chunk.potential[row];
         if (!fixed && !(chunk.camera.list.empty() && chunk.shadow.list.empty() && chunk.metal.list.empty())) {
           double t=cpu.enabled?ms():0;
@@ -870,8 +1012,8 @@ void uploadGeometry(bool deferPalette = false) {
   if (!metalCommands.empty()) {
     // The reflection probe reads bounce light up to two cells from Pip.
     Footprint reach;
-    reach.set({u[320], 1.48f, u[321]}, {2, 2, 2});
-    reach.mark(demand.visible);
+    reach.set({u[320], 1.48f+float(!volumeNow ? trailHeight(u[321]) : 0), u[321]}, {2, 2, 2});
+    reach.mark(demand.visible,drawGrid.visible);
   }
 }
 static Target lattice;
@@ -895,6 +1037,7 @@ int geometry(bool shadow, int fixed = -1, int first = 0, int end = FamilyCount) 
       GLuint next = shadow ? prog : (f==Body && b.stride==40) ? bodyProg : b.stride==24 ? roadProg : b.stride==32 ? leanProg[f] : prog;
       if (next != bound) {
         scene(next);
+        if (!shadow && f==Enamel) lettering.use(next,7,"paint");
         if (!shadow && lattice.texture && next == roadProg) lattice.use(next, 7, "lattice");
         bound = next;
       }

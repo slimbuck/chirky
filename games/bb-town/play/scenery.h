@@ -48,10 +48,14 @@ void block(double x, double z, double w, double d, double y, double h, const Col
   if (collide) world->obstacles.push_back({x, z, w / 2, d / 2, groupID});
   Vec3 col = rgb(c);
   const uint8_t bytes[4] = {toU8(col[0] * 255), toU8(col[1] * 255), toU8(col[2] * 255), toU8(opacity * 255)};
-  for (double j = max(0, floor(z - d / 2 + 32)); j < min(64, round(z + d / 2 + 32)); j++)
-    for (double k = max(0, floor(y)); k < min(16, round(y + h)); k++)
-      for (double i = max(0, floor(x - w / 2 + 32)); i < min(64, round(x + w / 2 + 32)); i++)
-        memcpy(&world->vox[(size_t)(4 * (i + k * 64 + j * 1024))], bytes, 4);
+  bool extended = world->vox.size() > townTileBytes;
+  int low = extended ? -96 : -32;
+  for (int j=max(low,int(floor(z-d/2))); j<min(32.,round(z+d/2)); ++j)
+    for (int k=max(0.,floor(y)); k<min(16.,round(y+h)); ++k)
+      for (int i=max(low,int(floor(x-w/2))); i<min(32.,round(x+w/2)); ++i) {
+        int index=townVoxel(i,k,j,extended);
+        if(index>=0)memcpy(&world->vox[index],bytes,4);
+      }
 }
 void groupObject(double x, double z, double w, double d, double h, const std::function<void()> &fn, const Group &id) {
   groupID = id;
@@ -349,6 +353,7 @@ void windowPane(double x, double y, const Colour &c, double s) {
 }
 World *town() {
   begin();
+  world->vox.resize(3*townTileBytes);
   // River and green banks
   box("258f9b", 1, -0.355, 0, 6, 0.22, 89, 0, 0, 0, 0, 1);
   for (auto [x, w] : {std::pair<double, double>{-23, 42}, {25, 42}}) {
@@ -478,7 +483,7 @@ World *town() {
       block(x, z, 0.45, 0.438);
     }
   }
-  for (double x : {-11.9, -4.0, 5.7, 18.0}) for (double z : {-13.13, -6.833, 6.883, 13.192}) lamp(x, z);
+  for (double x : {-11.9, -4.0, 5.7, 18.0}) for (double z : {-13.13, -6.833, 6.883, 13.192}) lamp(x==-4 && z==-13.13 ? -2.53 : x, z);
   for (const Vec3 &where : {
     Vec3{-4.916, 2.788, 0.984},
     {-13.12, 2.57, 1.141},
@@ -498,17 +503,20 @@ World *town() {
     {-6, 18, 1.19},
     {-30.1, 12.6, .94},
   })
-    tree(where[0], where[1], where[2], true);
+    tree(where[0]==-5 && where[1]==-16 ? -12.8 : where[0], where[1], where[2], true);
   for (int j = -26; j <= 26; j += 4) {
     {
       double z = -23 - rand() * 2,
         s = 1 + rand() * 0.83;
-      tree(j, z, s);
+      // Open a sightline upstream. Keep every seeded tree and its draws
+      // from the town generator so the rest of the town stays in place.
+      if (abs(j) <= 6) tree(j < 0 ? j-7 : j+6, z-4, .72*s);
+      else tree(j, z, s);
     }
     tree(j, 24, 1.44);
     {
       double s = 1 + rand() * 0.57;
-      tree(-34.6, j, j > 0 && j < 14 ? 1. : s);
+      tree(j>=-6 && j<=14 ? -43 : -34.6, j, j > 0 && j < 14 ? 1. : s);
     }
     if (abs(j - 10) > 4) {
       double s = 1 + rand() * 0.56;
@@ -519,6 +527,7 @@ World *town() {
         high = 10 + rand() * 17;
       // Clear the wider park camera at the southern edge of town.
       if (j < -6 && side > 0) z += 12;
+      if (side < 0 && abs(j) <= 10) z -= 53;
       bud("88bc64", j * 1.5, 0, z, 17, high, 18);
     }
   }
@@ -612,6 +621,8 @@ World *town() {
     "bell"
   );
   world->lights.push_back({8.55, 2.68, -18, 4.4});
+  hillScenery();
+  upstreamRidge();
   return finish();
 }
 World *inside(const Place &b) {

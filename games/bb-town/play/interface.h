@@ -238,6 +238,13 @@ std::vector<MenuRow> menuRows() {
       row.walk = Spot(b.x, b.door, b.name);
       rows.push_back(row);
     }
+    for (const Spot &stop : {Spot(churchX,9,"Clock church"),Spot(-4.6,-20,"Brook trail")}) {
+      MenuRow r;
+      r.label=stop.name;
+      r.colour=AMBER;
+      r.spot=r.walk=stop;
+      rows.push_back(r);
+    }
     {
       MenuRow row;
       row.label = "Lair";
@@ -524,14 +531,23 @@ void drawMenu() {
     // The town from above: the brook, four lanes, and everyone in it.
     const double mx = 11, my = 31, mw = 146, mh = 118;
     // It hides the drawing kit's at.
-    const auto at = [&](const auto &o) -> std::array<double, 2> { return {mx + round(mw * (0.55 + o.x * 0.0162)), my + round(mh * (0.5 + o.z * 0.02023))}; };
+    const auto at = [&](const auto &o) -> std::array<double, 2> {
+      return {mx+round((o.x+43)*2.05),my+round((o.z+64)*1.32)};
+    };
     fill(mx - 1, my - 1, mw + 2, mh + 2, HEDGE);
     fill(mx, my, mw, mh, MEADOW);
-    for (const double l : {0.26, 0.75}) fill(mx + round(mw * l), my, round(mw * 0.09), mh, SAND);
-    for (const double l : {0.25, 0.65}) fill(mx, my + round(mh * l), mw, round(mh * 0.1), SAND);
-    fill(mx + round(mw * 0.511), my, round(mw * 0.11), mh, WATER);
+    fill(mx,my,mw,54,HEDGE);
+    fill(mx+65,my,33,55,MEADOW);
+    for(int j=0;j<20;j++)fill(mx+79-j,my+j,2*j+1,1,j<6?WHITE:DUSK);
+    for(int s:{-1,1}) {
+      fill(at(Point{15.*s,0})[0]-5,my+54,10,64,SAND);
+      fill(mx,at(Point{0,10.*s})[1]-3,mw,7,SAND);
+    }
+    fill(mx+84,my+11,12,107,WATER);
+    fill(mx+76,my+11,5,60,SAND);
+    for(int s:{-1,1}) fill(mx+82,at(Point{0,10.*s})[1]-3,16,7,AMBER);
     const auto [gx,gz] = at(park);
-    fill(gx-15,gz-10,31,21,HEDGE);
+    fill(gx-13,gz-5,27,12,HEDGE);
     for (const MenuRow &r : rows) {
       if (!r.colour) continue;
       const auto [px, py] = at(*r.spot);
@@ -889,7 +905,7 @@ void drawHud() {
   if (dest && !indoor && dist(*dest, hero) >= 3.15 && route.empty() && !dest->is(tagged)) {
     const double dx = dest->x - hero.x, dz = dest->z - hero.z;
     const double a = atan2(dx * sin(yaw) + dz * cos(yaw), dx * cos(yaw) - dz * sin(yaw));
-    const Vec3 p = project(dest->x, 3.6, dest->z);
+    const Vec3 p = project(dest->x, 3.6+elevation(dest->z), dest->z);
     const double px = p[0], py = p[1], pw = p[2];
     const bool visible = pw > 0 && px > 26 && px < W - 26 && py > 50 && py < H - 44 && dist(*dest, hero) < 13.6;
     const double x = round(visible ? px : clamp(W / 2 + cos(a) * W * 0.72, 22, W - 22));

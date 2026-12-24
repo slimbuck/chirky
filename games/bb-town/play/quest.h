@@ -278,9 +278,11 @@ void buildAdventureSites() {
         2.43);
     world->lights.push_back({a, 1.751, z - 1.374, 3.3});
   }
-  // Cave at the end of the eastern road.
-  groupObject(26, 10, 4, 8, 6, [&] {
-    at(25.7, 0, 10, -PI / 2, [&] {
+  const auto &cave = special.cave;
+  double cx = cave.x, cz = cave.z - 2.75;
+  double base = elevation(cz);
+  groupObject(cx, cz, 9, 5, 6, [&] {
+    at(cx, base, cz, 0, [&] {
       puff("43395d", 0, 2.043, -1.483, 8.66, 6.127, 4.34);
       puff("211834", 0, 1.381, 0.714, 4.441, 5.053, 0.37);
       for (int i = 0; i <= 10; i++) {
@@ -297,8 +299,8 @@ void buildAdventureSites() {
         tube(i % 2 ? "7a6487" : "5c577d", 0, 0.165 - i * 0.078, 1.387 + i * 0.625, 3.54, 0.158, 1.621);
     });
   });
-  block(25.61, 10, 2.98, 6.73);
-  world->lights.push_back({23, 2, 10, 3.7});
+  block(cx, cz-1.1, 8.6, 4.4, base, 5, "43395d");
+  world->lights.push_back({cx, base+2, cave.z, 3.7});
 }
 void adventureDetails(double t) {
   for (const Deposit &p : deposits) {
@@ -335,7 +337,7 @@ void adventureDetails(double t) {
   }
   for (int i = 0; i < 15; i++) {
     double a = i * 2.4 + t * 0.33;
-    tiny("e8adff", 24.516, 1.861 + 1.164 * cos(a), 10 + 1.364 * sin(a), 0.101, 0.09, 0.089, 0, 0, 0, 1.63);
+    tiny("e8adff",special.cave.x+1.364*sin(a),ascentRise+1.861+1.164*cos(a),special.cave.z-1.57,.101,.09,.089,0,0,0,1.63);
   }
 }
 

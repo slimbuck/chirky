@@ -39,7 +39,8 @@ test('a build reads the committed story and leaves the town as committed', () =>
 test('the game layer makes a town from the story, with the stamp this tool works out', () => {
   const made = make(JSON.stringify(story()));
   assert.equal(JSON.parse(made['town.json'].toString()).story, stamp(story()));
-  assert.equal(made['town.vox'].length, 262144);
+  assert.equal(town().version, 2);
+  assert.equal(made['town.vox'].length, 3 * 262144);
   // Another story, another town: a text change alone leaves the stamp.
   const moved = story(); moved.places[4].x = 11;
   assert.equal(JSON.parse(make(JSON.stringify(moved))['town.json'].toString()).story, stamp(moved));

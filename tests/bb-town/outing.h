@@ -20,6 +20,25 @@ void checkOuting() {
     }
     abort();
   };
+  assert(world->vox.size()==townTileBytes*3);
+  assert(world->vox[townVoxel(-37,4,1,true)+3]);
+  assert(world->vox[townVoxel(-5,7,-61,true)+3]);
+  stopAt("Clock church");
+  stopAt("Brook trail");
+  assert(!clear(1,-39,.38) && !clear(-5,-63,.38));
+  stopAt("Lair");
+  assert(nearest() && nearest()->label=="Read warning");
+  stage=7;armour=3;
+  uiAct();
+  assert(battle);
+  const Json saved = progress();
+  leaveBattle();
+  assert(saved["hero"][0].n == hero.x && saved["hero"][1].n == hero.z);
+  assert(load(saved) && dist(hero,special.cave)<1 && stage==7 && armour==3);
+  assert(world==exterior && clear(hero.x,hero.z,.38));
+  assert(dist(hero,special.cave)<1);
+  stopAt("High Street");
+  stage=0;armour=0;
   for (const auto &b : places) {
     stopAt(b.name);
     if (!nearest() || nearest()->label != "Enter " + b.name) {

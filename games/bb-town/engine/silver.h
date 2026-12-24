@@ -25,14 +25,16 @@ struct Silver {
   static constexpr float tolerance = 2;
   struct {
     GLint origin, sun, sunColor, fillBase, fillSlope, haze, back, shadowOrigin, shadowDir, room, lampDir,
-        lampPow;
+        lampPow, gridOffset, fieldMap;
   } t;
   struct {
     GLint vp, lightVP, eye, sun, sunColor, f0, finish;
   } m;
   // The highest run of voxels in each column, over the colour of the ground.
   void buildField(Target &field, V ground, const unsigned char *vox, const Object *objs, unsigned count) {
-    const int n = Field;
+    bool valley=objs;
+    const int cells=valley?128:64, offset=cells-32, n=Field*(cells/64);
+    constexpr int density=Field/64;
     vector<V> colour(n * n, ground);
     vector<float> top(n * n, -1e9f);
     vector<unsigned char> span(n * n, 0);
@@ -47,10 +49,10 @@ struct Silver {
       V c = {o.color[0], o.color[1], o.color[2]};
       // Mean of the water ripple tint in the camera shader.
       if (fx == 1) c = c + V{.018f, .119f, .16f} * .74f;
-      int x0 = max(0, int(floorf((m[12] - w + 32) * n / 64.f + .5f)));
-      int x1 = min(n, int(floorf((m[12] + w + 32) * n / 64.f + .5f)));
-      int z0 = max(0, int(floorf((m[14] - d + 32) * n / 64.f + .5f)));
-      int z1 = min(n, int(floorf((m[14] + d + 32) * n / 64.f + .5f)));
+      int x0 = max(0, int(floorf((m[12] - w + offset) * density + .5f)));
+      int x1 = min(n, int(floorf((m[12] + w + offset) * density + .5f)));
+      int z0 = max(0, int(floorf((m[14] - d + offset) * density + .5f)));
+      int z1 = min(n, int(floorf((m[14] + d + offset) * density + .5f)));
       for (int z = z0; z < z1; z++)
         for (int x = x0; x < x1; x++)
           if (m[13] + h > top[z * n + x]) {
@@ -58,17 +60,18 @@ struct Silver {
             colour[z * n + x] = c;
           }
     }
-    for (int z = 0; z < 64; z++)
-      for (int x = 0; x < 64; x++)
+    for (int z = 0; z < cells; z++)
+      for (int x = 0; x < cells; x++)
         for (int y = 15; y >= 0; y--) {
-          auto cell = [&](int k) { return vox + 4 * (x + k * 64 + z * 1024); };
+          if (x<offset-32 && z<offset-32) break;
+          auto cell = [&](int k) { return vox + townVoxel(x-offset,k,z-offset,valley); };
           const unsigned char *v = cell(y);
           if (v[3] <= 25) continue;
           int under = y;
           while (under > 0 && cell(under - 1)[3] > 25) under--;
-          for (int j = 0; j < n / 64; j++)
-            for (int i = 0; i < n / 64; i++) {
-              int at = (z * (n / 64) + j) * n + x * (n / 64) + i;
+          for (int j = 0; j < density; j++)
+            for (int i = 0; i < density; i++) {
+              int at = (z * density + j) * n + x * density + i;
               colour[at] = {v[0] / 255.f, v[1] / 255.f, v[2] / 255.f};
               // Sixteen layers: the underside in the high nibble, the top in the low.
               span[at] = under * 16 + min(y + 1, 15);
@@ -146,8 +149,9 @@ uniform vec3 origin,sunColor,fillBase,fillSlope,haze,back,shadowOrigin;
 uniform mat3 shadowDir;
 uniform vec4 sun,lampDir[4],lampPow[4];
 uniform vec2 room;
+uniform vec3 gridOffset,fieldMap;
 varying vec2 oct;
-#define STEP(T) q=origin+d*T;f=texture2D(field,q.xz*(1./64.)+.5);\
+#define STEP(T) q=origin+d*T;f=texture2D(field,q.xz*fieldMap.x+fieldMap.y);\
  hi=f.a*255.+.25;lo=float(int(hi*.0625));hi-=lo*16.;\
  if(q.y>lo&&q.y+.25<hi){hit=vec4(f.rgb,1.);span=T;wall=1.;}
 void main(){
@@ -158,9 +162,9 @@ void main(){
  vec3 d=normalize(v),q;
  vec4 hit=vec4(0.),f;
  float span=40.,wall=0.,lo,hi;
- float ground=origin.y/max(-d.y,.001);
+ float ground=fieldMap.z/max(-d.y,.001);
  if(d.y<0.&&ground<40.){
-  hit=vec4(texture2D(field,(origin.xz+d.xz*ground)*(1./64.)+.5).rgb,1.);
+  hit=vec4(texture2D(field,(origin.xz+d.xz*ground)*fieldMap.x+fieldMap.y).rgb,1.);
   span=ground;
  }
 )" + steps + R"(
@@ -174,7 +178,7 @@ void main(){
  float side=-(d.x*sun.x+d.z*sun.z)*inversesqrt(max(d.x*d.x+d.z*d.z,.0001));
  float nl=mix(sun.y,side,wall),up=1.-wall;
  // Bounce light near Pip, towards the surface.
- vec3 g=origin+d*min(span,2.)+vec3(31.5,-.5,31.5);
+ vec3 g=origin+d*min(span,2.)+gridOffset;
  float cy=clamp(g.y,0.,15.),fy=float(int(cy)),cz=clamp(g.z,0.,63.);
  vec2 st=vec2(g.x*(1./64.)+(.5/64.),(cz+fy*64.)*(1./1024.)+(.5/1024.));
  vec3 ga=texture2D(volume,st).rgb,gb=texture2D(volume,vec2(st.x,st.y+(1./16.))).rgb;
@@ -192,7 +196,7 @@ void main(){
     glUseProgram(trace);
     auto at = [&](const char *name) { return glGetUniformLocation(trace, name); };
     t = {at("origin"),   at("sun"),          at("sunColor"),  at("fillBase"), at("fillSlope"), at("haze"),
-         at("back"),     at("shadowOrigin"), at("shadowDir"), at("room"),     at("lampDir"),   at("lampPow")};
+         at("back"),     at("shadowOrigin"), at("shadowDir"), at("room"),     at("lampDir"),   at("lampPow"), at("gridOffset"),at("fieldMap")};
     glUniform1i(at("sunDepth"), 0);
     glUniform1i(at("volume"), 1);
     glUniform1i(at("field"), 2);
@@ -308,7 +312,9 @@ void main(){
     V sun = sunColor(), fillBase = sky * .13f + ground, fillSlope = sky * .08f - ground;
     V haze = mix3({.037f, .078f, .231f}, mix3({1.26f, .73f, .58f}, {.80f, 1.045f, 1.18f}, day), height);
     V back = mix3({.036f, .076f, .223f}, mix3({1.4f, .75f, .58f}, {.69f, 1.04f, 1.24f}, day), height);
+    bool valley=!volumeNow;
     V origin = {u[320], 1.48f, u[321]};
+    if(valley)origin.y+=trailHeight(origin.z);
     const float *l = u + 16;
     auto row = [&](int r, V p, float w) { return l[r] * p.x + l[4 + r] * p.y + l[8 + r] * p.z + l[12 + r] * w; };
     float shadowOrigin[3] = {256 + 256 * row(0, origin, 1), 256 - 256 * row(1, origin, 1), row(2, origin, 1)};
@@ -341,6 +347,8 @@ void main(){
     }
     probe.target();
     glUseProgram(trace);
+    glUniform3f(t.fieldMap,valley?1.f/128:1.f/64,valley?.75f:.5f,1.48f);
+    glUniform3f(t.gridOffset,31.5f-drawGrid.visible.x,-.5f,31.5f-drawGrid.visible.z);
     glUniform3fv(t.origin, 1, &origin.x);
     glUniform4fv(t.sun, 1, u + 52);
     glUniform3fv(t.sunColor, 1, &sun.x);

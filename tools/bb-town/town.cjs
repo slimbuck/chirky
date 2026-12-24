@@ -63,7 +63,7 @@ function readStory(file = path.join(ASSETS, 'story.json')) {
   try { return { text, story: JSON.parse(text) }; } catch (error) { throw new Error(`games/bb-town/assets/story.json is not JSON: ${error.message}`); }
 }
 
-const newest = () => Math.max(...[...SOURCES, 'tests/bb-town/outing.h'].map((name) => path.join(ROOT, name))
+const newest = () => Math.max(...[...SOURCES, 'tests/bb-town/outing.h', 'games/bb-town/world.h'].map((name) => path.join(ROOT, name))
   .concat(fs.readdirSync(path.join(ROOT, 'games', 'bb-town', 'play')).map((name) => path.join(ROOT, 'games', 'bb-town', 'play', name)))
   .map((file) => fs.statSync(file).mtimeMs));
 
@@ -126,9 +126,9 @@ function main(mode) {
   const town = make(text);
   // A build writes the town only when the one here is another story's: a town
   // made by this machine's C library for the same story is left as committed.
-  let held = '';
-  try { held = JSON.parse(fs.readFileSync(path.join(ASSETS, 'town.json'), 'utf8')).story || ''; } catch { /* none, or not JSON */ }
-  const written = mode === '--build' && held === stamp(story) ? [] : write(town);
+  let held;
+  try { held = JSON.parse(fs.readFileSync(path.join(ASSETS, 'town.json'), 'utf8')); } catch { /* none, or not JSON */ }
+  const written = mode === '--build' && held?.version === 2 && held.story === stamp(story) ? [] : write(town);
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(MEMO, JSON.stringify({ story: digest, sources: newest() }));
   if (written.length) console.log(`Buttonbrook's town made again from story.json: ${written.join(', ')}`);

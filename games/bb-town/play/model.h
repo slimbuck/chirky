@@ -87,6 +87,7 @@
 //     the object was in the script.
 #pragma once
 #include "parts.h"
+#include "../world.h"
 #include "data.h"
 #include "host.h"
 
@@ -154,6 +155,7 @@ struct Mining { const Deposit *p = nullptr; double start = 0; };
 // drawn: `f.lipTime ?? t`, `!f.lips`). follow('x', ...) named a field by text:
 // pass the field by reference.
 struct Face {
+  bool far = false;
   uint32_t seed = 0;
   double clock = 0, since = 0, x = 0, y = 0, head = 0, tilt = 0;
   double blinkAt = 0, blinkStart = 0, glanceAt = 0, glanceX = 0, glanceY = 0, lookAway = 0;
@@ -269,6 +271,10 @@ struct Option {
   Critter *who = nullptr;
   Text type;
 };
+constexpr double churchX=-37, churchZ=1;
+inline double elevation(double z) { return trailHeight(z); }
+void hillScenery();
+void hillDetails();
 extern Special special;  // 3280: story.h reads it
 // Somewhere to walk to or point at: what goal() returns, what navigate()
 // takes and a menu row's spot and walk. The script passed a resident, a
@@ -446,7 +452,7 @@ extern std::unordered_map<int, Face> performances;       // 1215
 extern const std::unordered_map<Text, MouthShape> shapesOfSpeech;  // 1824: battle.h reads it too
 
 // Registers, in this order: dome, lid, iris, brow (251-261), mouth (1816).
-void setup_faces();
+void setup_faces(bool small = false);
 double smooth(double a, double b, double x);             // 1216
 double beat(double age, double attack, double hold, double release);  // 1220
 // mode is "", "talk", "wave" or "happy". Its `random` (1251) is a local that
@@ -519,6 +525,7 @@ void lamp(double x, double z);                           // 2307
 void fence(double x, double z, double n, double axis = 0);  // 2320
 void house(const Place &b);                              // 2331
 void windowPane(double x, double y, const Colour &c, double s = 1);  // 2468
+void upstreamRidge();
 World *town();                                           // 2494
 World *inside(const Place &b);                           // 2716
 void reward(double t);                                   // 2804

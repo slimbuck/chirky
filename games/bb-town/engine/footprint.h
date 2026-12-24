@@ -1,25 +1,21 @@
-// Bit address = x + 64*z + 4096*y in the radiance texture. The camera
-// stores a single depth, so the reconstructed point may be displaced
-// from an edge sample by up to a pixel: 105 * 2*tan(.324)/H, which is under
-// .32 for a picture 222 rows high or more. edgeGuard is the normal offset
-// plus that, and grows by the excess for a shorter picture (frame.h).
+// Store unclipped world bounds. Clip only when marking a specific view,
+// including surfaces outside the grid which sample its clamped edge.
 static float edgeGuard = 1.19f;
 struct Footprint {
-  uint64_t columns;
-  int y0,y1,z0,z1;
+  int x0,x1,y0,y1,z0,z1;
   void set(V p,V e){
-    auto bounds=[](float x,float r,int end,int &a,int &b){
-      a=clamp(int(floorf(x-r-edgeGuard)),0,end);
-      b=clamp(int(ceilf(x+r+edgeGuard)),0,end);
-    };
-    int x0,x1;
-    bounds(p.x+31.5f,e.x,63,x0,x1);
-    bounds(p.y-.5f,e.y,15,y0,y1);
-    bounds(p.z+31.5f,e.z,63,z0,z1);
-    columns=(~0ULL<<x0)&(~0ULL>>(63-x1));
+    x0=int(floorf(p.x+31.5f-e.x-edgeGuard));
+    x1=int(ceilf(p.x+31.5f+e.x+edgeGuard));
+    z0=int(floorf(p.z+31.5f-e.z-edgeGuard));
+    z1=int(ceilf(p.z+31.5f+e.z+edgeGuard));
+    y0=clamp(int(floorf(p.y-.5f-e.y-edgeGuard)),0,15);
+    y1=clamp(int(ceilf(p.y-.5f+e.y+edgeGuard)),0,15);
   }
-  void mark(uint64_t *mask)const {
+  void mark(uint64_t *mask,GridCentre c)const {
+    int l=clamp(x0-c.x,0,63), r=clamp(x1-c.x,0,63);
+    int top=clamp(z0-c.z,0,63), bottom=clamp(z1-c.z,0,63);
+    uint64_t columns=(~0ULL<<l)&(~0ULL>>(63-r));
     for(int y=y0;y<=y1;y++)
-      for(int z=z0;z<=z1;z++)mask[64*y+z]|=columns;
+      for(int z=top;z<=bottom;z++)mask[64*y+z]|=columns;
   }
 };

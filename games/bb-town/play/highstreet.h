@@ -1,34 +1,8 @@
 // Painted shop signs and window displays are built once with the town.
-// Letters use joined vertical strokes so they cast shadows and turn with the shop.
 #pragma once
 #include "model.h"
 
 namespace bb { namespace {
-void lettering(const Text &word, double width) {
-  static const unsigned char capitals[][5] = {
-    {126,9,9,9,126}, {127,73,73,73,54}, {62,65,65,65,34}, {127,65,65,34,28},
-    {127,73,73,73,65}, {127,9,9,9,1}, {62,65,73,73,122}, {127,8,8,8,127},
-    {65,65,127,65,65}, {32,64,65,63,1}, {127,8,20,34,65}, {127,64,64,64,64},
-    {127,2,12,2,127}, {127,4,8,16,127}, {62,65,65,65,62}, {127,9,9,9,6},
-    {62,65,81,33,94}, {127,9,25,41,70}, {38,73,73,73,50}, {1,1,127,1,1},
-    {63,64,64,64,63}, {31,32,64,32,31}, {127,32,24,32,127}, {99,20,8,20,99},
-    {3,4,120,4,3}, {97,81,73,69,67}
-  };
-  double unit = min(.118, width / (word.size() * 6 - 1));
-  double x = (1. - word.size() * 3) * unit;
-  for (char letter : word) {
-    for (int bits : capitals[letter - 'A']) {
-      for (int row = 0; row < 7;) {
-        if (!(bits & (1 << row))) { row++; continue; }
-        int first = row++;
-        while (bits & (1 << row)) row++;
-        box(milk, x, (7 - first - row) * .054, 0, unit * 1.05, (row - first) * .109, .055, 0, 0, 0, .55);
-      }
-      x += unit;
-    }
-    x += unit;
-  }
-}
 // Painted canvas shared by the shop windows and the studio easel.
 void landscape() {
   soft("ac623b", 0, 0, 0, 1.18, .99, .09);
@@ -164,7 +138,12 @@ void shopfront(const Place &b) {
       at(0, 0, 2.94, 0, [&] {
         box(fascia, 0, 2.28, .06, 4.42, 4.56, .17);
         for (double y : {3.51,4.58}) soft(cream, 0, y, .19, 4.65, .11, .32);
-        at(0, 4.05, .2, 0, [&] { lettering(b.sign, b.theme == "music" ? 2.96 : 4.03); });
+        double width = b.theme == "music" ? 2.96 : 4.03;
+        // A thin enamel panel for each glyph. The material carries the
+        // letter number, so changes to story.json use the same alphabet.
+        double step = min(.65, width / b.sign.size());
+        for (size_t k=0;k<b.sign.size();++k)
+          box(fascia,(k+.5-b.sign.size()*.5)*step,4.05,.16,step,.91,.02,0,0,0,b.sign[k]-'A',-2);
         if (b.theme == "music") for (int s : {-1,1})
           at(s*1.85, 4.05, .21, 0, [&] { quaver("ffdf55"); }, 0, -.13, .93);
         // A central glazed door keeps the entrance aligned with the map pin.

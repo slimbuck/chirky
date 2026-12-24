@@ -17,9 +17,10 @@ extern "C" {
 // each; a shape is five numbers (first index, count, coarse first, coarse
 // count, flags); a part is 24 floats (see parts.h). 1 on success; 0 if the
 // renderer cannot start, and bb_error says why.
+enum { BB_STREAM_MESH = 1, BB_STREAM_TRACE = 2 };
 int bb_start(int w, int h, float *vertices, uint32_t *indices, unsigned *shapes, unsigned shapeCount, float *parts, unsigned fixed,
-             const unsigned char *vox, float *uniforms, unsigned stages);
-// The world changed: its lighting voxels (64 x 16 x 64 RGBA), and whether it is the town.
+             const unsigned char *vox, float *uniforms, unsigned stages, unsigned lab);
+// The world changed: three 64 x 16 x 64 RGBA tiles for the town, one for a room.
 void bb_scene(const unsigned char *vox, int town);
 // Before the frame's parts are posed. hidden: one byte per group number.
 void bb_beginTown(float *uniforms, unsigned char *hidden, int refresh);

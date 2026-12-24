@@ -103,12 +103,33 @@ async function play(pi, name, route, plan) {
   }
 }
 
+// Keep exploratory timings separate from the approval suite. Run the
+// same walk with different renderer options on the Pi's own viewport.
+function streamingTrial(routes) {
+  const walk = '--pipe --start=0,-9,8.7 --hour=10 --input=100:1' + ',111:2,111:1'.repeat(6);
+  return {
+    road: { arguments: walk },
+    full: { arguments: walk + ' --full-faces --full-leaves' },
+    pages: { arguments: walk + ' --stream-stats' },
+    resident: { arguments: walk + ' --resident-mesh' },
+    ascent: { arguments: '--pipe --start=7,-4.5,6 --hour=10 --input=2:0,1:16,1100:0' },
+    church: { arguments: '--pipe --start=0,-37,10 --hour=10 --input=1:0' },
+    falls: { arguments: '--pipe --start=7,-5,-46 --hour=17 --input=1:0' },
+    bridge: { arguments: '--pipe --start=0,1,-10 --hour=9 --input=1:0' },
+    lap: { arguments: routes.lap.arguments },
+    night: { arguments: routes.night.arguments }
+  };
+}
+
 async function main() {
   const words = process.argv.slice(2), flags = new Set(words.filter(word => word.startsWith('--')));
   const [console_, ...wanted] = words.filter(word => !word.startsWith('--'));
-  for (const flag of flags) if (!['--record', '--take'].includes(flag)) throw new Error(`Unknown option ${flag}`);
-  if (!console_) throw new Error('usage: node tools/bb-town/speed.cjs <console> [route...] [--record] [--take]');
+  for (const flag of flags) if (!['--record', '--take', '--stream-trial'].includes(flag)) throw new Error(`Unknown option ${flag}`);
+  if (!console_) throw new Error('usage: node tools/bb-town/speed.cjs <console> [route...] [--record | --stream-trial] [--take]');
   const plan = JSON.parse(fs.readFileSync(APPROVED, 'utf8'));
+  const trial = flags.has('--stream-trial');
+  if (trial && flags.has('--record')) throw new Error('A streaming trial cannot replace approved measurements');
+  if (trial) plan.routes = streamingTrial(plan.routes);
   const names = wanted.length ? wanted : Object.keys(plan.routes);
   for (const name of names) if (!plan.routes[name]) throw new Error(`No route named ${name}. There is: ${Object.keys(plan.routes).join(', ')}`);
   const listed = JSON.parse(await device('list', '--json'));
@@ -116,6 +137,10 @@ async function main() {
   if (!entry) throw new Error(`The workshop knows no console named ${console_}`);
   if (entry.target !== 'pi') throw new Error(`${console_} is not a Pi: the speed that matters is the Pi's`);
   if (!entry.online) throw new Error(`${console_} is not answering`);
+  if (trial) {
+    plan.size = [entry.status.viewport_width, entry.status.viewport_height];
+    plan.frames = 900;
+  }
   const mode = entry.status?.mode;
   if ((mode === 'game' || mode === 'paused') && !flags.has('--take'))
     throw new Error(`${console_} is showing ${entry.status.game}: someone may be playing. Give --take to end it and measure.`);
@@ -123,8 +148,14 @@ async function main() {
   console.log(`${console_}, build ${entry.build}${entry.current ? '' : ' (not this checkout as it is now)'}: ${plan.frames} frames a route at ${plan.size.join(' x ')}`);
   let failed = false;
   for (const name of names) {
-    const route = plan.routes[name], now = await play(pi, name, route, plan);
+    const route = plan.routes[name];
+    if (trial) plan.settle = ['lap', 'night', 'bridge'].includes(name) ? 5 : 2;
+    const now = await play(pi, name, route, plan);
     console.log(`${name}: missed ${now.missed} per 1000, GPU ${now.gpu} ms (${now.busy}% of a frame), CPU ${now.cpu} ms; ${now.heat}`);
+    if (trial) {
+      console.log('  ' + path.relative(ROOT, now.file));
+      continue;
+    }
     if (flags.has('--record')) {
       route.approved = { missed: now.missed, gpu: now.gpu, cpu: now.cpu, slowed: now.slowed };
       continue;
@@ -146,4 +177,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(error => { console.error(`speed.cjs: ${error.message}`); process.exitCode = 1; });
-module.exports = { measure, verdict };
+module.exports = { measure, verdict, streamingTrial };

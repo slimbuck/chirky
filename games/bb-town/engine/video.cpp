@@ -266,7 +266,10 @@ void error(const char *pass) {
 // here sets what it changes back when it is done, and binds its own program,
 // buffers, textures and target; this puts the rest as a new context has it,
 // before anything is uploaded or drawn.
+static int enabledArrays=-1;
+static const Kept keptArrays{enabledArrays};
 static void baseline() {
+  enabledArrays=-1;
   glBindBuffer(GL_ARRAY_BUFFER, 0);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
   for (GLenum off : {GL_BLEND, GL_CULL_FACE, GL_DEPTH_TEST, GL_POLYGON_OFFSET_FILL, GL_SCISSOR_TEST, GL_STENCIL_TEST, GL_DITHER,
@@ -425,12 +428,12 @@ Target sunDepth, rad, partial, hdr, depth;
 GLuint quad;
 static const Kept keptVideo{W, H, profile, linkCount, linkName, made, sunDepth, rad, partial, hdr, depth, quad};
 void attrs(int n) {
-  for (int i = 0; i < 8; i++) {
-    if (i < n)
-      glEnableVertexAttribArray(i);
-    else
-      glDisableVertexAttribArray(i);
-  }
+  // The first call after borrowing the context sets all eight. Each
+  // subsequent draw changes just the difference within this frame.
+  const int old=enabledArrays;
+  for(int i=old<0?0:old;i<n;++i)glEnableVertexAttribArray(i);
+  for(int i=n;i<(old<0?8:old);++i)glDisableVertexAttribArray(i);
+  enabledArrays=n;
 }
 void full(bool clear = true) {
   // These passes replace every pixel. On VC4 clearing first lets the tile
@@ -464,6 +467,7 @@ struct V {
 V read3(const float *a) { return {a[0], a[1], a[2]}; }
 using F4 = array<float, 4>;
 #include "shaders.h"
+#include "stream.h"
 #include "gi.h"
 #include "mesh.h"
 #include "frame.h"
@@ -514,8 +518,10 @@ static void stop() {
 // (web/library.js).
 extern "C" {
 int bb_start(int w, int h, float *vertices, uint32_t *indices, unsigned *shapes, unsigned shapeCount, float *parts, unsigned fixed,
-             const unsigned char *vox, float *uniforms, unsigned stages) {
+             const unsigned char *vox, float *uniforms, unsigned stages, unsigned lab) {
   if (failed) return 0;
+  streaming.mesh = lab & BB_STREAM_MESH;
+  streaming.trace = lab & BB_STREAM_TRACE;
 #ifdef __EMSCRIPTEN__
   // A browser has one thread.
   if (stages == 2) stages = 0;

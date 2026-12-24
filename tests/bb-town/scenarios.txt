@@ -27,14 +27,14 @@ song 378 --ui --start=5,8.56,-15.2 --input=8:0,3:16,20:0,3:16,8:0,2:2,3:0,3:16,8
 kit-sword 395 --ui --start=6,-8.9,-11.4 --input=8:0,3:16,36:0,3:16,26:0,2:2,3:0,3:16,75:0,3:16,56:0,3:16,36:0,3:16,78:0,3:64,8:0,2:2,13:0,3:64,8:0
 # Stage 8: Rowan's last story, stage 8 -> 9, the ending panel, then the happy town.
 ending 307 --ui --start=8,8.56,-15.2 --input=8:0,3:16,46:0,3:16,36:0,3:16,51:0,3:16,56:0,3:16,10:0,25:8,40:0
-# Stage 7: the lair from the road. Shield the first sneeze, dodge the second, take the third; the three echoes answered; Ember's thanks; A returns to town, stage 7 -> 8.
-battle 658 --ui --start=7,21,10 --input=8:0,3:16,30:0,3:16,20:0,3:16,68:0,2:2,3:0,3:16,60:0,12:1,60:0,3:16,12:0,2:1,3:0,3:16,60:0,6:4,70:0,3:16,120:0,3:16,78:0
+# Stage 7: the lair from the trail. Shield the first sneeze, dodge the second, take the third; the three echoes answered; Ember's thanks; A returns to town, stage 7 -> 8.
+battle 658 --ui --start=7,-5,-55.5 --input=8:0,3:16,30:0,3:16,20:0,3:16,68:0,2:2,3:0,3:16,60:0,12:1,60:0,3:16,12:0,2:1,3:0,3:16,60:0,6:4,70:0,3:16,120:0,3:16,78:0
 # Stage 8 at the lair: Rematch; B leaves before the fight; back in; START does nothing; run to every wall; B retreats in mid-sneeze.
-retreat 195 --ui --start=8,21,10 --input=8:0,3:16,20:0,3:32,15:0,3:16,15:0,3:64,6:0,3:16,6:0,22:1,20:4,5:2,3:32,40:0
+retreat 195 --ui --start=8,-5,-55.5 --input=8:0,3:16,20:0,3:32,15:0,3:16,15:0,3:64,6:0,3:16,6:0,22:1,20:4,5:2,3:32,40:0
 # Stage 9 rematch with the second set of echoes: hit by the first sneeze, counting helper, shield, dodge, win, return; nothing advances.
-rematch 673 --ui --start=9,21,10 --input=8:0,3:16,15:0,3:16,70:0,2:2,3:0,2:2,3:0,3:16,60:0,2:1,3:0,3:16,60:0,3:16,60:0,2:1,3:0,3:16,10:0,2:1,3:0,3:16,60:0,10:1,12:8,6:10,40:0,3:16,60:0,3:16,6:0,3:32,50:0,3:16,68:0
+rematch 673 --ui --start=9,-5,-55.5 --input=8:0,3:16,15:0,3:16,70:0,2:2,3:0,2:2,3:0,3:16,60:0,2:1,3:0,3:16,60:0,3:16,60:0,2:1,3:0,3:16,10:0,2:1,3:0,3:16,60:0,10:1,12:8,6:10,40:0,3:16,60:0,3:16,6:0,3:32,50:0,3:16,68:0
 # --enter=cave: straight into the lair on frame 5 and out again on frame 50, no buttons.
-cave-enter 75 --ui --start=7,18,9 --enter=cave,5,50
+cave-enter 75 --ui --start=7,-5,-55.5 --enter=cave,5,50
 # Poppy (cat) at stage 0: the hint line and the everyday line.
 poppy 124 --ui --start=0,20.3,-11.2 --input=8:0,3:16,30:0,3:16,36:0,3:16,21:0
 # Bean (bear, wanders) at stage 0: the hint line and the everyday line.
@@ -58,7 +58,7 @@ anvil-cave-early 81 --ui --start=1,-7.22,-11.3 --input=8:0,3:16,31:0,3:16,16:0
 # Stage 5 at the anvil: Pip's line about the helmet.
 anvil-late 90 --ui --start=5,-7.22,-11.3 --input=8:0,3:16,40:0,3:16,16:0
 # Stage 3 at the lair: the camera reveal on approach, Pip reads the warning.
-cave-warning 132 --ui --start=3,17.4,10.6 --input=8:0,8:2,10:4,6:0,3:16,58:0,3:16,16:0
+cave-warning 132 --ui --start=3,-5,-54 --input=8:0,8:0,5:4,6:0,3:16,58:0,3:16,16:0
 # The blue bike by the house: mount, turn beside the fence and hop off (the first landing spot is blocked, the second is used), mount again, ride a loop, hop off.
 bike 194 --ui --start=0,-7.6,7.4 --input=8:0,3:16,6:0,14:2,14:0,3:16,8:0,3:16,6:0,14:8,16:2,24:4,14:1,10:0,3:16,10:0,8:8,10:0
 # The red car on the lane: mount, drive, turn, hit the kerb, park and exit; menu map while riding refuses to walk.
@@ -111,7 +111,7 @@ dawn 130 --ui --hour=5.47 --start=4,14,-8 --input=10:0,70:34,20:4,10:0
 # Stage 2 standing at the mined iron: the map's Iron row answers You're here; then A walks to Kit and the camera swings round as he nears.
 map-here 154 --ui --start=2,-8.87,-6 --input=8:0,3:64,8:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,2:4,1:0,3:16,30:0,3:16,60:0
 # --enter=cave at stage 3 without the armour: nothing happens.
-cave-refused 20 --ui --start=3,20,10 --enter=cave,5
+cave-refused 20 --ui --start=3,-5,-55.5 --enter=cave,5
 # The south-west corner of town at stage 9: walk into the west and south edges and a tree.
 bounds 114 --ui --start=9,-24.7,21.3 --input=8:0,8:1,10:8,30:2,30:5,8:0
 # From a fresh start, all thirteen buildings by way of the map: each is walked to over lanes and bridges, entered, its postcard picked up and left again; the last one fills the album; the journal then scrolls through every card.
@@ -131,3 +131,6 @@ high-street 160 --ui --input=8:0,3:64,6:0,2:8,3:0,3:16,135:0
 left-swing 137 --ui --start=0,-28.65,16 --input=4:0,2:16,10:0,2:16,22:0,2:16,22:0,2:16,22:0,2:16,35:0,2:32,10:0
 right-swing 75 --ui --start=7,-26.3,16 --input=4:0,2:16,2:0,2:16,6:0,2:16,40:0,2:32,15:0
 roundabout 160 --ui --start=0,-21.9,15 --input=4:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,2:0,2:16,60:0,2:32,12:0
+
+# Walk the full uphill route using the quest guide.
+ascent 640 --ui --start=7,-4.5,6 --input=2:0,1:16,1100:0

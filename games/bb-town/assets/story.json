@@ -378,8 +378,8 @@
       "name": "Anvil"
     },
     "cave": {
-      "x": 22.95,
-      "z": 10,
+      "x": -5,
+      "z": -57,
       "name": "Ember’s lair"
     }
   },
@@ -462,12 +462,12 @@
           "puzzle": 2
         },
         "That’s just enough to wake the Songblade. Set the stone at my anvil.",
-        "Follow the road east to the cave. Dodge the sneezes and help Ember count her stars."
+        "Follow the brook uphill to the cave. Dodge the sneezes and help Ember count her stars."
       ]
     },
     {
       "title": "The dragon’s lair",
-      "task": "Find the cave east of town",
+      "task": "Follow the river uphill",
       "goal": "cave",
       "news": "Songblade equipped!",
       "speech": []

@@ -4,6 +4,8 @@
 #pragma once
 #include "model.h"
 #include "json.h"
+#include "vista.h"
+#include "valley.h"
 
 namespace bb { namespace {
 // ---- The command line (script lines 21-23, 4913-4919) -----------------------
@@ -95,8 +97,11 @@ FrameResult renderFrame(World &world, double hour, double t, const std::vector<G
     std::vector<unsigned> shapes;
     for (const Shape &m : meshes)
       for (int v : {m.start, m.count, m.low < 0 ? m.start : m.low, m.nLow < 0 ? m.count : m.nLow, m.flags}) shapes.push_back((unsigned)v);
+    unsigned lab = 0;
+    if (!hasArg("--resident-mesh")) lab |= BB_STREAM_MESH;
+    if (hasArg("--stream-stats")) lab |= BB_STREAM_TRACE;
     if (bb_start((int)innerWidth, (int)innerHeight, points.data(), indices.data(), shapes.data(), (unsigned)meshes.size(), parts.data(), (unsigned)world.fixed,
-                     world.vox.data(), uni, pipelined ? 2 : hasArg("--stages")) != 1) {
+                     world.vox.data(), uni, pipelined ? 2 : hasArg("--stages"), lab) != 1) {
       fail(rendererSaid("init failed"));
       return {};
     }
@@ -176,6 +181,7 @@ void compileTown() {
   World *w = town();
   std::vector<Item *> all;
   for (auto &type : w->byType) all.insert(all.end(), type.second.begin(), type.second.end());
+  if (all.size() > partLimit) { fail("Too many scenery parts"); return; }
   const int fixed = pack(all, 0);
   Json state = Json::record(), obstacles = Json::list(), boxes = Json::list(), lights = Json::list(), names = Json::list(), shapes = Json::list();
   for (const Obstacle &o : w->obstacles) obstacles.push(Json::record().set("x", o.x).set("z", o.z).set("w", o.w).set("d", o.d).set("g", groupJson(o.g)));
@@ -185,7 +191,7 @@ void compileTown() {
   for (const Group &g : groups) names.push(groupJson(g));
   for (const Shape &m : meshes) shapes.push(m.name);
   Json manifest = Json::record();
-  manifest.set("version", 1).set("story", townStamp()).set("state", state).set("fixed", fixed).set("seed", (double)seed).set("serial", serial).set("groups", names).set("meshes", shapes);
+  manifest.set("version", 2).set("story", townStamp()).set("state", state).set("fixed", fixed).set("seed", (double)seed).set("serial", serial).set("groups", names).set("meshes", shapes);
   writeFile("town.poses", parts.data(), (size_t)96 * fixed);
   writeFile("town.vox", w->vox.data(), w->vox.size());
   Text text = manifest.text();
@@ -197,7 +203,8 @@ World *loadTown() {
   Json meta = Json::parse(std::string_view((const char *)text.data(), text.size()));
   bool same = meta["meshes"].size() == meshes.size();
   for (size_t i = 0; same && i < meshes.size(); i++) same = meta["meshes"][i].str() == meshes[i].name;
-  if (meta.bad() || meta["version"].number() != 1 || meta["fixed"].number() * 96 != poses.size() || vox.size() != 262144 || !same) {
+  if (meta.bad() || meta["version"].number() != 2 || poses.size() > parts.size() * sizeof(float) ||
+      meta["fixed"].number() * 96 != poses.size() || vox.size() != 3 * townTileBytes || !same) {
     fail("Recompile town");
     return nullptr;
   }
@@ -275,6 +282,8 @@ void setup() {
   setup_armour();
   setup_battle();
   finishMeshes();
+  ridgeMeshes();
+  if (!hasArg("--full-leaves")) level("bud", "seed");
   travel = hasArg("--drive");
   // --lap repeats the scripted drive so a console can be measured in steady state.
   lap = travel && hasArg("--lap");
@@ -296,6 +305,8 @@ void setup() {
   }
   exterior = loadTown();
   if (!exterior) return;
+  // Distant faces follow the compiled town's immutable shape table.
+  if (!hasArg("--full-faces")) setup_faces(true);
   // --silver equips the finished armour, which the renderer shades as metal.
   // Options after "=": sculpted (the crafted set), grey (steel), close (the
   // browser's look-development framing). --hour=<h> sets the starting time.
@@ -342,7 +353,7 @@ void setup() {
   // so does --fresh.
   saveOff = false;
   for (const Text &a : args)
-    for (const char *flag : {"--fresh", "--capture", "--drive", "--route", "--sweep", "--input=", "--start=", "--enter=", "--silver", "--hour="}) saveOff |= startsWith(a, flag);
+    for (const char *flag : {"--fresh", "--resident-mesh", "--stream-stats", "--full-faces", "--full-leaves", "--no-residents", "--capture", "--drive", "--route", "--sweep", "--input=", "--start=", "--enter=", "--silver", "--hour="}) saveOff |= startsWith(a, flag);
   fresh = Json::parse(progress().text());
   if (!saveOff) {
     std::vector<uint8_t> record(65536);

@@ -67,11 +67,10 @@ void leaveBattle() {
   const bool won = battle->mode == "won";
   battle = std::nullopt;
   world = exterior;
-  hero.x = 22.36;
-  hero.z = 10;
-  hero.yaw = -PI / 2;
+  hero.x = special.cave.x;
+  hero.z = special.cave.z + .7;
+  hero.yaw = yaw = orbit = 0;
   hero.speed = 0;
-  yaw = orbit = -1.35;
   tilt = 0.37;
   zoomSet = 11.36;
   opening = true;

@@ -93,9 +93,9 @@ static Json play_record(const Place *in) {
   d.set("english", english);
   Json where = Json::list();
   if (battle) {
-    where.push(22.75);
-    where.push(10.0);
-    where.push(-PI / 2);
+    where.push(special.cave.x);
+    where.push(special.cave.z + .7);
+    where.push(0.0);
   } else {
     where.push(hero.x);
     where.push(hero.z);
@@ -475,7 +475,11 @@ bool clear(double x, double z, double r) {
   if (indoor) {
     if (abs(x) > 4.72 - r || abs(z) > 4.37 - r) return false;
   } else {
-    if (x < -31.5 + r || x > 25.36 - r || abs(z) > 22.72 - r) return false;
+    if (z < -22.72+r) {
+      if(x < -10.3+r || x > -2.08-r || z < special.cave.z-.95+r)return false;
+    } else if (x < -31.5+r) {
+      if(x < -41+r || z < -6+r || z > 15-r)return false;
+    } else if (x < -31.5 + r || x > 25.36 - r || abs(z) > 22.72 - r) return false;
   }
   for (const Obstacle &o : world->obstacles) if (abs(x - o.x) < r + o.w && abs(z - o.z) < r + o.d) return false;
   return true;
@@ -623,7 +627,7 @@ void camera(double dt) {
   // Reveal the cave once on approach. After that the player can orbit freely.
   const double distanceToLair = dist(hero, special.cave);
   if (distanceToLair < 4.77 && !indoor && !byLair) {
-    orbit = -1.32;
+    orbit = 0;
     byLair = true;
   } else if (distanceToLair > 7.5) byLair = false;
   bool narrow = innerWidth / innerHeight < 0.86;
@@ -659,6 +663,22 @@ void camera(double dt) {
     d = playtime.spinning() ? 11.8 : 12.7;
     y = playtime.spinning() ? 1.6 : 2.28;
   } else if (!dialog && !indoor) {
+    // Let the upstream view open gradually on foot.
+    // Respect manual camera adjustments, rides and automatic routes.
+    if (!ride && route.empty() && orbit == porchYaw && tilt == .31) {
+      double bridge = smooth(0, 1, clamp((8-abs(x-1))/5)*clamp((4-abs(z+10))/2));
+      a = mix(a, 0, bridge);
+      b = mix(b, .033, bridge);
+      y += 1.08*bridge;
+    }
+    double climb = smooth(0,1,clamp((-z-11)/8)*clamp((10-abs(x+5))/5));
+    double plaza = smooth(0,1,clamp((-x-30)/5)*clamp((z-4)/4));
+    if (orbit==porchYaw || (route.size() && climb>0))
+      a = angle(a,0,max(climb,plaza));
+    b=mix(b,.115+.118*clamp((-z-41)/12),climb);
+    y+=.64*climb + 3.55*plaza;
+    b=mix(b,.15,plaza);
+    d+=2*climb+6.8*plaza;
     // Reveal the fascia above the awning as the player approaches the row.
     double street = clamp((park.x+9-x)/3)*clamp((z+1)/4)*clamp((13-z)/3);
     if (orbit == porchYaw) a = mix(a, .09, street);
@@ -691,6 +711,7 @@ void camera(double dt) {
     y = wish ? 1.26 : 2.027;
     d = 7.632;
   }
+  if (!indoor) y += elevation(hero.z);
   d *= min(1.49, max(1, (1.041 * innerHeight) / innerWidth));
   if (narrow && dialog) d = max(8.327, (6.907 * innerHeight) / innerWidth);
   double k = opening ? 1 : ease(6.1, dt),
@@ -768,11 +789,13 @@ void populate(double dt) {
   }
   details(t);
   if (!indoor) {
+    hillDetails();
     parkActors();
     for (Ride &v : rides) {
       if (&v == ride) vehicle(v, true, t);
       else parked(v, t);
     }
+    const bool hideResidents = hasArg("--no-residents");
     for (Critter &r : residents) {
       bool talk = dialog && dialog->who == &r;
       double d = dist(r, hero);
@@ -804,6 +827,7 @@ void populate(double dt) {
         actor.x = r.x + shift * cos(yaw);
         actor.z = r.z - shift * sin(yaw);
       }
+      if (hideResidents) continue; // cost isolation, lab runs only
       critter(
         actor,
         t,

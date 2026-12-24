@@ -7,6 +7,7 @@ static int localFeet(float *out) {
   for(int i=0;i<15;i++){
     const float *v=u+320+4*i;
     if(!(v[2]>0&&v[3]>0)) return 15;
+    if(!volumeNow && v[1]<-24){memcpy(out+4*count++,v,4*sizeof(float));continue;}
     bool visible=true;
     for(auto p:frustum.planes){
       float highest=p[0]*v[0]+p[2]*v[1]+p[3]+max(p[1]*.4f,p[1]*-4.f)+
@@ -91,7 +92,7 @@ static int start(int w, int h, float *pts, uint32_t *indices, unsigned *desc, un
                         "void main(){gl_FragColor=vec4(1.);}");
   contactsPass.init();
   for (int i = 0; i < FamilyCount; i++)
-    linkName = array<const char *, 5>{"cam-body", "cam-ground", "cam-water", "cam-mouth", "cam-foliage"}[i], programs[i] =
+    linkName = array<const char *, FamilyCount>{"cam-body", "cam-ground", "cam-water", "cam-mouth", "cam-foliage", "cam-paint"}[i], programs[i] =
         link(string(i == Foliage ? "#define WIND\n" : "") + meshVS, "#define FAMILY " + to_string(i) + "\n" + mainFS);
   for (int i : {Body,Ground,Water})
     linkName = "cam-lean", leanProg[i] = link("#define LEAN\n"+meshVS, "#define LEAN\n#define FAMILY "+to_string(i)+"\n"+mainFS);
@@ -101,6 +102,7 @@ static int start(int w, int h, float *pts, uint32_t *indices, unsigned *desc, un
   overlay.init();
   silver.init(vox, objs, count);
   setupGeometry(pts, indices, desc, n, objs, count);
+  if (pools[1][Enamel].used) makeLettering();
   rigid.init();
   linkName = "cam-road", roadProg = link("#define ROAD\n" + meshVS,
                   string(buildLattice() ? "#define NOISE_TABLE\n" : "") + "#define ROAD\n#define FAMILY 1\n" + mainFS);
@@ -198,7 +200,12 @@ int submit(int refresh, unsigned char *dest, double *times) {
   }
   trace.end("sun");
   stamp(1);
-  bake(refresh);
+  bake(refresh,sceneryShadow.draw!=ShadowPlan::Reuse);
+  if (streaming.trace) {
+    streaming.tick();
+    if(streaming.frame%120==0 || streaming.frame==1)
+      fprintf(stderr,"Grid centre %d,%d generated %u probes\n",drawGrid.visible.x,drawGrid.visible.z,probePages.generated);
+  }
   stamp(2);
   drawCamera(times);
   if (profile) {

@@ -12,7 +12,9 @@ struct Probe {
 GLuint hitBuf, probeBuf, hitPass, probePass;
 int planes;
 constexpr int shadowSize = 512;
+static int volumeNow = 0;
 #include "demand.h"
+#include "probe-pages.h"
 // The two passes depend only on the number of bounce planes and the height
 // of the packed atlas, so scenes of the same shape share them.
 static map<pair<int, int>, pair<GLuint, GLuint>> giPasses;
@@ -20,77 +22,59 @@ void setupGI(const unsigned char *vox) {
   planes = 0;
   vector<HitGroup> hits;
   vector<Probe> probes;
-  V dirs[12];
-  for (int i = 0; i < 12; i++) {
-    float t = i * 2.39996f, y = (i + .5f) / 12.f, r = sqrtf(1 - y * y);
-    dirs[i] = {cosf(t) * r, y, sinf(t) * r};
-  }
-  int total = 0;
-  for (int y = 0; y < 16; y++)
-    for (int z = 0; z < 64; z++)
-      for (int x = 0; x < 64; x++) {
-        V p = {x - 31.5f, y + .5f, z - 31.5f}, skyCoeff = {};
-        int slot = (y * 64 + z) * 64 + x;
-        float open = 0, lamp = 0;
-        int n = 0;
-        for (auto d : dirs) {
-          float visible = 1;
-          for (int j = 1; j <= 9; j++) {
-            V q = p + d * j;
-            int a = floorf(q.x + 32), b = floorf(q.y), c = floorf(q.z + 32);
-            if ((unsigned)a >= 64 || (unsigned)b >= 16 || (unsigned)c >= 64)
-              break;
-            auto tex = vox + 4 * (a + b * 64 + c * 1024);
-            float alpha = tex[3] / 255.f;
-            if (alpha <= .1f)
-              continue;
-            V weight = V{float(tex[0]), float(tex[1]), float(tex[2])} * (alpha * visible / 255.f);
-            skyCoeff = skyCoeff + weight * .33f;
-            V v = q - d * .75f;
-            if (n % 6 == 0)
-              hits.emplace_back(HitGroup{{float(slot % 256), float(slot / 256), float(n / 6), 0}, {}});
-            int rgb = int(weight.x * 255 + .5f) * 65536 + int(weight.y * 255 + .5f) * 256 +
-                      int(weight.z * 255 + .5f);
-            hits.back().ray[n % 6] = {v.x, v.y, v.z, float(rgb)};
-            total++;
-            n++;
-            visible *= 1 - alpha;
-            if (visible < .08f)
-              break;
-          }
-          open += visible;
+  const bool paged=!volumeNow;
+  int rows=ProbePages::Rows;
+  if (paged) {
+    probePages.init(vox);
+    demand.init(hits);
+    planes=8;
+    linkName="gi-scroll";
+    demand.scroll=link(screen,R"(
+precision highp float;
+uniform highp sampler2D source;
+uniform vec2 delta;
+void main(){
+ gl_FragColor=texture2D(source,(floor(gl_FragCoord.xy)+.5+delta)*vec2(1./64.,1./1024.));
+}
+)");
+    glGenBuffers(1,&hitBuf);
+    glGenBuffers(1,&probeBuf);
+  } else {
+    int total = 0;
+    for (int y = 0; y < 16; y++)
+      for (int z = 0; z < 64; z++)
+        for (int x = 0; x < 64; x++) {
+          int slot = (y * 64 + z) * 64 + x;
+          size_t first = hits.size();
+          F4 ambient;
+          total += traceProbe(vox,x-32,y,z-32,u,hits,ambient);
+          for (size_t j=first;j<hits.size();++j)
+            hits[j].pos={float(slot%256),float(slot/256),float(j-first),0};
+          planes = max(planes, int(hits.size()-first));
+          probes.push_back({{float(x),float(y*64+z),0,0},ambient});
         }
-        planes = max(planes, (n + 5) / 6);
-        skyCoeff = (skyCoeff + V{open, open, open}) * (1.f / 12);
-        for (int i = 0; i < int(u[59]); i++) {
-          auto l = u + 64 + 4 * i;
-          V r = p - read3(l);
-          lamp += l[3] / u[57] * max(0.f, 1.f / (1.f + r.dot(r) * .662f) - .045f);
-        }
-        probes.push_back({{float(x), float(y * 64 + z), float(slot % 256), float(slot / 256)},
-                          {skyCoeff.x, skyCoeff.y, skyCoeff.z, lamp}});
-      }
-  CHECK(planes <= 8);
-  const int groups = hits.size();
-  fprintf(stderr, "GI 65536 probes, %d occupied ray samples, %d groups in %d planes\n", total, groups,
-          planes);
-  demand.init(hits);
-  // One horizontal run of consecutive hit groups per probe. Avoid
-  // clearing an entire 256x256 plane for every possible bounce group.
-  unsigned cursor=0;
-  for(unsigned slot=0;slot<probes.size();slot++){
-    unsigned first=demand.offset[slot], count=demand.offset[slot+1]-first;
-    if((cursor%256)+count>256)cursor=(cursor+255)&~255u;
-    probes[slot].pos[2]=float(cursor%256);
-    probes[slot].pos[3]=float(cursor/256)*16.f+count;
-    cursor+=count;
-  }
-  // An empty room has no hits at all; its atlas is one blank strip.
-  const int rows=max(32,int((cursor+8191)/8192)*32);
-  for(auto &h:hits){
-    auto &p=probes[int(h.pos[0])+256*int(h.pos[1])].pos;
-    h.pos[0]=(p[2]+h.pos[2]+.5f)/128-1;
-    h.pos[1]=(floorf(p[3]/16)+.5f)*2/rows-1;
+    CHECK(planes <= 8);
+    const int groups = hits.size();
+    fprintf(stderr, "GI 65536 probes, %d occupied ray samples, %d groups in %d planes\n", total, groups,
+            planes);
+    demand.init(hits);
+    // One horizontal run of consecutive hit groups per probe. Avoid
+    // clearing an entire 256x256 plane for every possible bounce group.
+    unsigned cursor=0;
+    for(unsigned slot=0;slot<probes.size();slot++){
+      unsigned first=demand.offset[slot], count=demand.offset[slot+1]-first;
+      if((cursor%256)+count>256)cursor=(cursor+255)&~255u;
+      probes[slot].pos[2]=float(cursor%256);
+      probes[slot].pos[3]=float(cursor/256)*16.f+count;
+      cursor+=count;
+    }
+    // An empty room has no hits at all; its atlas is one blank strip.
+    rows=max(32,int((cursor+8191)/8192)*32);
+    for(auto &h:hits){
+      auto &p=probes[int(h.pos[0])+256*int(h.pos[1])].pos;
+      h.pos[0]=(p[2]+h.pos[2]+.5f)/128-1;
+      h.pos[1]=(floorf(p[3]/16)+.5f)*2/rows-1;
+    }
   }
   fprintf(stderr,"Packed GI atlas 256x%d\n",rows);
   if (partial.texture && partial.h != rows) {
@@ -109,8 +93,10 @@ void setupGI(const unsigned char *vox) {
     glBindBuffer(GL_ARRAY_BUFFER, name);
     glBufferData(GL_ARRAY_BUFFER, bytes, data, GL_STATIC_DRAW);
   };
-  fill(hitBuf, hits.data(), groups * sizeof(HitGroup));
-  fill(probeBuf, probes.data(), probes.size() * sizeof(Probe));
+  if (!paged) {
+    fill(hitBuf, hits.data(), hits.size() * sizeof(HitGroup));
+    fill(probeBuf, probes.data(), probes.size() * sizeof(Probe));
+  }
   auto &passes = giPasses[{planes, rows}];
   hitPass = passes.first;
   probePass = passes.second;
@@ -173,7 +159,6 @@ struct Volume {
   vector<unsigned> offset;
 };
 static Volume volumes[2];
-static int volumeNow = 0;
 void useVolume(int which, const unsigned char *vox) {
   if (which != volumeNow) {
     volumes[volumeNow] = {hitBuf, probeBuf, hitPass, probePass, partial, planes,
@@ -188,36 +173,58 @@ void useVolume(int which, const unsigned char *vox) {
   demand.forget();
   error("scene volume");
 }
+template<class T>
+void drawDirty(GLuint buf,const vector<T> &items,int attributes) {
+  if(items.empty())return;
+  glBindBuffer(GL_ARRAY_BUFFER,buf);
+  glBufferData(GL_ARRAY_BUFFER,items.size()*sizeof(T),items.data(),GL_STREAM_DRAW);
+  for(int i=0;i<attributes;i++)
+    glVertexAttribPointer(i,4,GL_FLOAT,GL_FALSE,sizeof(T),(void*)(intptr_t)(16*i));
+  glDrawArrays(GL_POINTS,0,items.size());
+}
+
 void bakeSet(ProbeCache::Batch batch) {
-  bool refresh=batch!=ProbeCache::Extend;
+  bool refresh=batch!=ProbeCache::Extend && batch!=ProbeCache::Roll;
   float *current=u;
   if(!demand.schedule(batch))return;
+  const bool paged = volumeNow == 0;
+  size_t next=0;
   u=demand.light;
   glDisable(GL_DEPTH_TEST);
-  partial.target();
-  glClear(GL_COLOR_BUFFER_BIT);
-  scene(hitPass);
-  (demand.pinned ? sunDepth : demand.saved).use(hitPass, 0, "sunDepth");
-  glUniform1f(glGetUniformLocation(hitPass, "side"), shadowSize);
-  glBindBuffer(GL_ARRAY_BUFFER, hitBuf);
-  attrs(7);
-  for (int i = 0; i < 7; i++)
-    glVertexAttribPointer(i, 4, GL_FLOAT, GL_FALSE, sizeof(HitGroup), (void *)(intptr_t)(16 * i));
-  demand.draw(0,demand.lo);
-  if(!demand.hi.empty()){
-    for(int i=0;i<7;i++)glVertexAttribPointer(i,4,GL_FLOAT,GL_FALSE,sizeof(HitGroup),
-                        (void*)(uintptr_t)(65536*sizeof(HitGroup)+16*i));
-    demand.draw(1,demand.hi);
-  }
-  rad.target();
-  if(refresh && batch!=ProbeCache::Finish)glClear(GL_COLOR_BUFFER_BIT);
-  scene(probePass);
-  partial.use(probePass, 0, "partial");
-  glBindBuffer(GL_ARRAY_BUFFER, probeBuf);
-  attrs(2);
-  glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(Probe), 0);
-  glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(Probe), (void *)16);
-  demand.draw(2,demand.points);
+  do {
+    const bool first = next == 0;
+    if (paged) next=probePages.gather(demand.points,next,demand.centre,demand.light);
+    partial.target();
+    glClear(GL_COLOR_BUFFER_BIT);
+    scene(hitPass);
+    (demand.pinned ? sunDepth : demand.saved).use(hitPass, 0, "sunDepth");
+    glUniform1f(glGetUniformLocation(hitPass, "side"), shadowSize);
+    attrs(7);
+    if (paged) drawDirty(hitBuf,probePages.hits,7);
+    else {
+      glBindBuffer(GL_ARRAY_BUFFER, hitBuf);
+      for (int i = 0; i < 7; i++)
+        glVertexAttribPointer(i, 4, GL_FLOAT, GL_FALSE, sizeof(HitGroup), (void *)(intptr_t)(16 * i));
+      demand.draw(0,demand.lo);
+      if(!demand.hi.empty()){
+        for(int i=0;i<7;i++)glVertexAttribPointer(i,4,GL_FLOAT,GL_FALSE,sizeof(HitGroup),
+                            (void*)(uintptr_t)(65536*sizeof(HitGroup)+16*i));
+        demand.draw(1,demand.hi);
+      }
+    }
+    rad.target();
+    if(refresh && batch!=ProbeCache::Finish && first)glClear(GL_COLOR_BUFFER_BIT);
+    scene(probePass);
+    partial.use(probePass, 0, "partial");
+    attrs(2);
+    if (paged) drawDirty(probeBuf,probePages.probes,2);
+    else {
+      glBindBuffer(GL_ARRAY_BUFFER, probeBuf);
+      glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(Probe), 0);
+      glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(Probe), (void *)16);
+      demand.draw(2,demand.points);
+    }
+  } while(paged && next<demand.points.size());
   u=current;
   error("radiance");
 }
@@ -225,8 +232,11 @@ void bakeSet(ProbeCache::Batch batch) {
 // beforeSun() moves the previous complete shadow map to saved. It is
 // still available for camera misses while the new depth is in sunDepth.
 // The published volume stays coherent, including at disocclusions.
-void bake(bool refresh) {
-  if (demand.canStage(refresh)) {
+void bake(bool refresh, bool shadowBuild) {
+  if (!volumeNow && (drawGrid.stage || !refresh)) {
+    demand.rolling(refresh,shadowBuild);
+    bakeSet(ProbeCache::Roll);
+  } else if (drawGrid.stage) {
     bakeSet(ProbeCache::Extend);
     swap(rad, demand.staging);
     bakeSet(ProbeCache::Begin);

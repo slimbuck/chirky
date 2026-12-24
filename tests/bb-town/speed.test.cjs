@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { measure, verdict } = require('../../tools/bb-town/speed.cjs');
+const { measure, verdict, streamingTrial } = require('../../tools/bb-town/speed.cjs');
 
 function recording(frames, { valid = true, missed = 0 } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'bb-speed-'));
@@ -54,4 +54,20 @@ test('every route names a scripted run that keeps no progress, and what was appr
     for (const key of ['missed', 'gpu', 'cpu']) assert.equal(typeof route.approved?.[key], 'number', `${name} has an approved ${key}`);
     assert.equal(typeof route.approved.slowed, 'boolean');
   }
+});
+
+test('streaming trials repeat one walk without modifying approved routes or progress', () => {
+  const routes = JSON.parse(fs.readFileSync(path.join(__dirname, 'speed.json'), 'utf8')).routes;
+  const before = JSON.stringify(routes);
+  const trial = streamingTrial(routes);
+  assert.equal(JSON.stringify(routes), before);
+  for (const route of Object.values(trial)) {
+    assert.match(route.arguments, /--(drive|input=)/);
+    assert.ok(!route.approved);
+  }
+  assert.equal(trial.resident.arguments, trial.road.arguments + ' --resident-mesh');
+  assert.equal(trial.full.arguments, trial.road.arguments + ' --full-faces --full-leaves');
+  assert.equal(trial.pages.arguments, trial.road.arguments + ' --stream-stats');
+  assert.equal(trial.lap.arguments, routes.lap.arguments);
+  assert.equal(trial.night.arguments, routes.night.arguments);
 });

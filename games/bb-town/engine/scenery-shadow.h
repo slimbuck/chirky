@@ -22,7 +22,15 @@ void main(){
   }
 
   void plan(bool refresh, bool cut) {
-    // Leave both the complete GI shadow draw and its pinned depth map alone.
+    // On a smooth outdoor refresh, keep the full static pass for the
+    // next frames too. Live casters are added to a separate depth target
+    // just as in a normal Build, so GI can still pin the complete result.
+    if (refresh && sceneryOn && selectionGrid.plan.stage) {
+      memcpy(last,u,sizeof last);
+      age=1;
+      pending=ShadowPlan::Build;
+      return;
+    }
     if (refresh) {
       age = 0;
       pending = ShadowPlan::Full;
