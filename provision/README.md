@@ -38,14 +38,14 @@ setting up, updates, remote administration and optional game services.
   half of `identityFile` (the file beside it ending `.pub`).
 - A Pi that is already a console holds things that are its own: its picture
   calibration, TV and sound choices, controller mappings and saved games.
-  Before flashing its card again, keep a copy: **Set up a Pi > Keep a copy**,
+  Before flashing its card again, keep a copy: step 1 of **Set up a Pi**,
   or `node tools/device.cjs backup chirky-shed`. Copies are kept in the
-  ignored `build/pi-backups/<name>/`. **Put the latest back**
+  ignored `build/pi-backups/<name>/`. The last step
   (`node tools/device.cjs restore chirky-shed`) returns them once the Pi is
   set up.
 
-Each step below is on the workshop's **Set up a Pi** page, for the Pi selected
-in its **Devices** table, and is a command as well.
+Each step below is on the workshop's **Set up a Pi** page, for the Pi chosen
+at the top of that page, and is a command as well.
 
 ## 1. The card
 
@@ -90,7 +90,7 @@ that address.
 ## 2. The system and the console
 
 The Pi needs internet access, for its packages. On the page, choose
-**Set it up**; as a command:
+**Install the console** (step 5); as a command:
 
 ```sh
 node tools/device.cjs provision chirky-shed
@@ -141,8 +141,7 @@ Give each Pi a unique name before its first start: `chirky-shed`,
 Do not rely on automatic name-conflict suffixes. Each Pi has its own SSH host
 identity; the same development-computer public key can be authorised on each.
 
-The workshop lists every Pi you give it and acts on the one selected in its
-**Devices** table. Put each Pi and your key in the gitignored
+The workshop lists every Pi you give it on its **Consoles** page. Put each Pi and your key in the gitignored
 `workshop/config.local.json`, preserving any other local options you need:
 
 ```json
@@ -283,9 +282,9 @@ connection is verified.
 
 After setting up, systemd starts `chirky-host` at boot and restarts it after
 a failure. `config/host.conf` selects `boot_game=launcher` or a game id.
-The workshop's **Start with** selector updates that setting.
+**Starts with**, on a console's page in the workshop, updates that setting.
 
-The workshop's **Install on Pi** (`node tools/device.cjs deploy <name>`)
+The workshop's **Update** (`node tools/device.cjs deploy <name>`)
 copies the build made on the developer's computer and restarts what changed;
 it does not change the Pi's name or network settings and it preserves the
 Pi's own configuration. Setting a Pi up again reapplies the system's

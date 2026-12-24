@@ -4,141 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Chirky Workshop</title>
-  <meta name="description" content="Chirky Workshop: local editors, browser playtesting and Pi administration.">
+  <meta name="description" content="Chirky Workshop: your consoles, your games and setting up a new Pi.">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-      <div><h1>Chirky Workshop</h1><p>The Chirky Joybox</p></div>
-    </div>
-    <div class="connection"><span id="statusDot" class="status-dot"></span><span id="connectionText">Checking Pi…</span></div>
+  <header class="site">
+    <a class="name" href="#/consoles">Chirky Workshop</a>
+    <nav aria-label="Workshop">
+      <a href="#/consoles" data-nav="consoles">Consoles</a>
+      <a href="#/games" data-nav="games">Games</a>
+      <a href="#/setup" data-nav="setup">Set up a Pi</a>
+    </nav>
+    <span class="project" id="projectBuild" title="The build of the project on this computer as it is now"></span>
   </header>
-
-  <nav class="page-nav" aria-label="Workshop"><a href="#console" data-page-link="console">Console</a><a href="#launcher" data-page-link="launcher">Launcher</a><a href="#setup" data-page-link="setup">Set up a Pi</a><a href="#edit" data-page-link="edit">Edit</a><a href="/play/?update" target="chirky-play">Play in browser</a></nav>
-  <main>
-    <p id="actionStatus" class="action-status" role="status" aria-live="polite">Ready.</p>
-    <div data-page="console" class="workshop-page">
-      <div class="page-heading"><h2>Devices</h2><p>Every console this workshop knows, and the build each is running.</p></div>
-      <section class="panel devices-panel">
-        <div class="panel-head"><div><span class="eyebrow">This checkout</span><h2 id="treeBuild">—</h2></div><button id="refreshDevicesBtn" class="button compact">Refresh</button></div>
-        <div class="devices-scroll"><table class="devices"><thead><tr><th scope="col">Device</th><th scope="col">Build</th><th scope="col">Updates</th><th scope="col">Showing</th><th scope="col">TV</th><th scope="col">Sound</th><th scope="col">Picture</th></tr></thead><tbody id="deviceRows"><tr><td colspan="7">Looking for consoles…</td></tr></tbody></table></div>
-        <p class="help-text">Select a Pi to use it for everything below. A build marked current matches this checkout as it is now. A console that is following takes each change to the project as it is saved; one that is not keeps its build.</p>
-        <pre id="liveStatus" class="live-status" hidden></pre>
-      </section>
-      <div class="page-heading"><h2>Console</h2><p>See and control what’s running on <span id="selectedDeviceName">the Pi</span>.</p></div>
-      <div class="hero-grid">      <article class="panel monitor-panel">
-        <div class="panel-head"><div><span class="eyebrow">CRT output</span><h2>CRT snapshot</h2></div><button id="snapshotBtn" class="button primary">Take snapshot</button></div>
-        <div class="monitor-shell"><div class="screen"><canvas id="snapshotCanvas" width="320" height="240"></canvas><div id="screenEmpty" class="screen-empty">No capture yet</div></div></div>
-        <div class="monitor-meta"><span id="captureName">Still image · update with Take snapshot</span><a id="downloadCapture" class="text-link hidden" download>Download PNG</a></div>
-      </article>
-
-<article class="panel"><div class="panel-head"><div><span class="eyebrow">Current state</span><h2 id="modeTitle">Connecting…</h2></div><span id="modePill" class="pill">offline</span></div>        <dl class="metrics">
-          <div><dt>Output</dt><dd id="outputMode">—</dd></div>
-          <div><dt>Temperature</dt><dd id="temperature">—</dd></div>
-          <div><dt>Health</dt><dd id="powerState">—</dd></div>
-          <div><dt>Uptime</dt><dd id="uptime">—</dd></div>
-        </dl></article></div>
-      <div class="page-heading"><h2>System</h2><p>Startup, installation, and power.</p></div><div class="console-grid">
-        <section class="panel"><div class="panel-head"><h2>Startup</h2></div>        <label class="boot-target"><span>Start with</span><select id="bootGameSelect"><option value="launcher">Game launcher</option></select></label>
-<p class="help-text">Applies on the next boot or console restart. Your current session continues.</p></section>
-        <section class="panel"><div class="panel-head"><h2>Install changes</h2></div><p class="help-text">Build this laptop’s project for the Pi and copy what changed. The game on screen restarts only if its files changed; the console restarts only if the console did.</p><button id="deployBtn" class="button accent">Install on Pi</button></section>
-        <section class="panel"><div class="panel-head"><h2>Restart console</h2></div><p class="help-text">Restart the game and launcher software already installed on the Pi. Opens your startup selection.</p><button id="restartBtn" class="button">Restart console software</button></section>
-        <section class="panel"><div class="panel-head"><h2>Power</h2></div><p class="help-text">Shut down the Pi. You’ll need to power it back on to reconnect.</p><button id="poweroffBtn" class="button danger">Power down Pi</button></section>
-      </div>
-    <details class="panel log-panel"><summary>Diagnostics &amp; logs</summary>
-      <div class="panel-head"><div><span class="eyebrow">Runtime</span><h2>Host log</h2></div><button id="refreshLogsBtn" class="button compact">Refresh</button></div>
-      <pre id="logs">Choose Refresh to read the console log.</pre>
-    </details>
-</div>
-    <div data-page="launcher" class="workshop-page hidden">
-      <div class="page-heading"><h2>Launcher</h2><p>The console menu, controlled from here. Select an item to open it on the Pi.</p></div>
-      <div class="launcher-layout"><section class="panel remote-menu"><div class="panel-head"><h2 id="remoteMenuTitle">Chirky</h2></div><div id="launcherItems"><p class="help-text">Loading menu…</p></div></section>
-      <aside class="panel"><h2>Remote controls</h2><div class="session-actions"><button id="menuBtn" class="button">Show launcher on CRT</button><p>Exit the current game or settings screen.</p></div><div class="session-actions"><button id="reloadBtn" class="button">Restart current game</button></div><div class="session-actions"><button id="configureLauncher" class="button" disabled>Edit launcher</button><p>Names, order, and visibility apply here and on the CRT.</p><p id="launcherSource" class="help-text"></p></div></aside></div>
-      <section id="launcherEditor" class="panel hidden"><div class="panel-head"><h2>Edit launcher</h2><button id="cancelLauncher" class="button">Cancel</button></div><p class="help-text">Move items within each menu, rename them, or hide them. Keep at least one item visible in each menu. Back is always available in Settings.</p><div id="launcherFields"></div><div class="editor-footer"><span id="launcherSaveStatus" role="status"></span><button id="saveLauncher" class="button primary">Apply to console</button></div></section>
-    </div>
-    <div data-page="setup" class="workshop-page hidden">
-      <div class="page-heading"><h2>Set up a Pi</h2><p>Make a Pi with a newly flashed card into a console. This is about <strong id="setupDeviceName">the Pi</strong>, the one selected under Console; a Pi that is not listed there is added to <code>workshop/config.local.json</code> first.</p></div>
-      <div class="console-grid">
-        <section class="panel"><div class="panel-head"><div><span class="eyebrow">Before wiping a card</span><h2>Its settings and saves</h2></div></div>
-          <p class="help-text">A console’s picture calibration, TV and sound choices, controller mappings and saved games live on its card. Keep a copy here before flashing the card, and put it back once the Pi is set up.</p>
-          <div class="button-row"><button id="backupBtn" class="button">Keep a copy</button><button id="restoreBtn" class="button">Put the latest back</button></div>
-          <p id="backupList" class="help-text setup-note">—</p></section>
-        <section class="panel"><div class="panel-head"><div><span class="eyebrow">Step 1 · before its first start</span><h2>The card</h2></div><button id="refreshCardsBtn" class="button compact">Look again</button></div>
-          <p class="help-text">Flash Raspberry Pi OS Lite (64-bit), Trixie, with Raspberry Pi Imager, then put the card back in this computer. This writes the Pi’s name, your SSH key, its network and the CRT’s picture onto it.</p>
-          <label class="setup-field"><span>Card</span><select id="cardSelect"><option value="">No new card found</option></select></label>
-          <label class="setup-field"><span>Wi-Fi network</span><input id="wifiSsid" placeholder="Leave empty for a cable" autocomplete="off"></label>
-          <label class="setup-field"><span>Wi-Fi password</span><input id="wifiPassword" type="password" autocomplete="off"></label>
-          <label class="setup-field"><span>Country</span><input id="wifiCountry" value="GB" maxlength="2" size="3"></label>
-          <button id="prepareCardBtn" class="button primary">Write the card</button></section>
-        <section class="panel setup-run"><div class="panel-head"><div><span class="eyebrow">Step 2 · once it has started</span><h2>The system and the console</h2></div><span id="setupPill" class="pill">not started</span></div>
-          <p class="help-text">Installs the packages the console runs on, sets the picture, sound and name, puts this checkout’s build on it and, when this computer has built it, the console’s own graphics driver. Then it restarts the Pi and checks the result. Nothing is compiled on the Pi, and it is safe to run again on a working one.</p>
-          <label class="setup-field"><span>Reach it at</span><input id="setupConnect" placeholder="Its own name; or an address, if the name is not known yet" autocomplete="off"></label>
-          <label class="setup-check"><input id="setupNewCard" type="checkbox"><span>Its card has been flashed again since this computer last reached it</span></label>
-          <button id="provisionBtn" class="button primary">Set it up</button>
-          <ol id="setupSteps" class="setup-steps"></ol>
-          <details><summary>What it said</summary><pre id="setupLog" class="live-status">—</pre></details></section>
-      </div>
-    </div>
-    <div data-page="edit" class="workshop-page hidden"><div class="page-heading"><h2>Edit</h2><p>Select a game to edit its levels, artwork, and settings on this laptop.</p></div><div id="editGames" class="games-grid"></div></div>
-    <div data-page="game" class="workshop-page hidden"><nav class="breadcrumb" aria-label="Breadcrumb"><a href="#edit">Edit</a><span aria-hidden="true"> / </span><span id="gameBreadcrumb"></span></nav><div class="page-heading"><h2 id="gameTitle"></h2><p>Save locally, playtest in your browser, or send your changes to the Pi.</p></div><img id="gameArtwork" class="game-detail-cover hidden" width="288" height="216" alt=""><div id="gameTools"></div>
-    <section id="editorPanel" class="panel editor-panel hidden">
-      <div class="panel-head"><div><span class="eyebrow">Plain-text settings</span><h2 id="editorTitle">Game configuration</h2></div><button id="closeEditor" class="icon-button" aria-label="Close editor">×</button></div>
-      <textarea id="configEditor" spellcheck="false" aria-label="Game configuration"></textarea>
-      <div class="editor-footer"><span>Saved locally; “Save + reload” also sends it to the Pi.</span><div class="button-row"><button id="saveLocalBtn" class="button">Save locally</button><button id="saveReloadBtn" class="button primary">Save + reload</button></div></div>
-    </section>
-
-    <section id="levelEditorPanel" class="panel level-editor-panel hidden">
-      <div class="panel-head"><div><span id="gridEditorKind" class="eyebrow">Grid editor</span><h2 id="levelEditorTitle">Asset editor</h2></div><button id="closeLevelEditor" class="icon-button" aria-label="Close asset editor">×</button></div>
-      <div class="level-toolbar asset-navigation">
-        <label>Asset <select id="assetSelect" aria-label="Level or animation"></select></label>
-        <label>New asset name <input id="newAssetName" placeholder="e.g. lower-tower" maxlength="63"></label>
-        <button id="duplicateAsset" class="button compact">Duplicate as new asset</button>
-        <button id="levelEarlier" class="button compact">Earlier in campaign</button>
-        <button id="levelLater" class="button compact">Later in campaign</button>
-      </div>
-      <div id="animationControls" class="level-toolbar hidden">
-        <label>Frame <select id="animationFrame" aria-label="Animation frame"></select></label>
-        <button id="addFrame" class="button compact">Add blank frame</button>
-        <button id="duplicateFrame" class="button compact">Duplicate frame</button>
-        <button id="removeFrame" class="button compact">Delete frame</button>
-        <button id="frameEarlier" class="button compact">Move frame left</button>
-        <button id="frameLater" class="button compact">Move frame right</button>
-        <label>Ticks / frame <input id="animationTicks" type="number" min="1" max="600" value="6"></label>
-        <button id="previewAnimation" class="button compact" aria-pressed="false">Play preview</button>
-        <span class="hint">60 ticks = 1 second. Resize applies to every frame.</span>
-      </div>
-      <div class="level-toolbar">
-        <div id="levelTools" class="segmented" aria-label="Drawing tool">
-          <button class="active" data-tool="pencil">Pencil</button><button data-tool="erase">Erase</button><button data-tool="line">Line</button><button data-tool="rectangle">Rectangle</button><button data-tool="fill">Fill</button>
-        </div>
-        <div class="level-history"><button id="undoLevel" class="button compact" disabled>Undo</button><button id="redoLevel" class="button compact" disabled>Redo</button><button id="flipSprite" class="button compact hidden">Flip horizontally</button></div>
-        <label class="zoom-control">Zoom <select id="levelZoom"><option value="12">1.5×</option><option value="16" selected>2×</option><option value="24">3×</option><option value="32">4×</option></select></label>
-      </div>
-      <div class="level-workspace">
-        <aside>
-          <h3 id="gridPaletteTitle">Tiles</h3>
-          <div id="tilePalette" class="tile-palette"></div>
-          <div id="spritePreviewPanel" class="sprite-preview-panel hidden"><h3>Preview</h3><div class="sprite-preview"><canvas id="spritePreview" aria-label="Sprite preview"></canvas></div><span id="spritePreviewSize">—</span></div>
-          <h3 id="gridSizeTitle">Map size</h3>
-          <div class="size-controls"><label>Width <input id="levelWidth" type="number" min="1" max="512"></label><label>Height <input id="levelHeight" type="number" min="1" max="512"></label><button id="resizeLevel" class="button compact">Resize</button></div>
-          <div class="level-help"><strong id="levelCoordinates">—</strong><span id="gridEditorHelp">Each dashed frame is one 320×240 screen.</span></div>
-        </aside>
-        <div id="levelCanvasScroll" class="level-canvas-scroll"><canvas id="levelCanvas" aria-label="Editable level tilemap"></canvas></div>
-      </div>
-      <div class="level-footer">
-        <div><strong id="levelValidation">Asset is valid</strong><span id="levelDirty">No unsaved changes.</span></div>
-        <div class="button-row"><button id="saveLevelLocal" class="button">Save locally</button><button id="saveLevelBrowser" class="button">Save and play in browser</button><button id="saveLevelPlay" class="button primary">Save and play on Pi</button></div>
-      </div>
-    </section>
-
-</div>
-  </main>
-  <script src="/campaign.js"></script>
-  <script src="/app.js"></script>
-  <script src="/asset-editor.js"></script>
-  <script src="/launcher.js"></script>
-  <script src="/setup.js"></script>
+  <main id="page"><p class="muted">Loading…</p></main>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>

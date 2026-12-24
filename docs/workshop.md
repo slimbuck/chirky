@@ -307,7 +307,7 @@ Built.
 
 - A console is either following or pinned. Every console starts pinned,
   and a pinned console is never sent anything. `node tools/device.cjs follow
-  <console>...` (or the checkbox in the workshop's Devices table) starts a
+  <console>...` (or the checkbox on the workshop's Consoles page) starts a
   Pi or a tab following and brings it to the tree as it is at once; `pin`
   stops it. Following is kept by the running workshop, so starting the
   workshop again pins everything.

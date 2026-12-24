@@ -138,7 +138,7 @@ and rebuilds when its headers change.
 
 The workshop separates HTTP/deployment (`server.js`), catalog and validation
 (`editors.js`), general controls (`public/app.js`) and asset interaction/history/
-preview (`public/asset-editor.js`). Existing explicit `editor.json` registrations
+preview (`public/editor.js`). Existing explicit `editor.json` registrations
 for other games remain supported.
 
 ## Verification

@@ -376,8 +376,8 @@ window.animationWorkbench=Object.freeze({get ready(){return ready;},get frame(){
 try{
  const data=await api();schema=data.schema;if(!data.workbench)throw Error('This game has no animation workbench.');
  descriptor=await json(`/api/games/${encodeURIComponent(game)}/animation-workbench`);
- $('balance-link').href='/balance.html?game='+encodeURIComponent(game);$('game-link').href='/play/?update&game='+encodeURIComponent(game);
- const response=await fetch(descriptor.module,{method:'GET'});if(!response.ok)throw Error('Workbench module is missing. Run: wsl make animation-workbench NODE=node.exe');
+ $('balance-link').href='/balance.html?game='+encodeURIComponent(game);$('game-crumb').href='/#/games/'+encodeURIComponent(game);fetch('/api/games').then(r=>r.json()).then(d=>{const found=d.games.find(e=>e.id===game);$('game-crumb').textContent=found?found.name:game;});$('game-link').href='/play/?update&game='+encodeURIComponent(game);
+ const response=await fetch(descriptor.module,{method:'GET'});if(!response.ok)throw Error('The workbench has not been built. In the project folder, run: make animation-workbench');
  factory=(await import(descriptor.module)).default;engines=await Promise.all([factory(),factory()]);
  for(const item of data.characters){const option=document.createElement('option');option.value=item.id;option.textContent=item.name;$('character').append(option);}
  if(!data.characters.length)throw Error('No characters available.');await loadCharacter(data.characters[0].id);

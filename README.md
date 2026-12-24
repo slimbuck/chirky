@@ -124,7 +124,7 @@ SSH/SCP and working key-based SSH access are required.
 
 `make pi` builds the console and every game for the Pi on this machine, in
 seconds, into `build/pi/`. `node tools/device.cjs deploy <name>` (or the
-workshop's **Install on Pi**) builds the tree as it is and copies to that Pi
+workshop's **Update** beside a console) builds the tree as it is and copies to that Pi
 only the files that differ, then restarts no more than is needed: the game
 on screen when only its files changed, the console when the console did.
 `deploy --all` does every Pi; `--build <id>` puts back a build made earlier.
@@ -144,7 +144,7 @@ project as it changes: each save is built and sent, and the game it changed
 starts again a second or three later. A build that fails sends nothing.
 `pin` stops it, and every console starts pinned.
 
-The workshop's **Devices** table, and `node tools/device.cjs list` while the
+The workshop's **Consoles** page, and `node tools/device.cjs list` while the
 workshop is running, show every console and the build each is running:
 
 ```text

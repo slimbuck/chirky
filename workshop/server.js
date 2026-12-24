@@ -115,13 +115,16 @@ function readBootGame() {
   return parseConfig(fs.readFileSync(HOST_CONFIG, "utf8")).boot_game || "launcher";
 }
 
-function writeBootGame(game, sourceText) {
-  fs.mkdirSync(path.dirname(HOST_CONFIG), { recursive: true });
+// A Pi's settings with a different game to start with. The settings are that
+// Pi's own (its controller mappings, picture and sound), so the project's
+// copy, which is only what a new Pi starts from, is neither read into them
+// when the Pi has its own nor changed.
+function withBootGame(game, sourceText) {
   let text = sourceText !== undefined ? sourceText
     : (fs.existsSync(HOST_CONFIG) ? fs.readFileSync(HOST_CONFIG, "utf8") : "");
   if (/^boot_game=.*$/m.test(text)) text = text.replace(/^boot_game=.*$/m, `boot_game=${game}`);
   else text = `${text.trimEnd()}\nboot_game=${game}\n`;
-  fs.writeFileSync(HOST_CONFIG, text.endsWith("\n") ? text : `${text}\n`, "utf8");
+  return text.endsWith("\n") ? text : `${text}\n`;
 }
 
 async function requestBody(request) {
@@ -298,9 +301,12 @@ const routes = {
 
   async status(_request, response, device) {
     try {
-      const result = await ssh(device, `cd ${device.remoteRoot} && cat run/status.json && printf '\\n---\\n' && vcgencmd measure_temp && vcgencmd get_throttled && uptime -p`);
-      const [statusText, diagnostics = ""] = result.stdout.split("\n---\n");
-      json(response, 200, { online: true, name: device.name, host: device.host, status: JSON.parse(statusText), diagnostics });
+      const result = await ssh(device, `cd ${device.remoteRoot} && cat run/status.json && printf '\\n---\\n' && vcgencmd measure_temp && vcgencmd get_throttled && uptime -p` +
+        ` && printf '\\n---\\n' && { sed -n 's/^boot_game=//p' config/host.conf 2>/dev/null || true; }`);
+      const [statusText, diagnostics = "", boot = ""] = result.stdout.split("\n---\n");
+      // What this Pi starts with is its own setting, not the workshop's copy.
+      json(response, 200, { online: true, name: device.name, host: device.host, status: JSON.parse(statusText), diagnostics,
+        bootGame: boot.trim() || "launcher" });
     } catch (error) {
       json(response, 200, { online: false, name: device.name, host: device.host, error: error.message });
     }
@@ -320,8 +326,14 @@ const routes = {
     } catch {
       remoteConfig = undefined;
     }
-    writeBootGame(body.game, remoteConfig);
-    await scp(device, HOST_CONFIG, remote(device, "config/host.conf"));
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "chirky-boot-"));
+    try {
+      const file = path.join(folder, "host.conf");
+      fs.writeFileSync(file, withBootGame(body.game, remoteConfig), "utf8");
+      await scp(device, file, remote(device, "config/host.conf"));
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
     json(response, 200, { ok: true, bootGame: body.game });
   },
 
@@ -369,6 +381,14 @@ const routes = {
     fs.writeFileSync(path.join(CAPTURES, file), png(frame.width, frame.height, frame.rgb));
     json(response, 200, { ok: true, name: file, file: path.join(CAPTURES, file), width: frame.width, height: frame.height,
       url: `/captures/${encodeURIComponent(file)}?t=${Date.now()}`, output: `${name}: ${frame.width}x${frame.height} snapshot in ${path.join(CAPTURES, file)}` });
+  },
+
+  // The same picture to look at, kept nowhere.
+  async screen(_request, response, name) {
+    const frame = await (await links.linked(name)).snapshot();
+    const data = png(frame.width, frame.height, frame.rgb);
+    response.writeHead(200, { "Content-Type": "image/png", "Content-Length": data.length, "Cache-Control": "no-store" });
+    response.end(data);
   },
 
   // A recording of frames (docs/live-profiling.md), kept in build/live-profiles.
@@ -550,6 +570,7 @@ async function handle(request, response) {
       return await routes.provision(request, response, device(), url);
     if (request.method === "GET" && url.pathname === "/api/logs") return await routes.logs(request, response, consoleName());
     if (request.method === "POST" && url.pathname === "/api/snapshot") return await routes.snapshot(request, response, consoleName());
+    if (request.method === "GET" && url.pathname === "/api/screen") return await routes.screen(request, response, consoleName());
 
     let match = /^\/api\/games\/([^/]+)\/characters(?:\/([^/]+))?$/.exec(url.pathname);
     if(match && request.method === "GET")return json(response,200,match[2]?

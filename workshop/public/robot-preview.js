@@ -44,7 +44,7 @@ function frame(now){if(!ready)return;const dt=last?Math.min((now-last)/1000,.1):
 }
 try{
   const settings=await (await request("/api/robot-preview")).json();saved=settings.values;values={...saved};hash=settings.hash;showValues();
-  const {default:createPreview}=await import("/robot-preview/preview.js").catch(()=>{throw Error("Build the viewer first: wsl make robot-preview NODE=node.exe");});
+  const {default:createPreview}=await import("/robot-preview/preview.js").catch(()=>{throw Error("The viewer has not been built. In the project folder, run: make robot-preview");});
   runtime=await createPreview({canvas,locateFile:file=>"/robot-preview/"+file});
   runtime.FS.mkdirTree("games/phosphor-run/assets/models");await model();
   if(!runtime._preview_init())throw Error("Unable to initialize GPU preview.");

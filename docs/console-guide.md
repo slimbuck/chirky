@@ -186,13 +186,23 @@ pkill -USR1 -x chirky-host
 ## Workshop and Pi administration
 
 Start the workshop with `node workshop/server.js` from the repository root,
-then open <http://127.0.0.1:3030/>. **Devices** lists every configured Pi, the
-browser build this workshop serves at `/play/` and the published site, each
-with the build it is running and whether that is this checkout as it is now.
-Select a Pi there to use it for everything else on the page.
-`node tools/device.cjs list` prints the same table, and `--json` the route's
-whole answer (`GET /api/devices`). Every other route that acts on a Pi takes
-`?device=<name>` and uses the first configured device without it.
+then open <http://127.0.0.1:3030/>. It has three places, and every page has
+its own address:
+
+- **Consoles** lists every configured Pi and every browser tab opened from
+  the workshop, each with what it is showing, the build it is running and
+  whether that is this project as it is now. **Update** installs this
+  project's build on one. Opening a console gives its own page (below).
+- **Games** lists the games. Opening one gives its levels, sprites, tools,
+  settings file and data files, and **Play in browser**.
+- **Set up a Pi** is the numbered steps that make a Pi with a newly flashed
+  card into a console (`provision/README.md`).
+
+`node tools/device.cjs list` prints the consoles, and `--json` the route's
+whole answer (`GET /api/devices`), which also has the browser build this
+workshop serves at `/play/` and the published site's. Every route that acts
+on a console takes `?device=<name>` and uses the first configured Pi
+without it.
 
 ### Commands
 
@@ -234,9 +244,9 @@ takes the build the workshop serves now; a Pi is given its builds by
 A console that is **following** takes each change to the project as it is
 saved, with no other step: edit a level, a sound or a line of a game's C,
 and a second or three later the game on that console starts again with it.
-Tick **Updates** beside a console in the Devices table, or use `follow`.
-The workshop builds first and sends nothing if the build fails; `updates`
-and the Devices panel show the compiler's message. A change to the console
+Tick **Update on every change** beside a console on the Consoles page, or
+use `follow`. The workshop builds first and sends nothing if the build
+fails; `updates` and the Consoles page show the compiler's message. A change to the console
 itself restarts the console (a tab loads its page again and returns to its
 game); a change that does not affect what is on screen restarts nothing.
 Every console starts **pinned** and a pinned console is never touched: a
@@ -250,22 +260,35 @@ gives no reply, and `run/status.json` holds the console's current status
 line. A Pi's console must be running a build with the link (any build from
 this checkout); `deploy` works on a console of any age.
 
-**Console** shows the snapshot, current state,
-health, startup, installation, restart, power, and logs. **Launcher** mirrors the
-CRT menu: games, Settings, and Power Down. Browsing its Settings submenu does
-not change the CRT until a screen is selected. **Edit** lists the games and opens
-a dedicated editing page for each.
+A console's own page has, from the top:
 
-**Edit launcher** changes menu names, order, and visibility. **Apply to console**
-saves `config/launcher.conf` on both the laptop and Pi and reloads the menu without
-restarting the running game. Each section must retain at least one visible item. Settings always includes a Back row,
-selected with Primary; Secondary also goes back.
-Names support up to 24 characters using the CRT font. Cancel discards the draft.
-Deployment preserves the Pi’s existing launcher configuration; use Apply to console
-to change it. Missing or invalid configuration falls back to the default menu.
+- **Screen**: the frame as the console drew it, fetched when the page opens
+  and on **Refresh the picture**. **Save this picture** keeps a PNG in
+  `workshop/captures`.
+- **Build**: the build it has beside this project's, **Update**, and whether
+  it is updated on every change.
+- **Play**: back to the launcher, restart the game, start any game, and (a
+  Pi) open one of its settings screens.
+- **Saved games**: what it holds for each game, with **Keep a copy**,
+  **Put it on** and **Erase** (`saves keep|put|clear`).
+- **Startup and launcher menu** (a Pi): what it shows when switched on, and
+  the launcher's own menu.
+- **About** and **Maintenance** (a Pi): its television, sound and picture
+  settings, temperature and driver; restart the console, keep and put back
+  its settings and saves, set it up again, and power down.
+- **Log**: what the console has written.
 
-**Install on Pi** builds the laptop project for the Pi (`make pi`, on the
-laptop) and copies the files that differ to the selected Pi, writing its
+The launcher's menu can be renamed, reordered and hidden item by item.
+**Save the menu** writes `config/launcher.conf` on both the laptop and the Pi
+and reloads the menu without restarting the running game. Each section must
+keep at least one item shown. Settings always includes a Back row, selected
+with Primary; Secondary also goes back. Names are up to 24 characters in the
+CRT font. An install preserves the Pi’s existing launcher configuration;
+save the menu to change it. Missing or invalid configuration falls back to
+the default menu.
+
+**Update** builds the laptop project for the Pi (`make pi`, on the
+laptop) and copies the files that differ to that Pi, writing its
 `build.json` last. It restarts the least that is needed: the game on screen
 when only that game's files changed, the console when the console itself or
 the set of games changed, and nothing when the game on screen is unaffected.
@@ -275,12 +298,12 @@ A game that was on screen when the console restarted is started again.
 checkout made earlier (they are kept in `build/store/` until `make clean`).
 Given a tab's name (`deploy web-1`) it builds the browser console and has
 that tab take it; a tab takes only the tree's build, not an earlier one.
-Saving a game's settings with **Save + reload** and playtesting a level from
+Saving a game's settings with **Save and update** and playtesting a level from
 an editor install the same way. A playtest's start level is written to the
 Pi alone, so after one the Pi reports no build until the next install.
 An install never reads or changes `config/`, `saves/`, `run/` or
 `snapshots/` on the Pi. A compile error stops it before anything is copied.
-**Restart console software** uses the existing Pi build.
+**Restart the console** uses the existing Pi build.
 
 List your Pis in `workshop/config.local.json`; that file is intentionally
 ignored by Git and replaces the checked-in list:
