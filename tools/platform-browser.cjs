@@ -25,8 +25,10 @@ function persistentTextureCount(audit) {
   const sizes=new Set(fonts.map(({width,height})=>`${width}x${height}`));
   assert.equal(fonts.length,sizes.size,'Each font size uploads once per renderer lifetime');
   // The interface service's atlas (docs/ui-service.md) is uploaded by the first
-  // game that draws with it and kept for the renderer's lifetime.
-  const ui=audit.uploads.filter(({width,height})=>width===uiAtlas.width && height===uiAtlas.height);
+  // game that draws with it and kept for the renderer's lifetime. It arrives
+  // with its pixels: a texture a game creates empty to draw into is not it,
+  // whatever its size (Buttonbrook's lighting atlas is 256x64 as well).
+  const ui=audit.uploads.filter(({width,height,pixels})=>pixels && width===uiAtlas.width && height===uiAtlas.height);
   assert(ui.length<=1,'The interface atlas uploads once per renderer lifetime');
   return 1+sizes.size+ui.length; // Launcher mascot, renderer font cache, interface atlas.
 }
@@ -139,7 +141,7 @@ const instrumentation = `(() => {
   const made=new WeakMap();
   {const create=gl.createProgram;gl.createProgram=function(...args){const result=create.apply(this,args);if(hosts(this) && result){made.set(result,audit.programs.length);audit.programs.push(true);}return result;};
    const remove=gl.deleteProgram;gl.deleteProgram=function(program){if(hosts(this) && made.has(program))audit.programs[made.get(program)]=false;return remove.call(this,program);};}
-  const upload=gl.texImage2D;gl.texImage2D=function(...args){if(hosts(this))audit.uploads.push({width:args[3],height:args[4]});return upload.apply(this,args);};
+  const upload=gl.texImage2D;gl.texImage2D=function(...args){if(hosts(this))audit.uploads.push({width:args[3],height:args[4],pixels:args[8]!=null});return upload.apply(this,args);};
   globalThis.AudioBuffer=new Proxy(AudioBuffer,{construct(target,args){const result=Reflect.construct(target,args);audit.buffers.push({length:result.length,rate:result.sampleRate,channels:result.numberOfChannels});return result;}});
   const ac=AudioContext.prototype,create=ac.createBufferSource,decode=ac.decodeAudioData;
   ac.decodeAudioData=function(...args){audit.decodes++;return decode.apply(this,args);};
