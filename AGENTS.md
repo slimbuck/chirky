@@ -103,8 +103,8 @@ Keep implemented behavior distinct from proposals when updating these files.
   pixels, including fractional browser/OS densities.
   Downscale only when a native-size physical frame cannot fit.
 - The browser presents that frame through a CRT simulation by default
-  (`web/crt.js`, `docs/architecture.md`; **Settings → CRT Filter** and **CRT
-  Tube**). It is presentation only: games and the console still draw once, at
+  (`web/crt.js`, `docs/architecture.md`; **Settings → CRT Filter** steps
+  through Sony, Ferguson and Off). It is presentation only: games and the console still draw once, at
   320x240, into the host's scene framebuffer, and the passes run afterwards in
   the same WebGL context at the fitted physical scale. Below 2x, or with the
   filter off, the frame is shown with nearest-neighbour scaling and no shader.

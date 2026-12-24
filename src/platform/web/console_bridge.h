@@ -8,8 +8,8 @@ EM_JS(void,catalog_name,(int index,char *out,int size),{stringToUTF8(Module.onLa
 EM_JS(void,catalog_id,(int index,char *out,int size),{stringToUTF8(Module.onLauncherId(index),out,size);});
 EM_JS(void,launch,(int index),{Module.onLaunch(index);});
 EM_JS(void,stopped,(void),{Module.onStopped();});
-EM_JS(int,crt_state,(int toggle),{return Module.onCRT(toggle);});
-EM_JS(int,tube_state,(int toggle),{return Module.onTube(toggle);});
+/* 0 off, 1 Sony, 2 Ferguson, -1 unavailable; `next` moves to the following choice first. */
+EM_JS(int,crt_state,(int next),{return Module.onCRT(next);});
 EM_JS(void,platform_option,(int option),{Module.onOption(option);});
 EM_JS(int,platform_can_update,(void),{return Module.onCanUpdate()?1:0;});
 EM_JS(void,platform_update_state,(char *out,int size),{stringToUTF8(Module.onUpdateState(),out,size);});
@@ -44,15 +44,17 @@ static void option_service(void *unused,enum console_action action)
 {
     (void)unused;
     if(action==CONSOLE_CRT)crt_state(1);
-    else if(action==CONSOLE_TUBE)tube_state(1);
     else platform_option(action);
 }
 /* How the last Update went, beside its row. */
 static const char *setting_value_service(void *unused,enum console_action action)
 {
     static char state[48];(void)unused;
-    if(action==CONSOLE_CRT)return crt_state(0)?"On":"Off";
-    if(action==CONSOLE_TUBE)return tube_state(0)?"Sony":"Ferguson";
+    if(action==CONSOLE_CRT) {
+        static const char *const choices[]={"Off","Sony","Ferguson"};
+        int choice=crt_state(0);
+        return choice>=0 && choice<3?choices[choice]:NULL;
+    }
     if(action!=CONSOLE_UPDATE)return NULL;
     platform_update_state(state,sizeof(state));
     return *state?state:NULL;

@@ -4,12 +4,13 @@
 const $=selector=>document.querySelector(selector);
 const canvas=$("#screen");
 const nativeSize={width:canvas.width,height:canvas.height};
-const crtKey="chirky.crt.v1";
-let crtEnabled=true;
-try{crtEnabled=localStorage.getItem(crtKey)!=="off";}catch{}
-function setCRT(enabled,save=true){
-  crtEnabled=enabled;
-  if(save)try{localStorage.setItem(crtKey,enabled?"on":"off");}catch{}
+// Settings → CRT Filter: off, or the tube the filter imitates. One saved choice.
+const crtKey="chirky.crt.v1",crtModes=["off","sony","ferguson"];
+let crtMode="sony";
+try{const saved=localStorage.getItem(crtKey);if(crtModes.includes(saved))crtMode=saved;}catch{}
+function setCRT(mode,save=true){
+  crtMode=mode;
+  if(save)try{localStorage.setItem(crtKey,mode);}catch{}
   resizePlayer();
 }
 const inputNames=["Left","Right","Up","Down","Primary","Secondary","Start","Menu"];
@@ -75,7 +76,7 @@ function resizePlayer(){
   const scale=physicalScale/density;
   // Only the final CRT pass uses the physical grid. The original presentation
   // keeps a native drawing buffer, including when a full row cannot fit.
-  const output=crtEnabled && physicalScale>=2?physicalScale:1;
+  const output=crtMode!=="off" && physicalScale>=2?physicalScale:1;
   if(canvas.width!==w*output)canvas.width=w*output;
   if(canvas.height!==h*output)canvas.height=h*output;
   canvas.style.width=`${w}px`;canvas.style.height=`${h}px`;
@@ -111,5 +112,5 @@ function watchPixelDensity(){
 }
 watchPixelDensity();
 resizePlayer();
-window.ChirkyShell={nativeSize,setCRT,get crtEnabled(){return crtEnabled;},playerKeysConflict,inputNames,defaultKeys,settingsKey,validKeys,keyName,renderInputSettings,initialSettings,resizePlayer};
+window.ChirkyShell={nativeSize,setCRT,crtModes,get crtMode(){return crtMode;},playerKeysConflict,inputNames,defaultKeys,settingsKey,validKeys,keyName,renderInputSettings,initialSettings,resizePlayer};
 })();

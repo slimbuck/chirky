@@ -675,25 +675,17 @@ document.querySelectorAll("[data-button]").forEach(button=>{
   button.oncontextmenu=event=>event.preventDefault();
 });
 let crt;
-const tubeKey="chirky.crt.tube.v1";
-let sonyTube=true;
-try{sonyTube=localStorage.getItem(tubeKey)!=="ferguson";}catch{}
-function onTube(toggle){
-  if(toggle){
-    sonyTube=!sonyTube;
-    try{localStorage.setItem(tubeKey,sonyTube?"sony":"ferguson");}catch{}
-  }
-  return Number(sonyTube);
-}
-function onCRT(toggle){
+// The console's CRT Filter row: 0 off, 1 Sony, 2 Ferguson, or -1 when the
+// filter cannot run here. `next` moves to the following choice first.
+function onCRT(next){
   if(!crt)return -1;
-  const display=window.ChirkyShell;
-  if(toggle)display.setCRT(!display.crtEnabled);
-  return Number(display.crtEnabled);
+  const display=window.ChirkyShell,modes=display.crtModes;
+  if(next)display.setCRT(modes[(modes.indexOf(display.crtMode)+1)%modes.length]);
+  return modes.indexOf(display.crtMode);
 }
 function render(ms=0){
   if(crt && canvas.width>crt.width)
-    return crt.render(runtime,ms,navigator.maxTouchPoints>0,sonyTube);
+    return crt.render(runtime,ms,navigator.maxTouchPoints>0,window.ChirkyShell.crtMode==="sony");
   crt?.reset();
   runtime._web_render();
 }
@@ -779,10 +771,10 @@ async function createModule({default:create},wasmBinary){
         crt=createCRT(displayContext,window.ChirkyShell.nativeSize);
       }catch(error){
         console.warn("CRT filter unavailable",error);
-        window.ChirkyShell.setCRT(false,false);
+        window.ChirkyShell.setCRT("off",false);
       }
     },
-    onCRT,onTube,onSound:playSound,onAssetReady:prepareAssetSound,onAssetSound:playAssetSound,onSamples:playSamples,onVoiceStop:stopVoice,onAssetAwaited:file=>awaited.has(file),
+    onCRT,onSound:playSound,onAssetReady:prepareAssetSound,onAssetSound:playAssetSound,onSamples:playSamples,onVoiceStop:stopVoice,onAssetAwaited:file=>awaited.has(file),
     onDirectorConnect,onDirectorDisconnect,onDirectorEvent,onDirectorState,
     onLauncherCount:()=>ids.length,onLauncherName:index=>titles[ids[index]],onLauncherId:index=>ids[index],
     onDiagnostic:index=>catalog[index].role==="diagnostic",

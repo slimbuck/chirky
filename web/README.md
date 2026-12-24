@@ -297,13 +297,13 @@ Launcher order comes from each `game.conf`'s optional `launcher_order` integer
   that fits its slot at 4:3. CSS sizes can still be fractional on high-density
   displays. Browser zoom and density changes recalculate the fit. If even
   1x cannot fit, the display downscales.
-- **Settings → CRT Filter** toggles CRT simulation for menus and games.
-  **Settings → CRT Tube** switches between two flat 14-inch TV profiles.
-  Sony (default) uses a tighter beam and continuous RGB stripes. Ferguson
+- **Settings → CRT Filter** is one choice for menus and games: Sony (default),
+  Ferguson or Off. The two tubes are flat 14-inch TV profiles.
+  Sony uses a tighter beam and continuous RGB stripes. Ferguson
   uses staggered slots and focus tuned against photos of the actual screen.
-  Both use the same colour response. The filter and tube choices are saved
-  independently under `chirky.crt.v1` and `chirky.crt.tube.v1` in localStorage.
-  Turning the filter off restores nearest-neighbour scaling.
+  Both use the same colour response. The choice is saved as `sony`,
+  `ferguson` or `off` under `chirky.crt.v1` in localStorage.
+  Off restores nearest-neighbour scaling.
 - The effect adapts to physical pixels. Below 2x, the original image is
   preserved. At 2x the beam softens edges without a mask. At 3x the player
   resolves RGB stripes. At 4x and above it can resolve staggered slot gaps.

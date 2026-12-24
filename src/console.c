@@ -25,10 +25,7 @@ void chirky_console_catalog(struct chirky_console *c,const struct console_game *
         launcher_add(&c->launcher,games[i].id,games[i].name,i,true);
     if(caps&CONSOLE_CAN_FULLSCREEN)launcher_add(&c->launcher,"fullscreen","Full Screen",CONSOLE_FULLSCREEN,true);
     if(caps&CONSOLE_CAN_SOUND)launcher_add(&c->launcher,"sound","Mute / Unmute",CONSOLE_SOUND,true);
-    if(caps&CONSOLE_CAN_CRT) {
-        launcher_add(&c->launcher,"crt","CRT Filter",CONSOLE_CRT,true);
-        launcher_add(&c->launcher,"tube","CRT Tube",CONSOLE_TUBE,true);
-    }
+    if(caps&CONSOLE_CAN_CRT)launcher_add(&c->launcher,"crt","CRT Filter",CONSOLE_CRT,true);
     if(caps&CONSOLE_CAN_UPDATE)launcher_add(&c->launcher,"update","Update",CONSOLE_UPDATE,true);
     c->selected_game=c->settings_option=0;
     c->menu_offset=c->menu_velocity=0;

@@ -452,9 +452,8 @@ int main(void)
     chirky_console_open(&web.console,CONSOLE_SETTINGS);
     web.console.settings_option=4;tap(&web,CHIRKY_BUTTON_PRIMARY);
     assert(web.actions==1 && chirky_console_screen(&web.console)==SCREEN_SETTINGS);
-    const struct launcher_item *tube=launcher_at(&web.console.launcher,true,5);
-    assert(tube && tube->action==CONSOLE_TUBE && !strcmp(tube->label,"CRT Tube"));
-    tap(&web,CHIRKY_BUTTON_DOWN);tap(&web,CHIRKY_BUTTON_PRIMARY);
-    assert(web.actions==2 && web.console.settings_option==5);
+    assert(launcher_count(&web.console.launcher,true)==5);
+    tap(&web,CHIRKY_BUTTON_PRIMARY);
+    assert(web.actions==2 && web.console.settings_option==4);
     puts("Console: same navigation, mapping, release gates, pause, diagnostics and load failures across platform capabilities.");
 }
