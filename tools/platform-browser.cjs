@@ -273,6 +273,8 @@ async function main() {
         // but wait for the HTML bootstrap before inspecting its painted layout.
         await waitFor(`!!window.ChirkyShell`);
         assert(await page.eval(`(()=>{const e=document.querySelector('#startup');return e && !e.hidden && getComputedStyle(e).display!=='none' && e.getBoundingClientRect().height>0 && document.querySelector('#startup-percent').textContent==='0%';})()`),'Progress must be visible before player JavaScript downloads');
+        // The slot-frequency checks below measure the Ferguson tube.
+        await page.eval('localStorage.setItem("chirky.crt.tube.v1","ferguson")');
         const firstPaint=await page.eval(measure);
         const firstShot=await page.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
         fs.writeFileSync(path.join(out,`${label}-first-paint.png`),Buffer.from(firstShot.data,'base64'));
@@ -784,9 +786,9 @@ async function main() {
         assert.equal(await page.eval('localStorage.getItem("chirky.crt.v1")'),'on');
         assert.equal(await page.eval('document.querySelector("#screen").width'),Math.round(filtered.rect.width));
         await key('ArrowDown','ArrowDown',40);await key('KeyQ','q',81);
-        assert.equal(await page.eval('localStorage.getItem("chirky.crt.tube.v1")'),'sony');
-        const sony=await capture('crt-sony');
-        assert.deepEqual(sony.rect,filtered.rect);
+        assert.equal(await page.eval('localStorage.getItem("chirky.crt.tube.v1")'),'ferguson');
+        const ferguson=await capture('crt-ferguson');
+        assert.deepEqual(ferguson.rect,filtered.rect);
         report.checks.push('CRT toggle and tube selection keep the same layout');
         await key('KeyM','m',77);
         // Leaving Settings preserves its launcher row; scroll back to the game.
@@ -889,7 +891,7 @@ async function main() {
         assert.equal(await page.eval('JSON.parse(localStorage.getItem("chirky.inputs.v1")).keys[4]'),'KeyQ');
         assert.equal(await page.eval('document.querySelector("#key-help-4").textContent'),'Q','Keyboard guide must restore the saved mapping');
         assert.equal(await page.eval('Object.values(JSON.parse(localStorage.getItem("chirky.controllers.v2"))).length'),1);
-        assert.equal(await page.eval('localStorage.getItem("chirky.crt.tube.v1")'),'sony');
+        assert.equal(await page.eval('localStorage.getItem("chirky.crt.tube.v1")'),'ferguson');
         await capture('restarted');
         report.lifecycle=await page.eval('JSON.parse(sessionStorage.getItem("platform-browser-lifecycle")||"[]")');
         assert(report.lifecycle.filter(e=>e.event==='destroy-end').length>=2);

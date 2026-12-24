@@ -177,7 +177,7 @@ too small for a native-size physical frame use fractional downscaling.
 pass targets the [RGBerry configuration](../provision/rgbberry-config.txt),
 which specifies progressive RGB666 with a 6.4 MHz pixel clock, 407 clocks per
 line and 262 lines per frame. Browser simulation stays at 60 ticks per second.
-Both tube profiles keep straight edges and the whole frame. The default
+Both tube profiles keep straight edges and the whole frame. The
 Ferguson profile uses the repeating pattern measured in RAW photographs of
 the 14-inch set. In the closest wordmark shot, the 16-source-pixel letter
 spacing spans about 385 half-resolution sensor samples and a colour triad
@@ -186,8 +186,8 @@ and 15.8 per slot vertically. The shader uses rounded ratios of 1.52 and
 1.67 cycles per source pixel and attenuates them for the output pixel
 footprint. At 3x it substitutes a faint grid-aligned triad. Below 3x the
 mask disappears. Dark areas have more pronounced scanlines than bright
-lettering. The Sony option uses an estimated aperture grille and tighter
-focus. Neither preset copies camera white balance, shutter bands or clipping.
+lettering. Sony is the default and uses an estimated aperture grille with
+tighter focus. Neither preset copies camera white balance, shutter bands or clipping.
 Colours, diffusion strength and decay times are visual estimates.
 
 At 2x physical scale or higher, the shared renderer draws the game and console

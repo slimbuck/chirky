@@ -299,9 +299,9 @@ Launcher order comes from each `game.conf`'s optional `launcher_order` integer
   1x cannot fit, the display downscales.
 - **Settings → CRT Filter** toggles CRT simulation for menus and games.
   **Settings → CRT Tube** switches between two flat 14-inch TV profiles.
-  Ferguson (default) uses staggered slots and focus tuned against photos of
-  the actual screen. Sony is an alternative with a tighter beam and continuous
-  RGB stripes. Both use the same colour response. The filter and tube choices are saved
+  Sony (default) uses a tighter beam and continuous RGB stripes. Ferguson
+  uses staggered slots and focus tuned against photos of the actual screen.
+  Both use the same colour response. The filter and tube choices are saved
   independently under `chirky.crt.v1` and `chirky.crt.tube.v1` in localStorage.
   Turning the filter off restores nearest-neighbour scaling.
 - The effect adapts to physical pixels. Below 2x, the original image is

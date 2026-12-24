@@ -36,15 +36,18 @@ test('CRT defaults on, restores the preference and tolerates unavailable storage
   assert.equal(p.run('onCRT(0)'),0);
   assert.equal(p.storage.get('chirky.crt.v1'),'on','fallback preserves the saved choice');
 });
-test('tube selection is independent of the filter switch and survives a reload',()=>{
-  const p=player();
-  assert.equal(p.run('onTube(0)'),0);
-  assert.equal(p.run('onTube(1)'),1);
-  assert.equal(p.storage.get('chirky.crt.tube.v1'),'sony');
+test('Sony is the default and either tube selection survives a reload independently of the filter',()=>{
+  const key='chirky.crt.tube.v1',p=player();
+  assert.equal(p.run('onTube(0)'),1);
+  assert(!p.storage.has(key));
+  assert.equal(player(null,{[key]:'unknown'}).run('onTube(0)'),1);
+  assert.equal(p.run('onTube(1)'),0);
+  assert.equal(p.storage.get(key),'ferguson');
   const second=player(null,Object.fromEntries(p.storage));
-  assert.equal(second.run('crt={};onCRT(1);onTube(0)'),1);
-  assert.equal(second.run('onTube(1)'),0);
-  assert.equal(second.storage.get('chirky.crt.tube.v1'),'ferguson');
+  assert.equal(second.run('crt={};onCRT(1);onTube(0)'),0);
+  assert.equal(second.run('onTube(1)'),1);
+  assert.equal(second.storage.get(key),'sony');
+  assert.equal(player(null,Object.fromEntries(second.storage)).run('onTube(0)'),1);
 });
 test('CRT quality responds to sustained missed frames with a recovery delay',()=>{
   const sample=vm.runInNewContext(fs.readFileSync(require.resolve('../web/crt.js'),'utf8')+'\ncrtQuality()');

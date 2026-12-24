@@ -676,8 +676,8 @@ document.querySelectorAll("[data-button]").forEach(button=>{
 });
 let crt;
 const tubeKey="chirky.crt.tube.v1";
-let sonyTube=false;
-try{sonyTube=localStorage.getItem(tubeKey)==="sony";}catch{}
+let sonyTube=true;
+try{sonyTube=localStorage.getItem(tubeKey)!=="ferguson";}catch{}
 function onTube(toggle){
   if(toggle){
     sonyTube=!sonyTube;
