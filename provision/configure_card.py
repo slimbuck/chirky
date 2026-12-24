@@ -18,11 +18,13 @@ RGBERRY_BLOCK = (ROOT / "provision" / "rgbberry-config.txt").read_text(encoding=
 
 def arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Prepare a Chirky Trixie SD card.")
-    parser.add_argument("--drive", "-d", default="E:", help="Mounted boot partition (default: E:)")
+    parser.add_argument("--drive", "-d", default="E:" if os.name == "nt" else "/Volumes/bootfs",
+                        help="Mounted boot partition (default: E: on Windows, /Volumes/bootfs elsewhere)")
     parser.add_argument("--hostname", default="chirky")
     parser.add_argument("--user", default="retro")
     parser.add_argument("--address", help="Optional static Ethernet IPv4/CIDR (default: DHCP)")
-    parser.add_argument("--wifi-ssid", help="Wi-Fi network name; prompts privately for its password")
+    parser.add_argument("--wifi-ssid", help="Wi-Fi network name; its password is asked for privately, "
+                        "or read from CHIRKY_WIFI_PASSWORD in the environment")
     parser.add_argument("--wifi-country", help="Two-letter Wi-Fi country code, e.g. GB")
     parser.add_argument("--keep-imager-config", action="store_true",
                         help="Preserve Imager user-data and network-config, including Wi-Fi")
@@ -146,7 +148,8 @@ def main() -> None:
         key = key_path.read_text(encoding="utf-8").strip()
     password = None
     if args.wifi_ssid:
-        password = getpass.getpass(f"Wi-Fi password for {args.wifi_ssid}: ")
+        # Chirky Workshop gives the password this way, so it is never an argument.
+        password = os.environ.get("CHIRKY_WIFI_PASSWORD") or getpass.getpass(f"Wi-Fi password for {args.wifi_ssid}: ")
         if not (8 <= len(password.encode("utf-8")) <= 63 or
                 re.fullmatch(r"[0-9a-fA-F]{64}", password)):
             raise SystemExit("Use an 8–63-byte Wi-Fi passphrase or a 64-digit hexadecimal PSK.")
@@ -158,7 +161,7 @@ def main() -> None:
         configure_user(boot, args.hostname, args.user, key)
         print(f"Prepared {boot}: {args.hostname}.local, {args.user}, Ethernet {args.address or 'DHCP'}")
     print("RGBerry 320x240p60 configured. Wi-Fi credentials, if supplied, are stored on the card.")
-    print("Eject the card, boot the Pi, then run provision/install.ps1 from the laptop.")
+    print("Eject the card, start the Pi with it, then set it up from Chirky Workshop.")
 
 
 if __name__ == "__main__":

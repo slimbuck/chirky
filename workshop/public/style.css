@@ -141,3 +141,14 @@ button:focus-visible,a:focus-visible,select:focus-visible { outline:2px solid va
 .game-detail-cover.hidden { display:none; }
 
 .game-cover, .game-detail-cover { image-rendering:pixelated; }
+
+.setup-field { display:grid; grid-template-columns:120px 1fr; align-items:center; gap:10px; margin:0 0 10px; color:var(--muted); font-size:12px; }
+.setup-field input,.setup-field select { min-width:0; padding:7px 9px; color:var(--ink); background:#10181b; border:1px solid var(--line); border-radius:7px; }
+.setup-check { display:flex; gap:8px; align-items:center; margin:0 0 14px; color:var(--muted); font-size:12px; }
+.setup-note { margin:14px 0 0; }
+.setup-run { grid-column:1 / -1; }
+.setup-steps { list-style:none; margin:18px 0 12px; padding:0; display:grid; gap:8px; }
+.setup-steps li { display:grid; grid-template-columns:74px 1fr; gap:10px; align-items:start; }
+.setup-steps li p { margin:3px 0 0; color:var(--muted); font-size:12px; white-space:pre-wrap; }
+.setup-steps .pill.failed { background:#4a2020; color:var(--red); }
+.setup-steps .pill.running { background:#1d3a44; color:var(--cyan); }

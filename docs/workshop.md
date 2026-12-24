@@ -69,7 +69,7 @@ way it travels and one thing that identifies it.
 | Game data | The repository, by hand or through an editor | A build, often of one file | Restarts that game, or reloads the data where the game supports it | Build identity; the game's data digest | 4, 5 |
 | Saved data | The console, by playing | Nothing, unless a developer copies a save over the link | Uses it | Game, record name and the version the game wrote in it | 3 |
 | Device settings (calibration, television, sound output, button mapping, launcher order) | The console's own Settings | Nothing | Uses them | Reported in the devices list | 1 |
-| The Pi's system (operating system, graphics driver, service) | `provision/`, `deploy/`, `tools/pi-mesa` | Provisioning, by hand and rarely | Restarts | Reported in the link's `hello` | Later |
+| The Pi's system (operating system, graphics driver, service) | `provision/`, `deploy/`, `tools/pi-mesa` | Provisioning, from the workshop and rarely | Restarts | Reported in the link's `hello` | Later |
 
 Three rules follow from the table.
 
@@ -175,7 +175,7 @@ changed.
 
 ### 2. Build for the Pi on the developer's machine
 
-Done, except provisioning (below). `README.md` and `docs/console-guide.md`
+Done, provisioning included (below). `README.md` and `docs/console-guide.md`
 describe the commands, `docs/architecture.md` ("Build identity") the build
 store and what a deploy owns.
 
@@ -222,10 +222,15 @@ store and what a deploy owns.
   folder beside the console's, and reports each.
 - `sh tools/setup.sh` checks or fetches the compilers; see "Setting up".
 
-Not done: provisioning a new Pi (`provision/`) still copies source and
-compiles there. It should prepare the system only, and leave the console to
-a deploy, which already installs onto a Pi that has nothing. Until then a
-new Pi needs `build-essential` and one slow first build.
+Provisioning a new Pi follows the same rule since 2026-12-24
+(`workshop/provision.js`, `provision/README.md`): the workshop writes the
+card, sets up the Pi's system over SSH (`provision/provision-pi.sh`: packages,
+picture, sound, name, network; no compiler), then installs the console with
+an ordinary deploy, which already installs onto a Pi that has nothing, and
+the console's graphics driver when this machine has built it. It is the
+**Set up a Pi** page and `node tools/device.cjs cards | card | provision |
+backup | restore`. Tried on a working console; a card flashed from nothing
+is the test still to make.
 
 Left on Pis installed before this stage: their source tree, which a deploy
 neither uses nor removes.

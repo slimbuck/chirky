@@ -62,9 +62,9 @@ function findDevice(config, name) {
 }
 
 // input: bytes for the program's standard input, when it reads any.
-function command(program, args, timeoutMs = 20_000, { input, cwd } = {}) {
+function command(program, args, timeoutMs = 20_000, { input, cwd, env } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(program, args, { windowsHide: true, cwd });
+    const child = spawn(program, args, { windowsHide: true, cwd, env });
     child.stdin.on("error", () => { /* the program ended without reading it all */ });
     child.stdin.end(input ?? "");
     const stdout = [];

@@ -32,7 +32,8 @@ DHCP; each request names the Pi it is about. Multiple Pis need unique
 hostnames; the workshop is not a device-discovery service. `make pi` builds
 the console and every game for the Pi on the developer's machine; the
 workshop copies the files that differ to a Pi and writes that Pi's
-`build.json` last. A Pi compiles nothing: never copy source to one or run
+`build.json` last. A new Pi is set up from the workshop as well (its card,
+its system, then a deploy: `provision/README.md`). A Pi compiles nothing: never copy source to one or run
 `make` there to install a change. `node tools/device.cjs list` shows the build every console
 is running. While the workshop runs it keeps a link to every console, each
 Pi and each browser tab opened from its `/play/` (`web-1`, ...), and the

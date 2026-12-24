@@ -172,26 +172,22 @@ launcher editing, snapshots and other Pi controls.
 
 Start with the [Pi provisioning guide](provision/README.md) for Raspberry Pi OS
 Lite **64-bit Trixie (Debian 13)**, DHCP/Wi-Fi setup, packages, hardware
-permissions, RGBerry display timings and automatic startup. Its supplied
-card/install workflow uses PowerShell on Windows.
+permissions, RGBerry display timings and automatic startup. A Pi is set up
+from Chirky Workshop's **Set up a Pi** page (or `node tools/device.cjs
+provision <name>`): the card, the Pi's system, then the console by a deploy.
 
-On a configured Pi, from the checkout root:
-
-```sh
-make
-./build/chirky-host
-```
-
-`make` builds the host and all native game modules. The native host uses
-DRM/KMS, GBM/EGL and OpenGL ES directly, with evdev input and ALSA audio.
-It needs access to the display and input devices; this is a Linux console
+A Pi has no compiler and no source. The console and every game are built
+for it on the developer's computer (`make pi`) and installed by the workshop
+(`node tools/device.cjs deploy <name>`); setting a Pi up installs the
+DRM/Mesa and sound libraries the console runs on. The native host uses
+DRM/KMS, GBM/EGL and OpenGL ES directly, with evdev input and ALSA audio, and
+needs access to the display and input devices: it is a Linux console
 application without a desktop window system. Use the browser build for
 desktop play on macOS or Windows.
 
-The native build links versioned DRM/Mesa runtime libraries; provisioning
-installs these and the C build tools. Rebuild the host and games together when
-the game ABI changes. Once installed as a service, the Pi boots to the launcher
-by default and needs no development computer attached.
+Rebuild the host and games together when the game ABI changes; `make pi`
+does. Once installed as a service, the Pi boots to the launcher by default
+and needs no development computer attached.
 
 The host draws with the system's Mesa. A Pi 3 can instead be given the
 console's own build of its GPU driver, which differs in one constant and is

@@ -9,6 +9,7 @@ const store = require("../tools/build-store.cjs");
 const deploy = require("./deploy");
 const {Links, png} = require("./link");
 const saves = require("./saves");
+const provision = require("./provision");
 const {Live, watch} = require("./live");
 const {Site} = require("./site");
 const {readConfig, findDevice, command, ssh, scp, remote, describe} = require("./devices");
@@ -282,6 +283,10 @@ function install(device, id) {
     return done;
   });
 }
+// Setting a Pi up from a new card (./provision.js): its console is put on by
+// the same install as any other.
+const provisioner=new provision.Provisioner({install:device=>install(device)});
+
 // A Pi whose files are about to stop matching any one build says so by
 // having no build.json, rather than by naming a build it no longer is.
 const unstampDevice=device=>ssh(device,`rm -f ${device.remoteRoot}/build.json`);
@@ -376,6 +381,33 @@ const routes = {
     fs.writeFileSync(file, JSON.stringify(profile) + "\n");
     json(response, 200, { ok: true, file, valid: profile.valid, frames: profile.frames, missed: profile.missed,
       output: `${name}: ${profile.frames} frames recorded${profile.valid ? "" : " (not valid: see the file)"}, ${profile.missed} missed, in ${file}` });
+  },
+
+  // A new Pi: its card, its system and console, and a console's own files
+  // kept and put back (./provision.js).
+  async provision(request, response, device, url) {
+    const get = request.method === "GET", post = request.method === "POST";
+    if (get && url.pathname === "/api/provision")
+      return json(response, 200, { device: device.name, host: device.host, job: provisioner.job(device.name),
+        driverBuilt: provision.mesaBuilt(), backups: provision.kept(device.name) });
+    if (post && url.pathname === "/api/provision") {
+      const job = provisioner.start(device, await requestBody(request));
+      // When it ends the Pi has started again: listen to it again.
+      const watch = setInterval(() => { if (job.finishedAt) { clearInterval(watch); links.retry(device.name); } }, 2000);
+      return json(response, 202, { ok: true, job });
+    }
+    if (get && url.pathname === "/api/provision/cards") return json(response, 200, { cards: provision.cards() });
+    if (post && url.pathname === "/api/provision/card") {
+      const body = await requestBody(request);
+      return json(response, 200, { ok: true, ...await provision.prepareCard(device, body.volume, body.wifi) });
+    }
+    if (post && url.pathname === "/api/backup") return json(response, 200, { ok: true, ...await provision.backup(device) });
+    if (post && url.pathname === "/api/restore") {
+      const done = await provision.restore(device, url.searchParams.get("stamp") || undefined);
+      links.retry(device.name);
+      return json(response, 200, { ok: true, ...done });
+    }
+    json(response, 404, { error: "not found" });
   },
 
   async saves(request, response, name, action, url) {
@@ -514,6 +546,8 @@ async function handle(request, response) {
     if (/^\/api\/saves(\/(kept|keep|put|clear))?$/.test(url.pathname)) return await routes.saves(request, response, consoleName(), url.pathname.split("/")[3], url);
     if (request.method === "POST" && url.pathname === "/api/deploy") return await routes.deploy(request, response, consoleName(), url.searchParams.get("build"));
     if (request.method === "POST" && url.pathname === "/api/restart") return await routes.restart(request, response, device());
+    if (url.pathname.startsWith("/api/provision") || url.pathname === "/api/backup" || url.pathname === "/api/restore")
+      return await routes.provision(request, response, device(), url);
     if (request.method === "GET" && url.pathname === "/api/logs") return await routes.logs(request, response, consoleName());
     if (request.method === "POST" && url.pathname === "/api/snapshot") return await routes.snapshot(request, response, consoleName());
 

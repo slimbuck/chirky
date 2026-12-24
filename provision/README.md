@@ -1,122 +1,143 @@
-# Installing and finding a Chirky Pi
+# Setting up and finding a Chirky Pi
 
 Use **Raspberry Pi OS Lite (64-bit), Trixie (Debian 13)** with Raspberry Pi
-Imager. This is the tested OS for the Pi 3B+ and RGBerry SCART hardware; the
-installer checks for Trixie. These scripts configure 320×240p60 CRT output,
-GPIO18/19 audio, permissions, SSH and automatic console startup.
+Imager. This is the tested OS for the Pi 3B+ and RGBerry SCART hardware, and
+setting up refuses another. A Pi is set up from **Chirky Workshop** on the
+developer's computer, in three steps: the card, the Pi's system, the console.
+Nothing is compiled on the Pi, and no source is copied to it.
 
-The defaults are user `retro`, hostname `chirky`, **DHCP on Ethernet and
-Wi-Fi**, and access through **`chirky.local`**. A router supplies the IP address;
-Avahi advertises the hostname through mDNS on the local network. A direct cable
-to a laptop without DHCP/internet sharing is not the normal setup. Connect the
-Pi to a router or switch on the same LAN as the development computer.
+The defaults are user `retro`, **DHCP on Ethernet and Wi-Fi**, and access by
+name: a Pi called `chirky-shed` is `chirky-shed.local`. A router supplies the
+IP address; Avahi advertises the name through mDNS on the local network. A
+direct cable to a laptop without DHCP/internet sharing is not the normal
+setup. Connect the Pi to a router or switch on the same LAN as the
+development computer.
 
 Chirky boots and plays without a network or workshop. Network access is for
-installation, updates, remote administration and optional game services.
+setting up, updates, remote administration and optional game services.
 
-## 1. Flash and prepare the card
+## Before you start
 
-On Windows, have Python 3, OpenSSH (`ssh`, `scp`), PowerShell and an SSH key
-available. If you do not already have a key, run `ssh-keygen -t ed25519` and
-keep the private key on your computer. The scripts expect key-based SSH and
-noninteractive sudo; an encrypted key needs to be loaded into your SSH agent.
+- The computer needs what `sh tools/setup.sh --check` lists, Python 3,
+  OpenSSH and an SSH key. Without a key, run `ssh-keygen -t ed25519` and keep
+  the private half on your computer; an encrypted key needs to be loaded into
+  your SSH agent.
+- Give the Pi a name of its own and list it in the gitignored
+  `workshop/config.local.json`, then start the workshop
+  (`npm start --prefix workshop`):
 
-Flash Raspberry Pi OS Lite 64-bit Trixie using Imager's OS customisation.
-The mounted boot partition must contain `config.txt`, `user-data` and
-`network-config`. Replace `E:` below with the actual boot drive. Run these
-commands from the repository root **before the card's first boot**.
+  ```json
+  {
+    "devices": [
+      { "name": "chirky-shed", "host": "chirky-shed.local", "identityFile": "/Users/YOU/.ssh/id_ed25519" }
+    ]
+  }
+  ```
 
-For Ethernet with DHCP:
+  The name is the Pi's hostname. The key written to its card is the public
+  half of `identityFile` (the file beside it ending `.pub`).
+- A Pi that is already a console holds things that are its own: its picture
+  calibration, TV and sound choices, controller mappings and saved games.
+  Before flashing its card again, keep a copy: **Set up a Pi > Keep a copy**,
+  or `node tools/device.cjs backup chirky-shed`. Copies are kept in the
+  ignored `build/pi-backups/<name>/`. **Put the latest back**
+  (`node tools/device.cjs restore chirky-shed`) returns them once the Pi is
+  set up.
 
-```powershell
-py -3 provision/configure_card.py --drive E: --ssh-key $env:USERPROFILE\.ssh\id_ed25519.pub
+Each step below is on the workshop's **Set up a Pi** page, for the Pi selected
+in its **Devices** table, and is a command as well.
+
+## 1. The card
+
+Flash Raspberry Pi OS Lite 64-bit Trixie with Raspberry Pi Imager and put the
+card back in the computer. **Before the card's first start**, on the page
+choose the card, give the Wi-Fi network and its password if the Pi is to use
+one, and choose **Write the card**. As commands:
+
+```sh
+node tools/device.cjs cards
+CHIRKY_WIFI_PASSWORD='...' node tools/device.cjs card chirky-shed /Volumes/bootfs --wifi "Shed Wi-Fi" --country GB
 ```
 
-For Wi-Fi as well as Ethernet fallback:
+Leave the Wi-Fi out for a cable alone. This runs
+`provision/configure_card.py`, which can also be run by hand
+(`python3 provision/configure_card.py --help`); it then asks for the password
+privately.
 
-```powershell
-py -3 provision/configure_card.py --drive E: --ssh-key $env:USERPROFILE\.ssh\id_ed25519.pub --wifi-ssid "Shed Wi-Fi" --wifi-country GB
-```
+Use the country where the Pi will operate. The password is written to the
+card's `network-config` and nowhere else: it is not an argument, is not
+logged and is not kept by the workshop. This supports a normal personal
+Wi-Fi passphrase/PSK, not enterprise login or captive portals. Both
+interfaces use DHCP, and unavailable interfaces are optional at boot.
 
-Use the country where the Pi will operate. The script prompts privately for
-the Wi-Fi password and writes it to the card's `network-config`; do not commit
-that file. This path supports a normal personal Wi-Fi passphrase/PSK, not
-enterprise login or captive portals. Both interfaces use DHCP, and unavailable
-interfaces are optional at boot. Wi-Fi settings are saved for reconnection.
-
-By default the script replaces Imager's user/network settings with the stated
-Chirky settings. It creates `retro` with SSH-key authentication, the hardware
+The card is given the Pi's name, user `retro` with your SSH key, the hardware
 groups (`gpio` among them: the console moves sound between the television and
-the Pi's socket) and passwordless sudo, and configures the RGBerry display/audio.
-`--no-ssh-key` preserves only Imager's user-data, not network-config.
+the Pi's socket), passwordless sudo, and the RGBerry display and sound
+settings in `config.txt`. It replaces what Imager's own customisation wrote.
 
-If you already configured Wi-Fi, country, hostname, user `retro`, and SSH
-public-key access in Imager, preserve **both** its configuration files:
+If you set Wi-Fi, country, hostname, user and SSH public-key access in Imager
+and want them kept, run the script by hand with `--keep-imager-config`: it
+then changes only the display and sound configuration. Confirm that user can
+run `sudo -n true`. The OS's [cloud-init networking documentation](https://www.raspberrypi.com/news/cloud-init-on-raspberry-pi-os/)
+explains these first-boot files; editing them after first boot is not a
+network recovery mechanism.
 
-```powershell
-py -3 provision/configure_card.py --drive E: --keep-imager-config
+Eject the card, start the Pi with it and allow a few minutes for its first
+start. If its `.local` name is not known on the network yet, find the Pi's
+DHCP lease in the router's connected-device list: the next step can be given
+that address.
+
+## 2. The system and the console
+
+The Pi needs internet access, for its packages. On the page, choose
+**Set it up**; as a command:
+
+```sh
+node tools/device.cjs provision chirky-shed
 ```
 
-This changes only display/audio configuration; the hostname and login remain
-whatever you chose in Imager. Imager normally uses DHCP. Confirm your chosen
-user can run `sudo -n true` before installing. Do not combine preservation
-with network overrides. The OS's [cloud-init networking documentation](https://www.raspberrypi.com/news/cloud-init-on-raspberry-pi-os/)
-explains these first-boot files; editing them after first boot is not a network
-recovery mechanism.
+The workshop then, saying each step as it ends:
 
-Eject the card and boot the Pi. Allow first-boot setup to finish, then connect:
+1. **Reaches the Pi** over SSH and checks it is 64-bit Trixie with
+   passwordless sudo.
+2. **Sets up its system**: copies `provision/` beside the console and runs
+   `provision/provision-pi.sh` there. That installs the packages the console
+   runs on (no compiler), writes the display and sound settings, sets the
+   groups, the name and Ethernet DHCP, and enables SSH and Avahi. Existing
+   Wi-Fi profiles are left alone. Ethernet settings are saved without
+   reconnecting the interface; they take effect at the restart.
+3. **Installs the console**: an ordinary deploy of this checkout's Pi build,
+   which also installs `chirky.service` on a Pi that has none.
+4. **Installs the console's graphics driver** when this computer has built it
+   (below). Otherwise the step is skipped and says so.
+5. **Restarts the Pi**, which applies the picture and sound settings.
+6. **Checks the result**: the system's settings, the build the console
+   reports, that it is showing its launcher, and which driver it draws with.
 
-```powershell
-ssh -i $env:USERPROFILE\.ssh\id_ed25519 retro@chirky.local
-```
+It changes only what differs, so it is safe to run again on a working
+console; a game in progress ends when the Pi restarts.
 
-If `.local` is unavailable before installation, find the Pi's DHCP lease in
-the router's connected-device list and use that address temporarily.
+Options (the page has the first two):
 
-## 2. Install the software
+- `--connect 192.168.0.42`: where to reach the Pi **now**, when its name is
+  not known on the network yet. After its restart it is reached by its name.
+- `--new-card`: the Pi's card has been flashed again since this computer last
+  reached it. A new card is a new machine at an old name, which SSH refuses
+  until the key the old one showed is forgotten; this forgets it
+  (`ssh-keygen -R`) for this Pi's name and address. Say it only for a card
+  you flashed.
+- `--no-reboot`: do everything but restart; restart later to apply the
+  display and saved Ethernet settings.
+- `--skip-network`: leave Ethernet settings unchanged, including an existing
+  static address.
 
-The Pi needs internet access for the initial package installation:
-
-```powershell
-.\provision\install.ps1 -IdentityFile $env:USERPROFILE\.ssh\id_ed25519
-```
-
-The installer connects to `chirky.local`, copies the project, validates
-Trixie, saves Ethernet DHCP settings, installs dependencies (including Avahi
-for mDNS and the Wi-Fi setup tools), builds the host and games, enables
-`chirky.service`, and reboots. Existing Wi-Fi profiles are preserved.
-Ethernet settings are saved without reconnecting the interface during SSH;
-they take effect at reboot or reconnection.
-
-If using a temporary IP, pass `-HostName 192.168.0.42`. `-HostName` is where
-to connect **now**; `-PiName` is the hostname to configure. The default
-connection target is `<PiName>.local`.
-
-Useful options:
-
-- `-NoReboot`: finish installation without rebooting; reboot later to apply
-  display and saved Ethernet changes.
-- `-SkipNetwork`: leave Ethernet settings unchanged, including an existing
-  static address. Wi-Fi profiles are always left alone by this installer.
-- `-Offline`: skip package downloads on a previously prepared Pi. Required
-  tools, including `avahi-daemon` and `raspi-config`, must already be installed.
-- `-BootGame phosphor-run`: boot into a game instead of the launcher.
-- `-Address 192.168.137.2/24`: explicitly opt into the old static Ethernet
-  setup. This has no Ethernet gateway/DNS configured and is intended for an
-  isolated development link. Card preparation has the matching `--address`
-  option; neither is the default.
+Then put its settings and saves back if you kept a copy, and use
+`node tools/device.cjs list` to see it beside the other consoles.
 
 ## Multiple Pis
 
-Give each Pi a unique hostname before first boot. For example:
-
-```powershell
-py -3 provision/configure_card.py --drive E: --hostname chirky-shed --wifi-ssid "Shed Wi-Fi" --wifi-country GB
-.\provision\install.ps1 -PiName chirky-shed -IdentityFile $env:USERPROFILE\.ssh\id_ed25519
-```
-
-Use `chirky-lounge` for another Pi and keep passing that Pi's `-PiName` on
-later full installs. They become `chirky-shed.local` and `chirky-lounge.local`.
+Give each Pi a unique name before its first start: `chirky-shed`,
+`chirky-lounge`. They become `chirky-shed.local` and `chirky-lounge.local`.
 Do not rely on automatic name-conflict suffixes. Each Pi has its own SSH host
 identity; the same development-computer public key can be authorised on each.
 
@@ -127,13 +148,13 @@ The workshop lists every Pi you give it and acts on the one selected in its
 ```json
 {
   "devices": [
-    { "name": "chirky-shed", "host": "chirky-shed.local", "identityFile": "C:/Users/YOUR_USER/.ssh/id_ed25519" },
-    { "name": "chirky-lounge", "host": "chirky-lounge.local", "identityFile": "C:/Users/YOUR_USER/.ssh/id_ed25519" }
+    { "name": "chirky-shed", "host": "chirky-shed.local", "identityFile": "/Users/YOU/.ssh/id_ed25519" },
+    { "name": "chirky-lounge", "host": "chirky-lounge.local", "identityFile": "/Users/YOU/.ssh/id_ed25519" }
   ]
 }
 ```
 
-Restart `node workshop/server.js` after editing. The workshop does not scan
+Restart the workshop after editing. The workshop does not scan
 the network for Pis, and the console has no Network screen. The checked-in
 default remains one Pi at `chirky.local`.
 
@@ -231,18 +252,17 @@ after migration. If you have a previously known link-local IPv6 address, it
 can also work on the same cable; its `%interface-index` must match the
 computer's current Ethernet interface, so do not reuse an old suffix blindly.
 
-For a full migration, run the installer against the **currently reachable**
-address/name, retaining a unique intended hostname:
+For a full migration, set the Pi up through whatever address or name
+**currently reaches it**, under the name it is to have:
 
-```powershell
-.\provision\install.ps1 -HostName retroarc.local -PiName chirky-shed -IdentityFile $env:USERPROFILE\.ssh\id_ed25519 -NoReboot
+```sh
+node tools/device.cjs provision chirky-shed --connect retroarc.local --no-reboot
 ```
 
-This also rebuilds the console and applies the checked-in configuration.
-It requires an internet route for packages (or `-Offline` if all dependencies
-are already present). Configure/test Wi-Fi while the old wired connection
-still works, connect Ethernet to the router, and reboot when ready. Reconnect
-at `chirky-shed.local` or the router-assigned address.
+It needs an internet route for packages. Configure and test Wi-Fi while the
+old wired connection still works, connect Ethernet to the router, and restart
+when ready. Reconnect at `chirky-shed.local` or the router-assigned address.
+
 
 For a network-only migration, copy `provision/configure-ethernet.sh` and
 `provision/setup-wifi.sh` to the Pi through your existing connection. Run
@@ -261,40 +281,39 @@ connection is verified.
 
 ## Updating and autonomous operation
 
-After installation, systemd starts `chirky-host` at boot and restarts it after
+After setting up, systemd starts `chirky-host` at boot and restarts it after
 a failure. `config/host.conf` selects `boot_game=launcher` or a game id.
-The workshop's **Boot directly into** selector updates that setting.
+The workshop's **Start with** selector updates that setting.
 
-The workshop's **Install on Pi** copies the build made on the laptop and
-restarts what changed; it does not change hostname or network settings. Deployment
-preserves the Pi's existing configuration. Full `provision/install.ps1`
-reapplies OS settings and copies checked-in configuration; pass the correct
-`-PiName` and use `-SkipNetwork` if keeping custom Ethernet settings.
+The workshop's **Install on Pi** (`node tools/device.cjs deploy <name>`)
+copies the build made on the developer's computer and restarts what changed;
+it does not change the Pi's name or network settings and it preserves the
+Pi's own configuration. Setting a Pi up again reapplies the system's
+settings; use `--skip-network` if keeping custom Ethernet settings.
 
 ### The console's own Mesa (optional)
 
-`chirky.service` starts the host on the system's Mesa unless the checkout on
-the Pi has a `mesa/` directory. That directory is the console's own build of
-the Pi 3's GPU driver, Mesa 25.0.7 with one change to how many render jobs may
-queue; [`tools/pi-mesa/README.md`](../tools/pi-mesa/README.md) has the reason,
-the build and what was checked. Nothing above installs it and nothing needs
-it.
+`chirky.service` starts the host on the system's Mesa unless the console's
+folder on the Pi has a `mesa/` directory. That directory is the console's own
+build of the Pi 3's GPU driver, Mesa 25.0.7 with two changes;
+[`tools/pi-mesa/README.md`](../tools/pi-mesa/README.md) has the reasons, the
+build and what was checked. Nothing needs it, but a console without it is
+slower in Buttonbrook and grows a little each time a game with large shaders
+starts.
 
-- It is built on a development Mac and copied to one Pi with
-  `bash tools/pi-mesa/install.sh retro@chirky.local --restart`.
+- It is built on a development Mac into `build/pi-mesa/mesa`. Setting a Pi up
+  installs it from there when it has been built; a computer without the
+  toolchain skips that step and says so.
+- By hand: `bash tools/pi-mesa/install.sh retro@chirky.local --restart`.
 - The service unit has `EnvironmentFile=-/home/retro/chirky/mesa/environment`.
   The file is part of the directory and sets `LD_LIBRARY_PATH` and
   `GBM_BACKENDS_PATH` to it; when the file is absent the line does nothing.
-- **Install on Pi**, `provision/install.ps1` and `make clean` leave
-  the directory in place. `provision/install-chirky.sh` ends by saying which
-  Mesa the host will use.
+- A deploy and `make clean` leave the directory in place.
 - `bash tools/pi-mesa/install.sh retro@chirky.local --check` says which driver
   the running host loaded.
 - To remove it: `rm -rf /home/retro/chirky/mesa`, then
   `sudo systemctl restart chirky.service`. There is no other step.
 
-A Pi installed before the unit had that line gets it from the next
-**Install on Pi**.
 
 The service installer retires the old `two-forty` service. The workshop does
 not adopt a `two-forty` folder: to keep such a Pi's calibration and launcher
@@ -302,20 +321,20 @@ list, copy `/home/retro/two-forty/config` to `/home/retro/chirky/config` on
 it before the first install. Software-only deployment leaves the old
 hostname/networking intact.
 
-Validate an installed Pi (supply its actual unique hostname and boot target):
+Validate a Pi's system by hand (supply its actual name):
 
 ```sh
 cd /home/retro/chirky
-sudo sh provision/provision-pi.sh --check --hostname chirky-shed --boot-game launcher
+sudo sh provision/provision-pi.sh --check --hostname chirky-shed
 systemctl status chirky.service
 ```
 
-The first provisioning run preserves firmware configuration at
+The first run preserves firmware configuration at
 `/boot/firmware/config.txt.pre-chirky`. Network credentials are local settings;
 keep the hostname/network inventory and SSH key available when rebuilding.
 
-For development, run `wsl python3 tests/provision.py` and
-`pwsh -File tests/provision_installer.ps1` on Windows. Tests use
-temporary boot partitions and mocked network tools; they do not reconfigure a
-live Pi. A fresh-card boot, real Wi-Fi authentication and reconnection after
-reboot still require hardware verification.
+For development, run `python3 tests/provision.py` (through WSL on Windows)
+and `node --test workshop/provision.test.js`. They use temporary boot
+partitions and mocked network tools; they do not reconfigure a live Pi. A
+fresh-card boot, real Wi-Fi authentication and reconnection after a restart
+still require hardware verification.

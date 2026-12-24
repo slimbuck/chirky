@@ -16,7 +16,7 @@ function showPage(route) {
   if(route.startsWith("games/"))route="edit/"+route.slice(6);
   const id=route.startsWith("edit/")?route.slice(5):"";
   const game=games.find(game=>game.id===id && game.role!=="diagnostic");
-  const page=game?"game":route==="edit" || id?"edit":route==="launcher"?"launcher":"console";
+  const page=game?"game":route==="edit" || id?"edit":route==="launcher"?"launcher":route==="setup"?"setup":"console";
   if(game) {
     $("#gameTitle").textContent=game.name;$("#gameBreadcrumb").textContent=game.name;
     if(gamePageId!==id) {

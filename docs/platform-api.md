@@ -337,8 +337,9 @@ browser host has one loop for every game.
 
 Declare `gpu=1` in `game.conf`. The catalog carries it as `gpu: true`; the
 scripted-play host, which has no GPU, leaves such a game out, and it has no
-scripted scenarios. On the Pi the headers come from the `libgles-dev` package,
-which `provision/install-chirky.sh` installs.
+scripted scenarios. The Pi build's GL headers are a Pi's own, from its
+`libgles-dev` package, which provisioning installs (`provision/provision-pi.sh`)
+and `tools/setup.sh` copies to the developer's machine.
 
 GPU Check (`games/gpu-check`, a diagnostic in the Settings menu) is the
 reference consumer and the service's test: it draws into a target of its own,

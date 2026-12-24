@@ -1,12 +1,19 @@
 #!/bin/sh
+# The Pi's system, as a Chirky console needs it: the packages the console
+# runs on, the CRT's picture and sound in the firmware's configuration, the
+# user's groups, the Pi's name and its network. Chirky Workshop copies this
+# folder to a Pi and runs this script (provision/README.md); it can be run
+# again at any time and changes only what differs. Nothing is compiled here
+# and the console itself is not installed here: that is a workshop deploy.
 set -eu
 
 chirky_user=retro
 chirky_hostname=chirky
 chirky_address=dhcp
-chirky_boot_game=launcher
+chirky_boot_game=
 chirky_check_only=0
 chirky_skip_network=0
+chirky_offline=0
 
 usage() {
     cat <<'EOF'
@@ -15,8 +22,9 @@ Usage: sudo sh provision/provision-pi.sh [options]
   --user NAME          Runtime/login user (default: retro)
   --hostname NAME      Pi hostname (default: chirky)
   --address dhcp|CIDR  Ethernet addressing (default: dhcp; static is opt-in)
-  --boot-game ID       Game loaded after boot (default: launcher)
+  --boot-game ID       Game loaded after boot (default: leave the console's setting)
   --skip-network       Do not alter NetworkManager settings
+  --offline            Install no packages: they must already be there
   --check              Validate the current machine without changing it
 EOF
 }
@@ -28,6 +36,7 @@ while [ "$#" -gt 0 ]; do
         --address) chirky_address=$2; shift 2 ;;
         --boot-game) chirky_boot_game=$2; shift 2 ;;
         --skip-network) chirky_skip_network=1; shift ;;
+        --offline) chirky_offline=1; shift ;;
         --check) chirky_check_only=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -89,7 +98,7 @@ validate() {
         echo "MISSING: /etc/hosts entry for $chirky_hostname" >&2
         failures=$((failures + 1))
     fi
-    if [ -f "$project_root/config/host.conf" ]; then
+    if [ -n "$chirky_boot_game" ] && [ -f "$project_root/config/host.conf" ]; then
         if ! grep -Fqx "boot_game=$chirky_boot_game" "$project_root/config/host.conf"; then
             echo "MISSING: boot_game=$chirky_boot_game" >&2
             failures=$((failures + 1))
@@ -119,6 +128,26 @@ if ! id "$chirky_user" >/dev/null 2>&1; then
     echo "User does not exist: $chirky_user" >&2
     exit 1
 fi
+
+# What the console runs on. No compiler: the console and its games are built
+# on the developer's machine. libgles-dev is the one set of headers, and it
+# is for that machine: its first setup copies the GL declarations a Pi build
+# includes from a Pi (tools/setup.sh).
+packages="libdrm2 libgbm1 libegl1 libgles2 libgles-dev alsa-utils network-manager openssh-server avahi-daemon libnss-mdns raspi-config python3"
+if [ "$chirky_offline" -eq 0 ]; then
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $packages
+else
+    for command_name in aplay nmcli avahi-daemon raspi-config python3; do
+        command -v "$command_name" >/dev/null 2>&1 || {
+            echo "Offline setup is missing a required command: $command_name" >&2
+            exit 1
+        }
+    done
+fi
+# Advertise the Pi's name on the local network, whatever address it is given.
+systemctl enable --now avahi-daemon
+systemctl is-active --quiet avahi-daemon
 
 if [ ! -f "$boot_config.pre-chirky" ]; then
     cp -p "$boot_config" "$boot_config.pre-chirky"
@@ -158,17 +187,20 @@ done
 systemctl enable ssh >/dev/null
 systemctl set-default multi-user.target >/dev/null
 
-mkdir -p "$project_root/config"
-if [ -f "$project_root/config/host.conf" ]; then
-    sed -i "s/^boot_game=.*/boot_game=$chirky_boot_game/" "$project_root/config/host.conf"
-else
-    printf '# Loaded automatically when the Pi boots.\nboot_game=%s\n' "$chirky_boot_game" > "$project_root/config/host.conf"
+# The console's folder is its user's, whoever ran this.
+if [ -n "$chirky_boot_game" ]; then
+    mkdir -p "$project_root/config"
+    if [ -f "$project_root/config/host.conf" ]; then
+        sed -i "s/^boot_game=.*/boot_game=$chirky_boot_game/" "$project_root/config/host.conf"
+    else
+        printf '# Loaded automatically when the Pi boots.\nboot_game=%s\n' "$chirky_boot_game" > "$project_root/config/host.conf"
+    fi
 fi
-chown -R "$chirky_user:$chirky_user" "$project_root/config"
+chown -R "$chirky_user:$chirky_user" "$project_root"
 
 if [ "$chirky_skip_network" -eq 0 ]; then
     sh "$project_root/provision/configure-ethernet.sh" "$chirky_address"
 fi
 
 validate
-echo "OS provisioning complete. Reboot is required for RGB/SCART timing changes."
+echo "The system is set up. The picture and sound settings take effect when the Pi next starts."

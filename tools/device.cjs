@@ -33,7 +33,18 @@ const USAGE = `usage: node tools/device.cjs <command>
   saves kept                            the saves this checkout keeps, in build/saves
   saves keep <console> <game> <label>   copy a console's saves for a game into a kept set
   saves put <console> <game> <label>    make a console's saves for a game a kept set's
-  saves clear <console> <game>          remove a console's saves for a game`;
+  saves clear <console> <game>          remove a console's saves for a game
+  cards                                 newly flashed Raspberry Pi OS cards mounted here
+  card <pi> <volume> [--wifi <name> --country <GB>]
+                                        write a card for a Pi: its name, key, network and the
+                                        CRT's picture. The Wi-Fi password is read from
+                                        CHIRKY_WIFI_PASSWORD
+  provision <pi> [--connect <address>] [--new-card] [--no-reboot] [--skip-network]
+                                        set a Pi up from its first start: system, console,
+                                        graphics driver. Safe to run again on a working Pi.
+                                        --new-card forgets the key its last card showed
+  backup <pi>                           keep a Pi's settings and saves in build/pi-backups
+  restore <pi> [stamp]                  put the latest kept copy back, or the one named`;
 
 function address() {
   const directory = path.join(__dirname, '..', 'workshop');
@@ -155,6 +166,25 @@ async function saves([action, ...rest]) {
   return false;
 }
 
+// Start setting a Pi up, then say each step as it ends.
+async function provision(device, flags, connect) {
+  const body = { connect, newCard: flags.has('--new-card'), reboot: !flags.has('--no-reboot'), skipNetwork: flags.has('--skip-network') };
+  let job = (await request(`/api/provision?${query({ device })}`, { method: 'POST', body })).job;
+  const said = new Set();
+  for (;;) {
+    for (const step of job.steps)
+      if (!said.has(step.id) && !['pending', 'running'].includes(step.state)) {
+        said.add(step.id);
+        console.log(`${step.state === 'done' ? 'ok     ' : step.state === 'skipped' ? 'skipped' : 'FAILED '} ${step.title}${step.detail ? `\n        ${step.detail.split('\n').join('\n        ')}` : ''}`);
+      }
+    if (job.finishedAt) break;
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    job = (await request(`/api/provision?${query({ device })}`)).job;
+  }
+  if (!job.ok) { process.exitCode = 1; return console.error(`${device} is not set up: ${job.error.split('\n')[0]}`); }
+  console.log(`${device} is set up.`);
+}
+
 async function run([name, ...rest]) {
   if (name === 'list' && rest.every(argument => argument === '--json')) return list(rest.includes('--json'));
   if (name === 'deploy') {
@@ -170,7 +200,28 @@ async function run([name, ...rest]) {
   if (name === 'updates' && rest.every(argument => argument === '--json')) return updates(rest.includes('--json'));
   const [device, ...words] = rest;
   if (name === 'saves') return saves(rest);
+  if (name === 'cards' && !rest.length) {
+    const found = (await request('/api/provision/cards')).cards;
+    return console.log(found.length ? found.map(card => `${card.volume}${card.hostname ? `  (written for ${card.hostname})` : ''}`).join('\n') :
+      'No newly flashed Raspberry Pi OS card is mounted. Flash Raspberry Pi OS Lite (64-bit) with Raspberry Pi Imager, then put the card back in.');
+  }
   if (!device || device.startsWith('--')) return false;
+  if (name === 'card') {
+    const parsed = options(words, 'wifi', 'country');
+    if (!parsed || parsed.positions.length !== 1 || !parsed.found.wifi !== !parsed.found.country) return false;
+    if (parsed.found.wifi && !process.env.CHIRKY_WIFI_PASSWORD) throw new Error('Give the Wi-Fi password in CHIRKY_WIFI_PASSWORD, or prepare the card from the workshop page.');
+    const wifi = parsed.found.wifi ? { ssid: parsed.found.wifi, country: parsed.found.country, password: process.env.CHIRKY_WIFI_PASSWORD } : undefined;
+    return console.log((await request(`/api/provision/card?${query({ device })}`, { method: 'POST', timeout: 90000, body: { volume: parsed.positions[0], wifi } })).output);
+  }
+  if (name === 'provision') {
+    const flags = new Set(words.filter(word => ['--new-card', '--no-reboot', '--skip-network'].includes(word)));
+    const parsed = options(words.filter(word => !flags.has(word)), 'connect');
+    if (!parsed || parsed.positions.length) return false;
+    return provision(device, flags, parsed.found.connect);
+  }
+  if (name === 'backup' && !words.length) return console.log((await request(`/api/backup?${query({ device })}`, { method: 'POST', timeout: 150000 })).output);
+  if (name === 'restore' && words.length <= 1)
+    return console.log((await request(`/api/restore?${query({ device, stamp: words[0] })}`, { method: 'POST', timeout: 150000 })).output);
   if (name === 'launch' && words.length === 1) return console.log((await control(device, `launch ${words[0]}`)).output);
   if ((name === 'menu' || name === 'reload') && !words.length) return console.log((await control(device, name)).output);
   if (name === 'timing' && words.length === 1 && ['on', 'off'].includes(words[0])) return console.log((await control(device, `timing ${words[0]}`)).output);

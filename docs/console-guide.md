@@ -216,6 +216,9 @@ node tools/device.cjs saves keep chirky-2 bb-town start-of-cave
 node tools/device.cjs saves put web-1 bb-town start-of-cave
 node tools/device.cjs saves clear web-1 bb-town
 node tools/device.cjs command chirky-2 tv sony   # any other command
+node tools/device.cjs backup chirky-2            # keep a Pi's settings and saves here
+node tools/device.cjs restore chirky-2           # put the latest kept copy back
+node tools/device.cjs provision chirky-2         # set a Pi up: provision/README.md
 ```
 
 A kept save is the records themselves, in `build/saves/<game>/<label>/`,

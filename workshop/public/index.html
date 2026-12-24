@@ -16,7 +16,7 @@
     <div class="connection"><span id="statusDot" class="status-dot"></span><span id="connectionText">Checking Pi…</span></div>
   </header>
 
-  <nav class="page-nav" aria-label="Workshop"><a href="#console" data-page-link="console">Console</a><a href="#launcher" data-page-link="launcher">Launcher</a><a href="#edit" data-page-link="edit">Edit</a><a href="/play/?update" target="chirky-play">Play in browser</a></nav>
+  <nav class="page-nav" aria-label="Workshop"><a href="#console" data-page-link="console">Console</a><a href="#launcher" data-page-link="launcher">Launcher</a><a href="#setup" data-page-link="setup">Set up a Pi</a><a href="#edit" data-page-link="edit">Edit</a><a href="/play/?update" target="chirky-play">Play in browser</a></nav>
   <main>
     <p id="actionStatus" class="action-status" role="status" aria-live="polite">Ready.</p>
     <div data-page="console" class="workshop-page">
@@ -57,6 +57,29 @@
       <div class="launcher-layout"><section class="panel remote-menu"><div class="panel-head"><h2 id="remoteMenuTitle">Chirky</h2></div><div id="launcherItems"><p class="help-text">Loading menu…</p></div></section>
       <aside class="panel"><h2>Remote controls</h2><div class="session-actions"><button id="menuBtn" class="button">Show launcher on CRT</button><p>Exit the current game or settings screen.</p></div><div class="session-actions"><button id="reloadBtn" class="button">Restart current game</button></div><div class="session-actions"><button id="configureLauncher" class="button" disabled>Edit launcher</button><p>Names, order, and visibility apply here and on the CRT.</p><p id="launcherSource" class="help-text"></p></div></aside></div>
       <section id="launcherEditor" class="panel hidden"><div class="panel-head"><h2>Edit launcher</h2><button id="cancelLauncher" class="button">Cancel</button></div><p class="help-text">Move items within each menu, rename them, or hide them. Keep at least one item visible in each menu. Back is always available in Settings.</p><div id="launcherFields"></div><div class="editor-footer"><span id="launcherSaveStatus" role="status"></span><button id="saveLauncher" class="button primary">Apply to console</button></div></section>
+    </div>
+    <div data-page="setup" class="workshop-page hidden">
+      <div class="page-heading"><h2>Set up a Pi</h2><p>Make a Pi with a newly flashed card into a console. This is about <strong id="setupDeviceName">the Pi</strong>, the one selected under Console; a Pi that is not listed there is added to <code>workshop/config.local.json</code> first.</p></div>
+      <div class="console-grid">
+        <section class="panel"><div class="panel-head"><div><span class="eyebrow">Before wiping a card</span><h2>Its settings and saves</h2></div></div>
+          <p class="help-text">A console’s picture calibration, TV and sound choices, controller mappings and saved games live on its card. Keep a copy here before flashing the card, and put it back once the Pi is set up.</p>
+          <div class="button-row"><button id="backupBtn" class="button">Keep a copy</button><button id="restoreBtn" class="button">Put the latest back</button></div>
+          <p id="backupList" class="help-text setup-note">—</p></section>
+        <section class="panel"><div class="panel-head"><div><span class="eyebrow">Step 1 · before its first start</span><h2>The card</h2></div><button id="refreshCardsBtn" class="button compact">Look again</button></div>
+          <p class="help-text">Flash Raspberry Pi OS Lite (64-bit), Trixie, with Raspberry Pi Imager, then put the card back in this computer. This writes the Pi’s name, your SSH key, its network and the CRT’s picture onto it.</p>
+          <label class="setup-field"><span>Card</span><select id="cardSelect"><option value="">No new card found</option></select></label>
+          <label class="setup-field"><span>Wi-Fi network</span><input id="wifiSsid" placeholder="Leave empty for a cable" autocomplete="off"></label>
+          <label class="setup-field"><span>Wi-Fi password</span><input id="wifiPassword" type="password" autocomplete="off"></label>
+          <label class="setup-field"><span>Country</span><input id="wifiCountry" value="GB" maxlength="2" size="3"></label>
+          <button id="prepareCardBtn" class="button primary">Write the card</button></section>
+        <section class="panel setup-run"><div class="panel-head"><div><span class="eyebrow">Step 2 · once it has started</span><h2>The system and the console</h2></div><span id="setupPill" class="pill">not started</span></div>
+          <p class="help-text">Installs the packages the console runs on, sets the picture, sound and name, puts this checkout’s build on it and, when this computer has built it, the console’s own graphics driver. Then it restarts the Pi and checks the result. Nothing is compiled on the Pi, and it is safe to run again on a working one.</p>
+          <label class="setup-field"><span>Reach it at</span><input id="setupConnect" placeholder="Its own name; or an address, if the name is not known yet" autocomplete="off"></label>
+          <label class="setup-check"><input id="setupNewCard" type="checkbox"><span>Its card has been flashed again since this computer last reached it</span></label>
+          <button id="provisionBtn" class="button primary">Set it up</button>
+          <ol id="setupSteps" class="setup-steps"></ol>
+          <details><summary>What it said</summary><pre id="setupLog" class="live-status">—</pre></details></section>
+      </div>
     </div>
     <div data-page="edit" class="workshop-page hidden"><div class="page-heading"><h2>Edit</h2><p>Select a game to edit its levels, artwork, and settings on this laptop.</p></div><div id="editGames" class="games-grid"></div></div>
     <div data-page="game" class="workshop-page hidden"><nav class="breadcrumb" aria-label="Breadcrumb"><a href="#edit">Edit</a><span aria-hidden="true"> / </span><span id="gameBreadcrumb"></span></nav><div class="page-heading"><h2 id="gameTitle"></h2><p>Save locally, playtest in your browser, or send your changes to the Pi.</p></div><img id="gameArtwork" class="game-detail-cover hidden" width="288" height="216" alt=""><div id="gameTools"></div>
@@ -116,5 +139,6 @@
   <script src="/app.js"></script>
   <script src="/asset-editor.js"></script>
   <script src="/launcher.js"></script>
+  <script src="/setup.js"></script>
 </body>
 </html>

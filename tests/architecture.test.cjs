@@ -142,16 +142,15 @@ test("the console's Mesa is optional and no installation step removes it", () =>
   assert.doesNotMatch(unit, /^Environment=|LD_LIBRARY_PATH|GBM_BACKENDS_PATH/m);
   assert.match(source("tools/pi-mesa/install.sh"), /LD_LIBRARY_PATH=%s\/mesa\\nGBM_BACKENDS_PATH=%s\/mesa\\n/);
 
-  // A deploy touches only the folders a build owns, and the installer copies
-  // named source directories. <root>/mesa is in neither list.
+  // A deploy touches only the folders a build owns, and setting a Pi up
+  // copies provision/ and then deploys. <root>/mesa is in neither.
   const deploy = require("../workshop/deploy");
   assert.deepEqual(deploy.OWNED, ["build/", "games/", "assets/", "deploy/", "tools/"]);
   for (const name of ["mesa/environment", "mesa/libgbm.so.1", "config/host.conf", "saves/bb-town/progress"])
     assert.equal(deploy.owned(name), false, name);
-  assert.doesNotMatch(source("provision/install.ps1"), /mesa/);
   const removals = [];
   for (const file of ["workshop/server.js", "workshop/deploy.js", "Makefile", "deploy/install-service.sh",
-    "provision/install-chirky.sh", "provision/provision-pi.sh"])
+    "workshop/provision.js", "provision/provision-pi.sh"])
     for (const match of source(file).matchAll(/\brm\s+-[a-zA-Z]*\s[^;&|`\n]*/g)) removals.push(`${file}: ${match[0].trim()}`);
   assert.ok(removals.length >= 3, "the removal commands were found");
   for (const removal of removals) {
