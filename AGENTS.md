@@ -97,11 +97,21 @@ Keep implemented behavior distinct from proposals when updating these files.
   a pixel, centred, so a smaller picture shows its middle (`splash_draw` in
   `include/splash_art.h`). Look at a layout change at both ends:
   `make play ... SAFE=0,0` and a calibrated size such as `SAFE=11,9`.
-- Fit the browser's 320x240 canvas at 4:3 using integer scales in physical device pixels. Mobile and fullscreen
+- Fit the browser's 320x240 frame at 4:3 using integer scales in physical device pixels. Mobile and fullscreen
   use the available space with compact shell margins; normal desktop play keeps
-  a centred, compact shell and a display up to 800 CSS pixels wide. Use nearest-neighbour
-  presentation and physical-pixel alignment, including fractional browser/OS densities.
-  Downscale only when a native-size physical frame cannot fit. There is no filtering shader.
+  a centred, compact shell and a display up to 800 CSS pixels wide. Align to physical
+  pixels, including fractional browser/OS densities.
+  Downscale only when a native-size physical frame cannot fit.
+- The browser presents that frame through a CRT simulation by default
+  (`web/crt.js`, `docs/architecture.md`; **Settings → CRT Filter** and **CRT
+  Tube**). It is presentation only: games and the console still draw once, at
+  320x240, into the host's scene framebuffer, and the passes run afterwards in
+  the same WebGL context at the fitted physical scale. Below 2x, or with the
+  filter off, the frame is shown with nearest-neighbour scaling and no shader.
+  Do not let a game see the filter, draw at the output scale, or read the
+  filtered picture back; a snapshot is the frame before it. With the filter on
+  the screen's framebuffer is not the canvas, so a game using the GPU service
+  binds the `framebuffer` it is given each frame, never zero.
 
 ## Pixel Art
 
@@ -136,7 +146,8 @@ For rendering or asset changes:
 3. Verify idle, every walk direction/frame, edge clipping, and every composed
    state such as riding a bicycle in the live game.
 4. Check the browser at its actual fitted display scale, including fractional
-   device pixel densities on desktop and mobile, as well as native-resolution assets. Do not
+   device pixel densities on desktop and mobile, as well as native-resolution assets. Judge
+   pixel art with the CRT filter off, and look once with it on. Do not
    approve a visual change from code review or an atlas preview alone.
 5. Run `wsl make test NODE=node.exe` and `wsl make web NODE=node.exe` on Windows.
 6. When asked to deploy, use the workshop deployment path
