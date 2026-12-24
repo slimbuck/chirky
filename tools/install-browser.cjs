@@ -92,7 +92,8 @@ async function main(){
       const record=await store.match(at('installed')),files={};
       for(const request of await store.keys()){
         if(!request.url.startsWith(at('file/')))continue;
-        const digest=await crypto.subtle.digest('SHA-256',await (await store.match(request)).arrayBuffer());
+        const kept=await store.match(request);if(!kept)continue; // removed since it was listed
+        const digest=await crypto.subtle.digest('SHA-256',await kept.arrayBuffer());
         files[request.url.slice(at('file/').length)]=[...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
       }
       return {record:record?await record.json():null,files};
@@ -114,11 +115,16 @@ async function main(){
       return out;
     }
     async function exact(made,games,label,ahead=null){
-      const now=await held(),want=wanted(made,games);
+      const want=wanted(made,games),next=ahead?wanted(ahead,games):new Set();
+      const kept=now=>Object.keys(now.files).filter(key=>!next.has(key) || want.has(key)).sort();
+      // The installer writes its record and then removes what the build no
+      // longer lists, so the record can be seen a moment before the last
+      // old file goes. Give that removal time to finish before judging.
+      let now=await held();
+      for(let i=0;i<100 && kept(now).length>want.size;i++){await delay(100);now=await held();}
       assert.deepEqual([now.record.identity,now.record.id,now.record.held,[...now.record.games].sort()],[made.identity,made.build.id,false,[...games].sort()],label);
       for(const [key,digest] of Object.entries(now.files))assert.equal(digest,key,`${label}: a kept file is not the one its name says`);
-      const next=ahead?wanted(ahead,games):new Set();
-      assert.deepEqual(Object.keys(now.files).filter(key=>!next.has(key) || want.has(key)).sort(),[...want].sort(),`${label}: the kept files are the build's`);
+      assert.deepEqual(kept(now),[...want].sort(),`${label}: the kept files are the build's`);
       return want.size;
     }
     const offAir=async on=>{state.offline=on;state.asked.length=0;await page.call('Network.clearBrowserCache');};
