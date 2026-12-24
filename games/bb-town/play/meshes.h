@@ -181,7 +181,7 @@ inline int detail(int mesh, double r) {
 inline void finishMeshes() {
   compact();
   for (auto [shape, proxy] : std::initializer_list<std::pair<const char *, const char *>>{
-         {"soft", "box"}, {"puff", "puffSmall"}, {"bud", "pearl"}, {"round", "speck"}, {"pearl", "speck"}, {"ball", "pearl"}, {"puffSmall", "box"}})
+         {"puff", "puffSmall"}, {"bud", "pearl"}, {"round", "speck"}, {"pearl", "speck"}, {"ball", "pearl"}, {"puffSmall", "box"}})
     level(shape, proxy);
   // Face winding in the authored two-sided grids varies (notably cap fans).
   // Orient solid surfaces by the authored normals. Facial patches and
@@ -204,6 +204,13 @@ inline void finishMeshes() {
       }
     }
   }
+  // Use the closed box itself for distant bevelled parts. Matching each
+  // face by normal picks different points around the same bevel and opens
+  // all twelve edges, visible as slits through the park fence.
+  Shape &soft = meshNamed("soft");
+  const Shape &box = meshNamed("box");
+  soft.low = box.start;
+  soft.nLow = box.count;
   // How the renderer treats each: soft shading, leaves, two-sided sheets, clouds, spheres.
   for (Shape &m : meshes) {
     auto is = [&](std::initializer_list<const char *> names) { for (const char *n : names) if (m.name == n) return true; return false; };

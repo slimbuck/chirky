@@ -1,7 +1,29 @@
 // Exercise actual map paths and interaction choices, independently of picture hashes.
 #include <cassert>
 namespace bb { namespace {
+// A closed solid has two triangles at each geometric edge. Use position
+// rather than vertex id because the faces have different shading normals.
+static void checkFenceMesh() {
+  const Shape &post = meshNamed("soft");
+  using Point3 = std::array<double,3>;
+  auto position = [](uint32_t index) {
+    size_t i = 6 * index;
+    return Point3{vertices[i],vertices[i+1],vertices[i+2]};
+  };
+  assert(post.nLow == 36);
+  for (auto [start, count] : {std::pair{post.start,post.count}, std::pair{post.low,post.nLow}}) {
+    std::map<std::pair<Point3,Point3>,int> edges;
+    for (int i=start; i<start+count; i+=3) for (int j=0; j<3; ++j) {
+      auto a = position(indices[i+j]), b = position(indices[i+(j+1)%3]);
+      assert(a != b);
+      if (b < a) std::swap(a,b);
+      ++edges[{a,b}];
+    }
+    for (const auto &edge : edges) assert(edge.second == 2);
+  }
+}
 void checkOuting() {
+  checkFenceMesh();
   auto walk = [](Spot destination) {
     navigate(destination);
     for (int i = 0; !route.empty() && i < 1500; ++i) simulate(1./60);

@@ -799,8 +799,19 @@ void setupGeometry(float *pts, uint32_t *indices, unsigned *desc, int n, Object 
     for (auto p = first; p < end; p++)
       s.ix.push_back(*p - *bounds.first);
     auto low = indices + desc[5 * i + 2];
-    for (unsigned j = 0; j < desc[5 * i + 3]; j++)
-      s.coarse.push_back(low[j] - *bounds.first);
+    auto lowEnd = low + desc[5 * i + 3];
+    // Most reduced meshes share the original vertices. A separate proxy
+    // (the closed box for bevelled parts) has its own contiguous range.
+    auto range = minmax_element(low, lowEnd);
+    unsigned base = *bounds.first, offset = 0;
+    if (low != lowEnd && (*range.first < base || *range.second > *bounds.second)) {
+      base = *range.first;
+      offset = s.points.size();
+      for (auto p = base; p <= *range.second; p++)
+        s.points.push_back({read3(pts + p * 6), read3(pts + p * 6 + 3)});
+    }
+    for (auto p = low; p < lowEnd; ++p)
+      s.coarse.push_back(offset + (*p - base));
     s.precompute();
   }
   for (int j = 0; j < count; j++) {
