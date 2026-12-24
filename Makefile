@@ -114,6 +114,9 @@ PI_CFLAGS := -std=c11 -O2 -Wall -Wextra -Wpedantic
 # The libraries by file: their names carry versions the Pi has no
 # development links for.
 PI_LDLIBS = -pthread -ldl -Wl,--no-as-needed $(PI_LIBS)/lib/libdrm.so.2 $(PI_LIBS)/lib/libgbm.so.1 $(PI_LIBS)/lib/libEGL.so.1 $(PI_LIBS)/lib/libGLESv2.so.2 -lm
+# Every module made here ends with this file: zig links no start file to run
+# a module's own exit handlers when the console unloads it (the file says more).
+PI_MODULE_END := build/pi-objects/module_end.o
 PI_OUT := build/pi
 PI_GAME_TARGETS := $(patsubst build/games/%,$(PI_OUT)/build/games/%,$(GAME_TARGETS))
 
@@ -134,15 +137,19 @@ $(PI_OUT)/build/chirky-link: src/platform/linux/link_relay.c .zig-version | pi-t
 	$(PI_CC) $(PI_CFLAGS) -D_GNU_SOURCE -s $< -o $@.next
 	mv $@.next $@
 
-$(PI_OUT)/build/games/%.so: games/%/game.c $$(wildcard games/$$*/*.c games/$$*/*.h) $(wildcard include/*.h) .zig-version | pi-toolchain
+$(PI_MODULE_END): src/platform/linux/module_end.c .zig-version | pi-toolchain
 	mkdir -p $(@D)
-	$(PI_CC) $(PI_CPPFLAGS) $(PI_CFLAGS) -s -fPIC -shared $(filter %.c,$^) -lm -o $@.next
+	$(PI_CC) $(PI_CFLAGS) -fPIC -c $< -o $@
+
+$(PI_OUT)/build/games/%.so: games/%/game.c $$(wildcard games/$$*/*.c games/$$*/*.h) $(wildcard include/*.h) $(PI_MODULE_END) .zig-version | pi-toolchain
+	mkdir -p $(@D)
+	$(PI_CC) $(PI_CPPFLAGS) $(PI_CFLAGS) -s -fPIC -shared $(filter %.c,$^) $(PI_MODULE_END) -lm -o $@.next
 	mv $@.next $@
 
 # One compiler run for the whole module. GL comes from the host's process.
-$(PI_OUT)/build/games/%.so: games/%/game.cpp $$(shell find games/$$* -name '*.cpp' -o -name '*.h') $(wildcard include/*.h) .zig-version | pi-toolchain
+$(PI_OUT)/build/games/%.so: games/%/game.cpp $$(shell find games/$$* -name '*.cpp' -o -name '*.h') $(wildcard include/*.h) $(PI_MODULE_END) .zig-version | pi-toolchain
 	mkdir -p $(@D)
-	$(PI_CXX) -D_GNU_SOURCE -Iinclude -isystem $(PI_LIBS)/include $(GAME_CXXFLAGS) -s -fPIC -shared $(filter %.cpp,$^) -lm -o $@.next
+	$(PI_CXX) -D_GNU_SOURCE -Iinclude -isystem $(PI_LIBS)/include $(GAME_CXXFLAGS) -s -fPIC -shared $(filter %.cpp,$^) $(PI_MODULE_END) -lm -o $@.next
 	mv $@.next $@
 
 clean:
@@ -288,7 +295,7 @@ pi-test: GLES = $(PI_LIBS)/lib/libGLESv2.so.2
 pi-test: pi
 	@test -n "$(DEVICE)" || { echo "usage: make pi-test DEVICE=<name>"; exit 2; }
 	mkdir -p $(PI_TEST_OUT)/bin
-	$(PI_CC) $(PI_CPPFLAGS) $(PI_CFLAGS) -fPIC -shared tests/frame_module.c -o $(PI_TEST_OUT)/frame-module.so
+	$(PI_CC) $(PI_CPPFLAGS) $(PI_CFLAGS) -fPIC -shared tests/frame_module.c $(PI_MODULE_END) -o $(PI_TEST_OUT)/frame-module.so
 	$(foreach name,$(C_TESTS),$(call pi_c_test,$(name)))
 	$(NODE) tools/pi-test.cjs $(DEVICE) $(foreach name,$(C_TESTS),$(name):$(ARGS_$(name)))
 

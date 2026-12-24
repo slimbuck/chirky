@@ -1,6 +1,6 @@
 #!/bin/bash
-# Build the console's Mesa for a Raspberry Pi 3: Mesa 25.0.7 with
-# vc4-job-queue.patch, as the five libraries install.sh copies to a Pi.
+# Build the console's Mesa for a Raspberry Pi 3: Mesa 25.0.7 with the
+# patches beside this script, as the five libraries install.sh copies to a Pi.
 #
 #   CHIRKY_MESA_TOOLCHAIN=/path/to/toolchain bash tools/pi-mesa/build.sh
 #
@@ -17,7 +17,7 @@ set -euo pipefail
 version=25.0.7
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
-patch_file=$here/vc4-job-queue.patch
+patches=("$here"/*.patch)
 tc=${CHIRKY_MESA_TOOLCHAIN:-}
 work=${CHIRKY_MESA_WORK:-$repo/build/pi-mesa}
 llvm=${CHIRKY_MESA_LLVM:-/opt/homebrew/opt/llvm/bin}
@@ -56,14 +56,18 @@ if [ ! -d "$src" ]; then
     mv "$src.partial" "$src"
 fi
 
-# The driver's files are the package's originals plus the patch, whatever the
-# shared tree holds. A file is written only when it would change, so a second
-# run recompiles nothing.
+# The driver's files are the package's originals plus the patches, whatever
+# experiments the shared tree holds: work/orig has the original of every file
+# an experiment there changed. A file is written only when it would change, so
+# a second run recompiles nothing.
 want=$(mktemp -d)
 trap 'rm -rf "$want"' EXIT
 mkdir -p "$want/$vc4"
+cp "$tc/mesa-$version/$vc4"/vc4_*.[ch] "$want/$vc4/"
 cp "$tc"/work/orig/vc4_*.[ch] "$want/$vc4/"
-(cd "$want" && patch -s -p1 < "$patch_file") || fail "vc4-job-queue.patch does not apply to $tc/work/orig"
+for patch_file in "${patches[@]}"; do
+    (cd "$want" && patch -s -p1 < "$patch_file") || fail "$(basename "$patch_file") does not apply to the driver's original files"
+done
 for file in "$want/$vc4"/vc4_*.[ch]; do
     cmp -s "$file" "$src/$vc4/$(basename "$file")" || cp "$file" "$src/$vc4/"
 done
@@ -129,8 +133,10 @@ cp "$lib/libgbm.so.1.0.0" "$out/libgbm.so.1"
 cp "$lib/libgallium-$version.so" "$out/"
 cp "$lib/gbm/dri_gbm.so" "$out/"
 [ ! -e "$lib/libglapi.so.0.0.0" ] || cp "$lib/libglapi.so.0.0.0" "$out/libglapi.so.0"
-printf 'Mesa %s, vc4 only, with tools/pi-mesa/vc4-job-queue.patch (sha256 %s)\n' \
-    "$version" "$(shasum -a 256 "$patch_file" | cut -d' ' -f1)" > "$out/VERSION"
+printf 'Mesa %s, vc4 only, with these patches from tools/pi-mesa:\n' "$version" > "$out/VERSION"
+for patch_file in "${patches[@]}"; do
+    printf '%s (sha256 %s)\n' "$(basename "$patch_file")" "$(shasum -a 256 "$patch_file" | cut -d' ' -f1)" >> "$out/VERSION"
+done
 (cd "$out" && shasum -a 256 *.so* > SHA256SUMS)
 
 echo "Built $out:"

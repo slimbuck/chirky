@@ -172,7 +172,9 @@ Implemented (2026-12-22); `tools/pi-mesa/README.md` is the reference.
 The one driver change that matters (the VC4 job queue, 5 to 16) has to be in
 the driver the host's process loads, so it is the console's:
 
-- `tools/pi-mesa/` holds the patch, the build script and the install script.
+- `tools/pi-mesa/` holds the patch (and since 2026-12-24 a second, which
+  frees memory the driver kept from each start of a game), the build script
+  and the install script.
   The build is Mesa 25.0.7 from Raspberry Pi OS's source package, VC4 only,
   with Mesa's own libEGL, libGLESv2 and libgbm for a program on GBM and DRM.
   It is a cross build on a Mac from a toolchain kept outside this repository;

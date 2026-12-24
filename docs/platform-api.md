@@ -415,6 +415,13 @@ active, and buffered audio and acknowledges that sample references are no
 longer in use. Only then may sample storage be released. Host exit also stops
 and joins the audio worker and destroys the asset store before graphics teardown.
 
+Unloading the module also destroys its global objects, as leaving a program
+would: a C++ game's static containers are freed then, not in `shutdown`. Every
+module `make pi` builds is linked with `src/platform/linux/module_end.c`,
+which is what makes that happen with the Pi toolchain. The host then gives
+the freed memory back to the system (`malloc_trim`), so a large game does not
+leave the launcher and the next game holding its memory.
+
 `play_sound(context, device, path)` remains in the ABI for compatibility. When the native host has an asset store, this callback
 requests the path as SOUND, forwards the handle to `sound_play`, and releases
 the temporary caller reference. The playback pin keeps ready sample data alive

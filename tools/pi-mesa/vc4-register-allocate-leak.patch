@@ -1,0 +1,15 @@
+--- a/src/gallium/drivers/vc4/vc4_register_allocate.c
++++ b/src/gallium/drivers/vc4/vc4_register_allocate.c
+@@ -441,6 +441,12 @@
+                 }
+ 
+                 c->failed = true;
++                /* The graph is a child of the context's register set: left
++                 * here it stays until the context goes.  A fragment shader
++                 * too big for two threads fails here once, quietly, before
++                 * it is compiled for one, so every such shader left its
++                 * graph behind. */
++                ralloc_free(g);
+                 free(temp_registers);
+                 return NULL;
+         }

@@ -1,16 +1,29 @@
 # The console's Mesa
 
 An optional build of the Pi 3's GPU driver for the Chirky host: Mesa 25.0.7
-with one change. It is installed in `mesa/` beside the host on a Pi, and
+with two changes. It is installed in `mesa/` beside the host on a Pi, and
 `chirky.service` starts the host with it when that directory exists. Without
 it the host uses the system's Mesa and everything runs.
 
-## The change
+## The changes
 
-`vc4-job-queue.patch` is one hunk in `src/gallium/drivers/vc4/vc4_job.c`. The
-VC4 driver makes a program wait once five render jobs are outstanding; the
-patch makes that sixteen. Nothing else differs from the source of Raspberry Pi
-OS's package `mesa 25.0.7-2+rpt4`.
+Each is one hunk, and `build.sh` applies every `*.patch` in this directory.
+Nothing else differs from the source of Raspberry Pi OS's package
+`mesa 25.0.7-2+rpt4`.
+
+`vc4-job-queue.patch`, in `src/gallium/drivers/vc4/vc4_job.c`: the VC4 driver
+makes a program wait once five render jobs are outstanding; the patch makes
+that sixteen. The next section is about this one.
+
+`vc4-register-allocate-leak.patch`, in `vc4_register_allocate.c`, frees
+memory the driver otherwise keeps until the program ends. The driver first
+compiles each fragment shader for two threads and, when the shader is too big
+for that, compiles it again for one; the first attempt left its working graph
+allocated. A game's large shaders are compiled again each time the game
+starts, so the console grew with every start: Buttonbrook left about 0.7 MB
+each time on a Pi 3 B+ (2026-12-24), and none with the patch over twenty
+starts. The system's Mesa does not have this fix: a console without `mesa/`
+still grows that way.
 
 ## The reason, as measured
 
@@ -55,8 +68,8 @@ not: that Pi's packages have moved on to Mesa 26.2.8 and its host runs this
 25.0.7. Two things follow:
 
 - A console with this installed does not get Mesa fixes from system updates.
-  Rebuild from a newer source to move it on; check first that the hunk still
-  applies and measure again.
+  Rebuild from a newer source to move it on; check first that each patch
+  still applies and is still needed, and measure again.
 - `build.sh` builds exactly 25.0.7 and refuses another tree.
 
 The host's environment is inherited by anything the host starts. The
@@ -78,7 +91,7 @@ The toolchain directory must hold:
 | Path | Contents |
 |---|---|
 | `mesa-25.0.7/` | `mesa_25.0.7.orig.tar.xz` unpacked, with the patches of `mesa_25.0.7-2+rpt4.debian.tar.xz` applied in `series` order (both from archive.raspberrypi.com) |
-| `work/orig/` | that tree's `src/gallium/drivers/vc4/vc4_*.[ch]`, untouched. The build takes the driver's files from here, so experiments left in the shared tree do not reach it |
+| `work/orig/` | the untouched original of every `src/gallium/drivers/vc4/vc4_*.[ch]` that an experiment changed in that tree. The build takes those files from here and the driver's other files from the tree, so experiments left in the shared tree do not reach it |
 | `work/sysroot/` | an arm64 Debian 13 root: the C library, libstdc++ and GCC 14's support files, kernel headers, and `libdrm-dev`, `libzstd-dev`, `zlib1g-dev` |
 | `work/venv/` | a Python environment with meson 1.8, ninja, Mako and PyYAML |
 | `work/bin/` | `ld.lld` (an ELF linker) and `bison` (GNU bison 3) |

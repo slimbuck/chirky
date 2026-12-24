@@ -687,6 +687,7 @@ static struct frame_fixture *launch_fixture(struct host *h,const char *build_dir
     struct game_record *game=&h->games[0];
     game->gpu=gpu;
     snprintf(game->module_path,sizeof(game->module_path),"%s/tests/frame-module.so",build_dir);
+    unsetenv(FRAME_FIXTURE_ENDED);
     assert(activate_game(h,game) && h->active_game==game && current_screen(h)==SCREEN_GAME);
     struct frame_fixture *fixture=dlsym(h->game_library,"frame_fixture");
     assert(fixture && fixture->inits==1);
@@ -696,6 +697,9 @@ static void leave_game(struct host *h)
 {
     chirky_console_home(&h->console,false);
     assert(!h->active_game && !h->game_library);
+    /* Unloading ran the module's own exit handlers: what frees a C++ game's
+       static objects. */
+    assert(getenv(FRAME_FIXTURE_ENDED));
 }
 
 static void check_presentation(const char *build_dir)

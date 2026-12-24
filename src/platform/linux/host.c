@@ -30,6 +30,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <malloc.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -1010,6 +1011,7 @@ static bool load_boot_game(struct host *host)
     return false;
 }
 
+
 static void unload_game(struct host *host)
 {
     host->pending_game=NULL;
@@ -1027,6 +1029,10 @@ static void unload_game(struct host *host)
         asset_store_clear(host->assets);
         splash_load_file_api(&host->launcher_art,&host->api,"assets/launcher/mascot.ppm");
     }
+    /* A game's memory goes back to the system when it leaves. Left alone, the
+       C library keeps the freed pages for itself: after Buttonbrook that was
+       over 100 MB the launcher and every later game still held. */
+    malloc_trim(0);
     write_status(host);
 }
 
